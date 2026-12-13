@@ -1,6 +1,5 @@
 {
 	"sourceRepo": "pi-harness",
-	"sourceLocalPath": "/home/drsh4dow/.pi",
 	"sourceAccess": "read-only",
 	"sourceCommit": "3e22a7eea9340b201bab691dfb20742b440b924f",
 	"baselineCommitInDunst": "7d56a10d09f2d214b86f6df2107043ea168d2ec1",
