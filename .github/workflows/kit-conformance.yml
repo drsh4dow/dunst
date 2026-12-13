@@ -6,6 +6,9 @@ on:
          - "templates/**"
          - "scripts/**"
          - "tools/test.sh"
+         - "package.json"
+         - "bun.lock"
+         - "bunfig.toml"
          - ".github/workflows/kit-conformance.yml"
    push:
       branches: [main]
@@ -13,6 +16,9 @@ on:
          - "templates/**"
          - "scripts/**"
          - "tools/test.sh"
+         - "package.json"
+         - "bun.lock"
+         - "bunfig.toml"
          - ".github/workflows/kit-conformance.yml"
    workflow_dispatch:
 
