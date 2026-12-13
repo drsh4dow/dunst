@@ -1,0 +1,63 @@
+{
+	"sourceRepo": "pi-harness",
+	"sourceLocalPath": "/home/drsh4dow/.pi",
+	"sourceAccess": "read-only",
+	"sourceCommit": "3e22a7eea9340b201bab691dfb20742b440b924f",
+	"baselineCommitInDunst": "7d56a10d09f2d214b86f6df2107043ea168d2ec1",
+	"importedTrees": {
+		"scripts": {
+			"sourcePath": "agent/skills/dunstify/scripts",
+			"treeSha": "bdb0d3a276f7e170bd8c022483f3a463281f7755",
+			"fileCount": 15
+		},
+		"templates": {
+			"sourcePath": "agent/skills/dunstify/templates",
+			"treeSha": "28b0e6aa930bcc38061692561101aaa199ebcbfa",
+			"fileCount": 242
+		},
+		"templates/fixtures": {
+			"sourcePath": "agent/skills/dunstify/templates/fixtures",
+			"treeSha": "530e2185f44ec355dcb02d7fc334f8ba7ff510c3"
+		},
+		"LICENSE": {
+			"sourcePath": "LICENSE",
+			"license": "MIT",
+			"copyright": "Copyright (c) 2026 drsh4dow"
+		}
+	},
+	"referencedSourceTreesNotImportedAsCode": {
+		"dunstify": {
+			"sourcePath": "agent/skills/dunstify",
+			"treeSha": "151b7c915f1b8c1ce047429f62ab60ca3b50c57c",
+			"note": "Pi migration workflow, roles, and docs omitted from executable import"
+		},
+		"codebase-design": {
+			"sourcePath": "agent/skills/codebase-design",
+			"treeSha": "2e37178373e8a6b1038097022081080b7bd3a182",
+			"note": "Philosophy/spec docs handled separately by owner after phase 1 review"
+		},
+		"ciWorkflowSource": ".github/workflows/dunstify-templates.yml",
+		"packageJsonSource": "package.json"
+	},
+	"omittedPiOrchestration": [
+		"agent/skills/dunstify/SKILL.md",
+		"agent/skills/dunstify/create.md",
+		"agent/skills/dunstify/migrate.md",
+		"agent/skills/dunstify/roles/",
+		"agent/skills/dunstify/references/probes.md"
+	],
+	"upstreamLicenses": {
+		"dmmulroy/anti-slop": {
+			"commit": "63dbb09f73438e550a6991dc6d778f979ffbf183",
+			"license": "MIT",
+			"copyright": "Copyright (c) 2026 Dillon Mulroy",
+			"path": "templates/typescript/tools/oxlint/anti-slop/LICENSE",
+			"note": "Upstream LICENSE file added after baseline capture to satisfy MIT notice requirement"
+		},
+		"eslint-stylistic/eslint-stylistic": {
+			"commit": "435c3ea0fd26a5fef9042c4b36b6e165fbbf8d08",
+			"license": "MIT",
+			"path": "templates/typescript/tools/oxlint/anti-slop/vendor/eslint-stylistic/LICENSE"
+		}
+	}
+}
