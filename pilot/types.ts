@@ -30,7 +30,10 @@ export type CheckOutcome = {
 	readonly durationMs: number;
 };
 
-export type TamperFinding = { readonly path: string; readonly kind: "modified" | "deleted" | "added_in_protected_dir" };
+export type TamperFinding = {
+	readonly path: string;
+	readonly kind: "modified" | "deleted" | "added_in_protected_dir" | "unauthorized_file";
+};
 
 export type ProtectedManifest = {
 	readonly fileHashes: Readonly<Record<string, string>>;
