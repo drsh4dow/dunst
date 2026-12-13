@@ -1,0 +1,4 @@
+node_modules/
+.pilot-runs/
+*.tsbuildinfo
+.DS_Store
