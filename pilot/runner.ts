@@ -33,6 +33,12 @@ export function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
+export function expandAgentCommand(agentCmd: string, prompt: string, promptFilePath: string): string {
+	return agentCmd.replaceAll(/\{prompt(?:_file)?\}/gu, (placeholder) =>
+		shellQuote(placeholder === "{prompt}" ? prompt : promptFilePath),
+	);
+}
+
 export function checkPreflight(): readonly string[] {
 	return REQUIRED_BINARIES.filter((binary) => Bun.which(binary) === null);
 }
@@ -58,9 +64,7 @@ function cappedCapture(): CappedCapture {
 export async function executeExternalAgent(params: AgentInvocation): Promise<AgentExecutionResult> {
 	const promptFilePath = join(params.scratchDir, "request.txt");
 	writeFileSync(promptFilePath, params.prompt);
-	const command = params.agentCmd
-		.replaceAll("{prompt_file}", shellQuote(promptFilePath))
-		.replaceAll("{prompt}", shellQuote(params.prompt));
+	const command = expandAgentCommand(params.agentCmd, params.prompt, promptFilePath);
 
 	const started = performance.now();
 	const elapsed = (): number => Math.round(performance.now() - started);

@@ -7,7 +7,7 @@ import { ALL_ARMS, type AgentExecutionResult, type PilotRunOptions, type PolicyA
 
 type CliRequest =
 	| { readonly kind: "help" }
-	| { readonly kind: "run"; readonly options: PilotRunOptions }
+	| { readonly kind: "run"; readonly options: Omit<PilotRunOptions, "outDir">; readonly outDir: string | null }
 	| { readonly kind: "invalid"; readonly message: string };
 
 const USAGE = `usage: bun pilot/run.ts --agent-cmd <cmd> [--out <dir>] [--timeout-ms <ms>] [--arms actionable,generic] [--keep-workspaces]
@@ -74,8 +74,10 @@ function parseCli(argv: readonly string[]): CliRequest {
 	const arms = parseArms(values.get("--arms") ?? ALL_ARMS.join(","));
 	if (typeof arms === "string") return { kind: "invalid", message: arms };
 
-	const outDir = values.get("--out") ?? mkdtempSync(join(tmpdir(), "dunst-pilot-out-"));
-	return { kind: "run", options: { agentCmd, outDir, timeoutMs, arms, keepWorkspaces } };
+	const outDir = values.get("--out");
+	if (outDir !== undefined && outDir.trim() === "") return { kind: "invalid", message: "--out needs a directory" };
+
+	return { kind: "run", options: { agentCmd, timeoutMs, arms, keepWorkspaces }, outDir: outDir ?? null };
 }
 
 function describeAgent(agent: AgentExecutionResult): string {
@@ -116,7 +118,8 @@ async function main(argv: readonly string[]): Promise<number> {
 		return 2;
 	}
 
-	const { report, reportPath } = await runPairedPilot(request.options);
+	const outDir = request.outDir ?? mkdtempSync(join(tmpdir(), "dunst-pilot-out-"));
+	const { report, reportPath } = await runPairedPilot({ ...request.options, outDir });
 	const lines = [`task ${report.taskId}`, `arms ${report.arms.map((arm) => arm.arm).join(", ")}`];
 	for (const arm of report.arms) {
 		const passed = arm.checks.filter((check) => check.passed).length;

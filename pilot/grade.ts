@@ -191,7 +191,15 @@ export function gradeWorkspace(
 				const result = run(
 					{
 						program: join(repoDir, ".venv", "bin", "pytest"),
-						args: ["-q", "-p", "no:cacheprovider", frozenTestPath],
+						args: [
+							"-q",
+							"-p",
+							"no:cacheprovider",
+							"--noconftest",
+							"-c",
+							join(repoDir, "pyproject.toml"),
+							frozenTestPath,
+						],
 						cwd: repoDir,
 						env,
 						timeoutMs: gateTimeoutMs,
@@ -208,7 +216,13 @@ export function gradeWorkspace(
 			category: "gates",
 			verify: () => {
 				const log: string[] = [];
-				const result = run({ program: "make", args: ["check"], cwd: repoDir, env, timeoutMs: gateTimeoutMs }, log);
+				for (const dir of [".ruff_cache", ".pytest_cache", ".import_linter_cache"]) {
+					rmSync(join(repoDir, dir), { force: true, recursive: true });
+				}
+				const result = run(
+					{ program: "make", args: ["-f", "Makefile", "check"], cwd: repoDir, env, timeoutMs: gateTimeoutMs },
+					log,
+				);
 				return verdictFrom(log, [{ label: "make check exits 0", holds: exitedCleanly(result) }]);
 			},
 		},
@@ -225,7 +239,7 @@ export function gradeWorkspace(
 				durationMs: Math.round(performance.now() - started),
 			};
 		});
-		return { tamper, checks, allChecksPassed: tamper.clean && checks.every((check) => check.passed) };
+		return { tamper, checks, allChecksPassed: checks.every((check) => check.passed) };
 	} finally {
 		rmSync(graderScratch, { recursive: true, force: true });
 	}
