@@ -22,7 +22,12 @@ type AgentInvocation = {
 
 type CappedCapture = { readonly append: (chunk: Buffer) => void; readonly text: () => string };
 
-type RepoChanges = { readonly gitStatusShort: string; readonly changedFiles: readonly string[]; readonly diffStat: string; readonly patch: string };
+type RepoChanges = {
+	readonly gitStatusShort: string;
+	readonly changedFiles: readonly string[];
+	readonly diffStat: string;
+	readonly patch: string;
+};
 
 export function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'"'"'`)}'`;
@@ -53,7 +58,9 @@ function cappedCapture(): CappedCapture {
 export async function executeExternalAgent(params: AgentInvocation): Promise<AgentExecutionResult> {
 	const promptFilePath = join(params.scratchDir, "request.txt");
 	writeFileSync(promptFilePath, params.prompt);
-	const command = params.agentCmd.replaceAll("{prompt_file}", shellQuote(promptFilePath)).replaceAll("{prompt}", shellQuote(params.prompt));
+	const command = params.agentCmd
+		.replaceAll("{prompt_file}", shellQuote(promptFilePath))
+		.replaceAll("{prompt}", shellQuote(params.prompt));
 
 	const started = performance.now();
 	const elapsed = (): number => Math.round(performance.now() - started);
@@ -99,16 +106,35 @@ export async function executeExternalAgent(params: AgentInvocation): Promise<Age
 		});
 		child.on("close", (code, signal) => {
 			if (timedOut) {
-				settle({ kind: "timed_out", timeoutMs: params.timeoutMs, durationMs: elapsed(), stdout: stdout.text(), stderr: stderr.text() });
+				settle({
+					kind: "timed_out",
+					timeoutMs: params.timeoutMs,
+					durationMs: elapsed(),
+					stdout: stdout.text(),
+					stderr: stderr.text(),
+				});
 				return;
 			}
-			settle({ kind: "exited", exitCode: code ?? -1, signal, durationMs: elapsed(), stdout: stdout.text(), stderr: stderr.text() });
+			settle({
+				kind: "exited",
+				exitCode: code ?? -1,
+				signal,
+				durationMs: elapsed(),
+				stdout: stdout.text(),
+				stderr: stderr.text(),
+			});
 		});
 	});
 }
 
 function git(repoDir: string, ...args: string[]): string {
-	return runCommand({ program: "git", args, cwd: repoDir, env: buildCleanChildEnv(process.env), timeoutMs: GIT_TIMEOUT_MS }).stdout;
+	return runCommand({
+		program: "git",
+		args,
+		cwd: repoDir,
+		env: buildCleanChildEnv(process.env),
+		timeoutMs: GIT_TIMEOUT_MS,
+	}).stdout;
 }
 
 function captureRepoChanges(repoDir: string, baseCommit: string): RepoChanges {
@@ -180,7 +206,9 @@ async function runArm(arm: PolicyArm, options: PilotRunOptions): Promise<ArmRepo
 	}
 }
 
-export async function runPairedPilot(options: PilotRunOptions): Promise<{ readonly report: PilotReport; readonly reportPath: string }> {
+export async function runPairedPilot(
+	options: PilotRunOptions,
+): Promise<{ readonly report: PilotReport; readonly reportPath: string }> {
 	mkdirSync(options.outDir, { recursive: true });
 	const createdAt = new Date().toISOString();
 

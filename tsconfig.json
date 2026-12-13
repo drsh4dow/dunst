@@ -5,6 +5,7 @@
 		"exactOptionalPropertyTypes": true,
 		"erasableSyntaxOnly": true,
 		"noEmit": true,
+		"allowImportingTsExtensions": true,
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"target": "ESNext",
