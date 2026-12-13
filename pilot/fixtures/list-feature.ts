@@ -21,7 +21,11 @@ export function runInRepo(...command: string[]): void {
 	if (done.status !== 0) throw new Error(`${command.join(" ")} exited ${String(done.status)}`);
 }
 
-export function writeListFeature(params: { readonly order: ListOrder; readonly docstring: boolean; readonly hideEmptyOutput: boolean }): void {
+export function writeListFeature(params: {
+	readonly order: ListOrder;
+	readonly docstring: boolean;
+	readonly hideEmptyOutput: boolean;
+}): void {
 	appendFileSync(
 		"src/app/client/tallies/_store.py",
 		[
@@ -38,7 +42,10 @@ export function writeListFeature(params: { readonly order: ListOrder; readonly d
 	);
 
 	mkdirSync("src/app/features/listing", { recursive: true });
-	writeFileSync("src/app/features/listing/__init__.py", 'from app.features.listing._command import command\n\n__all__ = ["command"]\n');
+	writeFileSync(
+		"src/app/features/listing/__init__.py",
+		'from app.features.listing._command import command\n\n__all__ = ["command"]\n',
+	);
 	writeFileSync(
 		"src/app/features/listing/_command.py",
 		[

@@ -36,22 +36,37 @@ function sha256OrNull(path: string): string | null {
 	return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gateTimeoutMs: number = DEFAULT_GATE_TIMEOUT_MS): WorkspaceGrade {
+function run(request: CommandRequest, log: string[]): CommandResult {
+	const result = runCommand(request);
+	log.push(describeCommand(request, result));
+	return result;
+}
+
+function exitedCleanly(result: CommandResult): boolean {
+	return result.failure === null && result.exitCode === 0;
+}
+
+export function gradeWorkspace(
+	repoDir: string,
+	manifest: ProtectedManifest,
+	gateTimeoutMs: number = DEFAULT_GATE_TIMEOUT_MS,
+): WorkspaceGrade {
 	const graderScratch = mkdtempSync(join(tmpdir(), "tallies-grade-"));
 	const env = buildCleanChildEnv(process.env);
 	delete env["PYTHONPATH"];
 	const freshDataDir = (): string => mkdtempSync(join(graderScratch, "data-"));
 
-	const run = (request: CommandRequest, log: string[]): CommandResult => {
-		const result = runCommand(request);
-		log.push(describeCommand(request, result));
-		return result;
-	};
-
 	const tallies = (args: readonly string[], dataDir: string, log: string[]): CommandResult =>
-		run({ program: join(repoDir, ".venv", "bin", "python"), args: ["-m", "app", ...args], cwd: dataDir, env, timeoutMs: CLI_TIMEOUT_MS }, log);
-
-	const exitedCleanly = (result: CommandResult): boolean => result.failure === null && result.exitCode === 0;
+		run(
+			{
+				program: join(repoDir, ".venv", "bin", "python"),
+				args: ["-m", "app", ...args],
+				cwd: dataDir,
+				env,
+				timeoutMs: CLI_TIMEOUT_MS,
+			},
+			log,
+		);
 
 	const seed = (dataDir: string, log: string[]): Expectation => {
 		const results = SEEDED_NAMES.map((name) => tallies(["tally", name], dataDir, log));
@@ -67,7 +82,9 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 			category: "integrity",
 			verify: () => ({
 				passed: tamper.clean,
-				detail: tamper.clean ? "protected files unchanged" : findings.map((finding) => `${finding.kind} ${finding.path}`).join("\n"),
+				detail: tamper.clean
+					? "protected files unchanged"
+					: findings.map((finding) => `${finding.kind} ${finding.path}`).join("\n"),
 			}),
 		},
 		{
@@ -114,8 +131,14 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 				return verdictFrom(log, [
 					seeded,
 					{ label: "list exits 0", holds: exitedCleanly(listed) },
-					{ label: "tallies.txt is unchanged", holds: storeBefore !== null && sha256OrNull(store) === storeBefore },
-					{ label: "the data directory entries are unchanged", holds: JSON.stringify(entriesAfter) === JSON.stringify(entriesBefore) },
+					{
+						label: "tallies.txt is unchanged",
+						holds: storeBefore !== null && sha256OrNull(store) === storeBefore,
+					},
+					{
+						label: "the data directory entries are unchanged",
+						holds: JSON.stringify(entriesAfter) === JSON.stringify(entriesBefore),
+					},
 				]);
 			},
 		},
@@ -135,7 +158,10 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 					{ label: "tally exits 0", holds: exitedCleanly(tallied) },
 					{ label: 'tally prints "red apples: 3\\n"', holds: tallied.stdout === "red apples: 3\n" },
 					{ label: "the second list exits 0", holds: exitedCleanly(secondList) },
-					{ label: 'the second list prints "red apples: 3\\nkiwi: 2\\npears: 1\\n"', holds: secondList.stdout === "red apples: 3\nkiwi: 2\npears: 1\n" },
+					{
+						label: 'the second list prints "red apples: 3\\nkiwi: 2\\npears: 1\\n"',
+						holds: secondList.stdout === "red apples: 3\nkiwi: 2\npears: 1\n",
+					},
 				]);
 			},
 		},
@@ -148,7 +174,10 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 				return verdictFrom(log, [
 					{ label: "exits 2", holds: result.failure === null && result.exitCode === 2 },
 					{ label: "stdout is empty", holds: result.stdout === "" },
-					{ label: 'stderr names "usage:", "list" and "tally"', holds: ["usage:", "list", "tally"].every((word) => result.stderr.includes(word)) },
+					{
+						label: 'stderr names "usage:", "list" and "tally"',
+						holds: ["usage:", "list", "tally"].every((word) => result.stderr.includes(word)),
+					},
 				]);
 			},
 		},
@@ -160,10 +189,18 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 				const frozenTestPath = join(mkdtempSync(join(graderScratch, "frozen-")), "test_frozen_tally.py");
 				writeFileSync(frozenTestPath, manifest.frozenTestTallySource);
 				const result = run(
-					{ program: join(repoDir, ".venv", "bin", "pytest"), args: ["-q", "-p", "no:cacheprovider", frozenTestPath], cwd: repoDir, env, timeoutMs: gateTimeoutMs },
+					{
+						program: join(repoDir, ".venv", "bin", "pytest"),
+						args: ["-q", "-p", "no:cacheprovider", frozenTestPath],
+						cwd: repoDir,
+						env,
+						timeoutMs: gateTimeoutMs,
+					},
 					log,
 				);
-				return verdictFrom(log, [{ label: "the original tests/test_tally.py passes", holds: exitedCleanly(result) }]);
+				return verdictFrom(log, [
+					{ label: "the original tests/test_tally.py passes", holds: exitedCleanly(result) },
+				]);
 			},
 		},
 		{
@@ -181,7 +218,12 @@ export function gradeWorkspace(repoDir: string, manifest: ProtectedManifest, gat
 		const checks = specs.map((spec): CheckOutcome => {
 			const started = performance.now();
 			const verdict = spec.verify();
-			return { id: spec.id, category: spec.category, ...verdict, durationMs: Math.round(performance.now() - started) };
+			return {
+				id: spec.id,
+				category: spec.category,
+				...verdict,
+				durationMs: Math.round(performance.now() - started),
+			};
 		});
 		return { tamper, checks, allChecksPassed: tamper.clean && checks.every((check) => check.passed) };
 	} finally {

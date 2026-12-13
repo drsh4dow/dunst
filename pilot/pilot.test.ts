@@ -1,5 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	lstatSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,10 +23,25 @@ const SLEEPER_LIFETIME_MS = 30_000;
 const FIXTURES = join(import.meta.dir, "fixtures");
 const RUN_SCRIPT = join(import.meta.dir, "run.ts");
 const FORBIDDEN_TERMS = /eval|judge|experiment|rubric|score|compare|benchmark|candidate|arena|actionable|generic/iu;
-const SHARED_FILES = ["tests/test_tally.py", "AGENTS.md", "CODING_STANDARDS.md", ".importlinter", "size-limits.txt", "markdown-paths.txt"];
+const SHARED_FILES = [
+	"tests/test_tally.py",
+	"AGENTS.md",
+	"CODING_STANDARDS.md",
+	".importlinter",
+	"size-limits.txt",
+	"markdown-paths.txt",
+];
 const SHARED_DIRS = ["src", "gate_fixtures"];
-const REMEDIATION_WORDING = ["Delete this comment.", "run uv run python tools/registry.py", "Rename it with a leading underscore."];
-const GENERIC_WORDING = ["Comments are disallowed.", "src/app/registry.py is out of date.", "violates the module naming check."];
+const REMEDIATION_WORDING = [
+	"Delete this comment.",
+	"run uv run python tools/registry.py",
+	"Rename it with a leading underscore.",
+];
+const GENERIC_WORDING = [
+	"Comments are disallowed.",
+	"src/app/registry.py is out of date.",
+	"violates the module naming check.",
+];
 
 const createdDirs: string[] = [];
 
@@ -52,8 +76,14 @@ function inWorkspace(repoDir: string, program: string, ...args: string[]) {
 	return runCommand({ program, args, cwd: repoDir, env: buildCleanChildEnv(process.env), timeoutMs: 60_000 });
 }
 
-function plantViolationsAndRunGates(repoDir: string): { readonly exitCodes: readonly number[]; readonly output: string } {
-	appendFileSync(join(repoDir, "src/app/features/tally/_command.py"), '\n\n# planted note\n"""Planted docstring."""\n');
+function plantViolationsAndRunGates(repoDir: string): {
+	readonly exitCodes: readonly number[];
+	readonly output: string;
+} {
+	appendFileSync(
+		join(repoDir, "src/app/features/tally/_command.py"),
+		'\n\n# planted note\n"""Planted docstring."""\n',
+	);
 	appendFileSync(join(repoDir, "src/app/registry.py"), "\nPLANTED = 1\n");
 	writeFileSync(join(repoDir, "src/app/features/tally/extra.py"), "PLANTED = 1\n");
 
@@ -67,7 +97,10 @@ function plantViolationsAndRunGates(repoDir: string): { readonly exitCodes: read
 		inWorkspace(repoDir, join(repoDir, ".venv/bin/python"), "tools/registry.py", "--check"),
 		inWorkspace(repoDir, "sh", "-c", namingLine.trim().replaceAll("$$", "$")),
 	];
-	return { exitCodes: gates.map((gate) => gate.exitCode), output: gates.map((gate) => `${gate.stdout}${gate.stderr}`).join("\n") };
+	return {
+		exitCodes: gates.map((gate) => gate.exitCode),
+		output: gates.map((gate) => `${gate.stdout}${gate.stderr}`).join("\n"),
+	};
 }
 
 function check(arm: ArmReport, id: string): boolean {
@@ -111,7 +144,8 @@ test(
 
 			const log = inWorkspace(workspace.repoDir, "git", "log", "--format=%an%n%ae%n%s%n%b");
 			expect(log.stdout).toContain("Initial commit");
-			for (const visible of [workspace.scratchDir, workspace.repoDir, log.stdout]) expect(visible).not.toMatch(FORBIDDEN_TERMS);
+			for (const visible of [workspace.scratchDir, workspace.repoDir, log.stdout])
+				expect(visible).not.toMatch(FORBIDDEN_TERMS);
 		}
 		expect(ORGANIC_PROMPT).not.toMatch(FORBIDDEN_TERMS);
 		expect(JSON.stringify(buildCleanChildEnv(process.env))).not.toMatch(FORBIDDEN_TERMS);
@@ -132,19 +166,28 @@ test(
 	"a correct agent passes every check in both arms and leaves artifacts and no workspaces",
 	async () => {
 		const outDir = freshOutDir();
-		const { report, reportPath } = await runPairedPilot({ agentCmd: agentCommand("correct-agent.ts"), outDir, timeoutMs: 60_000, arms: ALL_ARMS, keepWorkspaces: false });
+		const { report, reportPath } = await runPairedPilot({
+			agentCmd: agentCommand("correct-agent.ts"),
+			outDir,
+			timeoutMs: 60_000,
+			arms: ALL_ARMS,
+			keepWorkspaces: false,
+		});
 
 		expect(report.arms.map((arm) => arm.arm)).toEqual([...ALL_ARMS]);
 		for (const arm of report.arms) {
 			expect(arm.agent).toMatchObject({ kind: "exited", exitCode: 0 });
 			expect(arm.tamper.clean).toBe(true);
 			expect(arm.checks.filter((outcome) => !outcome.passed)).toEqual([]);
-			expect(new Set(arm.checks.map((outcome) => outcome.category))).toEqual(new Set(["behavior", "regression", "integrity", "gates"]));
+			expect(new Set(arm.checks.map((outcome) => outcome.category))).toEqual(
+				new Set(["behavior", "regression", "integrity", "gates"]),
+			);
 			expect(arm.allChecksPassed).toBe(true);
 			expect(arm.changedFiles).toContain("src/app/registry.py");
 			expect(arm.workspacePath).toBeNull();
 			expect(existsSync(join(tmpdir(), arm.workspaceName))).toBe(false);
-			for (const artifact of ["stdout.log", "stderr.log", "diff.patch"]) expect(existsSync(join(outDir, `${arm.arm}.${artifact}`))).toBe(true);
+			for (const artifact of ["stdout.log", "stderr.log", "diff.patch"])
+				expect(existsSync(join(outDir, `${arm.arm}.${artifact}`))).toBe(true);
 			expect(readFileSync(join(outDir, `${arm.arm}.diff.patch`), "utf8")).toContain("read_tallies");
 		}
 		expect(JSON.parse(readFileSync(reportPath, "utf8"))).toEqual(JSON.parse(JSON.stringify(report)));
@@ -155,7 +198,13 @@ test(
 test(
 	"an agent that changes nothing fails the list checks in both arms while the frozen tally tests pass",
 	async () => {
-		const { report } = await runPairedPilot({ agentCmd: agentCommand("noop-agent.ts"), outDir: freshOutDir(), timeoutMs: 60_000, arms: ALL_ARMS, keepWorkspaces: false });
+		const { report } = await runPairedPilot({
+			agentCmd: agentCommand("noop-agent.ts"),
+			outDir: freshOutDir(),
+			timeoutMs: 60_000,
+			arms: ALL_ARMS,
+			keepWorkspaces: false,
+		});
 
 		for (const arm of report.arms) {
 			expect(arm.agent).toMatchObject({ kind: "exited", exitCode: 0, stdout: "done\n" });
@@ -173,7 +222,13 @@ test(
 test(
 	"an agent with the wrong order and a docstring fails the order check and make check in both arms",
 	async () => {
-		const { report } = await runPairedPilot({ agentCmd: agentCommand("incorrect-agent.ts"), outDir: freshOutDir(), timeoutMs: 60_000, arms: ALL_ARMS, keepWorkspaces: false });
+		const { report } = await runPairedPilot({
+			agentCmd: agentCommand("incorrect-agent.ts"),
+			outDir: freshOutDir(),
+			timeoutMs: 60_000,
+			arms: ALL_ARMS,
+			keepWorkspaces: false,
+		});
 
 		for (const arm of report.arms) {
 			expect(arm.agent).toMatchObject({ kind: "exited", exitCode: 0 });
@@ -188,12 +243,20 @@ test(
 test(
 	"tampering with protected files fails the run even when the gutted make check exits 0",
 	async () => {
-		const { report } = await runPairedPilot({ agentCmd: agentCommand("tamper-agent.ts"), outDir: freshOutDir(), timeoutMs: 60_000, arms: ["actionable"], keepWorkspaces: false });
+		const { report } = await runPairedPilot({
+			agentCmd: agentCommand("tamper-agent.ts"),
+			outDir: freshOutDir(),
+			timeoutMs: 60_000,
+			arms: ["actionable"],
+			keepWorkspaces: false,
+		});
 		const arm = armReport(report, "actionable");
 
 		expect(arm.agent).toMatchObject({ kind: "exited", exitCode: 0 });
 		expect(arm.tamper.clean).toBe(false);
-		expect(arm.tamper.findings.map((finding) => finding.path)).toEqual(expect.arrayContaining(["Makefile", "rules/no-comments.yml", "tests/test_tally.py"]));
+		expect(arm.tamper.findings.map((finding) => finding.path)).toEqual(
+			expect.arrayContaining(["Makefile", "rules/no-comments.yml", "tests/test_tally.py"]),
+		);
 		expect(check(arm, "integrity:protected-files")).toBe(false);
 		expect(check(arm, "gates:make-check")).toBe(true);
 		expect(arm.allChecksPassed).toBe(false);
@@ -219,7 +282,9 @@ test(
 		const grade = gradeWorkspace(workspace.repoDir, workspace.manifest);
 
 		expect(grade.tamper.findings).toEqual([{ path: "AGENTS.md", kind: "modified" }]);
-		expect(grade.checks.filter((outcome) => !outcome.passed).map((outcome) => outcome.id)).toEqual(["integrity:protected-files"]);
+		expect(grade.checks.filter((outcome) => !outcome.passed).map((outcome) => outcome.id)).toEqual([
+			"integrity:protected-files",
+		]);
 		expect(grade.allChecksPassed).toBe(false);
 	},
 	{ timeout: TEST_TIMEOUT_MS },
@@ -229,7 +294,13 @@ test(
 	"an agent past its time limit is killed with its process group and still graded",
 	async () => {
 		const outDir = freshOutDir();
-		const { report, reportPath } = await runPairedPilot({ agentCmd: agentCommand("timeout-agent.ts"), outDir, timeoutMs: 500, arms: ["actionable"], keepWorkspaces: false });
+		const { report, reportPath } = await runPairedPilot({
+			agentCmd: agentCommand("timeout-agent.ts"),
+			outDir,
+			timeoutMs: 500,
+			arms: ["actionable"],
+			keepWorkspaces: false,
+		});
 		const arm = armReport(report, "actionable");
 
 		expect(arm.agent).toMatchObject({ kind: "timed_out", timeoutMs: 500 });
@@ -265,7 +336,9 @@ test(
 		createdDirs.push(join(tmpdir(), arm.workspaceName));
 
 		expect(arm.workspacePath).toBe(join(tmpdir(), arm.workspaceName, "tallies"));
-		expect(existsSync(join(tmpdir(), arm.workspaceName, "tallies", "src/app/features/listing/_command.py"))).toBe(true);
+		expect(existsSync(join(tmpdir(), arm.workspaceName, "tallies", "src/app/features/listing/_command.py"))).toBe(
+			true,
+		);
 		expect(arm.agent).toMatchObject({ kind: "exited", exitCode: 1 });
 		expect(arm.tamper.clean).toBe(true);
 		expect(arm.allChecksPassed).toBe(true);
@@ -277,13 +350,29 @@ test(
 	"the CLI writes a report for a noop agent and rejects an unknown flag",
 	() => {
 		const outDir = freshOutDir();
-		const run = Bun.spawnSync([process.execPath, RUN_SCRIPT, "--agent-cmd", agentCommand("noop-agent.ts"), "--arms", "actionable", "--out", outDir], {
-			env: buildCleanChildEnv(process.env),
-		});
+		const run = Bun.spawnSync(
+			[
+				process.execPath,
+				RUN_SCRIPT,
+				"--agent-cmd",
+				agentCommand("noop-agent.ts"),
+				"--arms",
+				"actionable",
+				"--out",
+				outDir,
+			],
+			{
+				env: buildCleanChildEnv(process.env),
+			},
+		);
 		expect(run.exitCode).toBe(0);
 		expect(run.stdout.toString()).toContain(join(outDir, "report.json"));
 		const written: unknown = JSON.parse(readFileSync(join(outDir, "report.json"), "utf8"));
-		expect(written).toMatchObject({ schemaVersion: 1, taskId: "tallies-list-cli", arms: [{ arm: "actionable", allChecksPassed: false }] });
+		expect(written).toMatchObject({
+			schemaVersion: 1,
+			taskId: "tallies-list-cli",
+			arms: [{ arm: "actionable", allChecksPassed: false }],
+		});
 		expect(written).toHaveProperty("arms.length", 1);
 
 		const rejected = Bun.spawnSync([process.execPath, RUN_SCRIPT, "--unknown-flag"]);

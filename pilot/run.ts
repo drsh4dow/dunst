@@ -42,7 +42,8 @@ function parseArms(csv: string): readonly [PolicyArm, ...PolicyArm[]] | string {
 
 function parseTimeout(text: string): number | string {
 	const value = Number(text);
-	if (!/^\d+$/u.test(text) || !Number.isSafeInteger(value) || value <= 0) return `--timeout-ms: "${text}" is not a positive integer`;
+	if (!/^\d+$/u.test(text) || !Number.isSafeInteger(value) || value <= 0)
+		return `--timeout-ms: "${text}" is not a positive integer`;
 	return value;
 }
 

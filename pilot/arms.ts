@@ -136,7 +136,8 @@ export function buildCleanChildEnv(baseEnv: NodeJS.ProcessEnv): Record<string, s
 }
 
 function setup(cwd: string, program: string, ...args: string[]): string {
-	return runCommandOrThrow({ program, args, cwd, env: buildCleanChildEnv(process.env), timeoutMs: SETUP_TIMEOUT_MS }).stdout;
+	return runCommandOrThrow({ program, args, cwd, env: buildCleanChildEnv(process.env), timeoutMs: SETUP_TIMEOUT_MS })
+		.stdout;
 }
 
 function parseFills(text: string): ReadonlyMap<string, string> {
@@ -178,7 +179,10 @@ function applyGenericGatePolicy(repoDir: string): void {
 	for (const replacement of GENERIC_GATE_POLICY) {
 		const path = join(repoDir, replacement.file);
 		const before = readFileSync(path, "utf8");
-		const matched = typeof replacement.from === "string" ? before.includes(replacement.from) : before.match(replacement.from) !== null;
+		const matched =
+			typeof replacement.from === "string"
+				? before.includes(replacement.from)
+				: before.match(replacement.from) !== null;
 		const after = before.replaceAll(replacement.from, replacement.to);
 		if (!matched || after === before) {
 			throw new Error(`generic gate policy: ${replacement.file} lacks ${String(replacement.from)}`);
