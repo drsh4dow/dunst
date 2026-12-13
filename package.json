@@ -1,0 +1,32 @@
+{
+	"name": "dunst",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"scripts": {
+		"fmt": "oxfmt",
+		"fmt:check": "oxfmt --check",
+		"lint": "oxlint pilot oxlint.config.ts",
+		"typecheck": "tsc --noEmit",
+		"expiry": "sh scripts/expiry.sh size-limits.txt",
+		"file-size": "sh scripts/file-size.sh size-limits.txt",
+		"width": "sh scripts/width.sh size-limits.txt pilot scripts",
+		"markdown": "sh scripts/markdown.sh markdown-paths.txt",
+		"test:scripts": "sh tools/test.sh ./scripts",
+		"test:pilot": "sh tools/test.sh ./pilot",
+		"test": "sh tools/test.sh ./scripts ./pilot",
+		"test:kits": "sh tools/test.sh ./templates",
+		"test:kits:ts": "sh tools/test.sh ./templates/typescript.test.ts ./templates/collisions.test.ts",
+		"test:kits:python": "sh tools/test.sh ./templates/python.test.ts ./templates/python-collisions.test.ts",
+		"test:kits:rust": "sh tools/test.sh ./templates/rust.test.ts ./templates/rust-collisions.test.ts",
+		"pilot": "bun pilot/run.ts",
+		"gates": "bun run --parallel expiry file-size width markdown fmt:check lint typecheck",
+		"check": "bun run --parallel expiry file-size width markdown fmt:check lint typecheck test"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.5",
+		"oxfmt": "0.82.0",
+		"oxlint": "1.96.0",
+		"typescript": "7.0.2"
+	}
+}
