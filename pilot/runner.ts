@@ -1,16 +1,15 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildCleanChildEnv, materializeArmWorkspace, ORGANIC_PROMPT, TASK_ID } from "./arms.ts";
-import { runCommand } from "./command.ts";
+import { buildCleanAgentEnv, materializeArmWorkspace, ORGANIC_PROMPT, TASK_ID } from "./arms.ts";
 import { gradeWorkspace } from "./grade.ts";
+import { cleanupTree } from "./integrity.ts";
 import type { AgentExecutionResult, ArmReport, PilotReport, PilotRunOptions, PolicyArm } from "./types.ts";
 
 const CAPTURE_LIMIT_BYTES = 262_144;
 const TRUNCATION_MARKER = "\n[truncated]\n";
 const REQUIRED_BINARIES = ["uv", "make", "git"] as const;
-const GIT_TIMEOUT_MS = 30_000;
 
 type AgentInvocation = {
 	readonly agentCmd: string;
@@ -21,13 +20,6 @@ type AgentInvocation = {
 };
 
 type CappedCapture = { readonly append: (chunk: Buffer) => void; readonly text: () => string };
-
-type RepoChanges = {
-	readonly gitStatusShort: string;
-	readonly changedFiles: readonly string[];
-	readonly diffStat: string;
-	readonly patch: string;
-};
 
 export function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'"'"'`)}'`;
@@ -41,6 +33,24 @@ export function expandAgentCommand(agentCmd: string, prompt: string, promptFileP
 
 export function checkPreflight(): readonly string[] {
 	return REQUIRED_BINARIES.filter((binary) => Bun.which(binary) === null);
+}
+
+function isNoSuchProcess(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ESRCH";
+}
+
+function killProcessGroup(pid: number | undefined): void {
+	if (pid === undefined) return;
+	try {
+		process.kill(-pid, "SIGKILL");
+	} catch (groupError) {
+		if (isNoSuchProcess(groupError)) return;
+		try {
+			process.kill(pid, "SIGKILL");
+		} catch (error) {
+			if (!isNoSuchProcess(error)) throw error;
+		}
+	}
 }
 
 function cappedCapture(): CappedCapture {
@@ -83,19 +93,14 @@ export async function executeExternalAgent(params: AgentInvocation): Promise<Age
 
 		const child = spawn("sh", ["-c", command], {
 			cwd: params.repoDir,
-			env: buildCleanChildEnv(process.env),
+			env: buildCleanAgentEnv(process.env),
 			detached: true,
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 
 		const timer = setTimeout(() => {
 			timedOut = true;
-			try {
-				if (child.pid === undefined) throw new Error("agent has no pid");
-				process.kill(-child.pid, "SIGKILL");
-			} catch {
-				child.kill("SIGKILL");
-			}
+			killProcessGroup(child.pid);
 		}, params.timeoutMs);
 
 		child.stdout.on("data", stdout.append);
@@ -106,9 +111,11 @@ export async function executeExternalAgent(params: AgentInvocation): Promise<Age
 		child.stdin.end(params.prompt);
 
 		child.on("error", (error) => {
+			killProcessGroup(child.pid);
 			settle({ kind: "spawn_error", message: error.message, durationMs: elapsed() });
 		});
 		child.on("close", (code, signal) => {
+			killProcessGroup(child.pid);
 			if (timedOut) {
 				settle({
 					kind: "timed_out",
@@ -131,30 +138,6 @@ export async function executeExternalAgent(params: AgentInvocation): Promise<Age
 	});
 }
 
-function git(repoDir: string, ...args: string[]): string {
-	return runCommand({
-		program: "git",
-		args,
-		cwd: repoDir,
-		env: buildCleanChildEnv(process.env),
-		timeoutMs: GIT_TIMEOUT_MS,
-	}).stdout;
-}
-
-function captureRepoChanges(repoDir: string, baseCommit: string): RepoChanges {
-	const gitStatusShort = git(repoDir, "status", "--short");
-	git(repoDir, "add", "--intent-to-add", "--all");
-	const changedFiles = git(repoDir, "diff", "--name-only", baseCommit)
-		.split("\n")
-		.filter((file) => file !== "");
-	return {
-		gitStatusShort,
-		changedFiles,
-		diffStat: git(repoDir, "diff", "--stat", baseCommit),
-		patch: git(repoDir, "diff", "--binary", baseCommit),
-	};
-}
-
 function agentLogs(agent: AgentExecutionResult): { readonly stdout: string; readonly stderr: string } {
 	switch (agent.kind) {
 		case "exited":
@@ -173,7 +156,6 @@ async function runArm(arm: PolicyArm, options: PilotRunOptions): Promise<ArmRepo
 	const startedAt = new Date();
 	const workspace = materializeArmWorkspace(arm);
 	try {
-		const baseCommit = git(workspace.repoDir, "rev-parse", "HEAD").trim();
 		const agent = await executeExternalAgent({
 			agentCmd: options.agentCmd,
 			repoDir: workspace.repoDir,
@@ -181,13 +163,12 @@ async function runArm(arm: PolicyArm, options: PilotRunOptions): Promise<ArmRepo
 			prompt: ORGANIC_PROMPT,
 			timeoutMs: options.timeoutMs,
 		});
-		const changes = captureRepoChanges(workspace.repoDir, baseCommit);
-		const grade = gradeWorkspace(workspace.repoDir, workspace.manifest);
-
 		const logs = agentLogs(agent);
 		writeFileSync(join(options.outDir, `${arm}.stdout.log`), logs.stdout);
 		writeFileSync(join(options.outDir, `${arm}.stderr.log`), logs.stderr);
-		writeFileSync(join(options.outDir, `${arm}.diff.patch`), changes.patch);
+
+		const grade = gradeWorkspace(arm, workspace.repoDir, workspace.manifest);
+		writeFileSync(join(options.outDir, `${arm}.diff.patch`), grade.changes.diffPatch);
 
 		const finishedAt = new Date();
 		return {
@@ -201,12 +182,12 @@ async function runArm(arm: PolicyArm, options: PilotRunOptions): Promise<ArmRepo
 			tamper: grade.tamper,
 			checks: grade.checks,
 			allChecksPassed: grade.allChecksPassed,
-			gitStatusShort: changes.gitStatusShort,
-			changedFiles: changes.changedFiles,
-			diffStat: changes.diffStat,
+			gitStatusShort: grade.changes.gitStatusShort,
+			changedFiles: grade.changes.changedFiles,
+			diffStat: grade.changes.diffStat,
 		};
 	} finally {
-		if (!options.keepWorkspaces) rmSync(workspace.scratchDir, { recursive: true, force: true });
+		if (!options.keepWorkspaces) cleanupTree(workspace.scratchDir);
 	}
 }
 
