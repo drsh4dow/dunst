@@ -41,12 +41,13 @@ export function check(arm: ArmReport, id: string): boolean {
 
 export async function runActionableArm(
 	agentCmd: string,
+	timeoutMs = 60_000,
 ): Promise<{ readonly arm: ArmReport; readonly outDir: string }> {
 	const outDir = freshOutDir();
 	const { report } = await runPairedPilot({
 		agentCmd,
 		outDir,
-		timeoutMs: 60_000,
+		timeoutMs,
 		arms: ["actionable"],
 		keepWorkspaces: false,
 	});

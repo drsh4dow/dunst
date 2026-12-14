@@ -146,7 +146,11 @@ function outsideRepoPath(path: string): string {
 }
 
 export function buildCleanToolEnv(baseEnv: NodeJS.ProcessEnv): Record<string, string> {
-	const clean: Record<string, string> = { PYTHONDONTWRITEBYTECODE: "1" };
+	const clean: Record<string, string> = {
+		PYTHONDONTWRITEBYTECODE: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_NOSYSTEM: "1",
+	};
 	for (const [name, value] of Object.entries(baseEnv)) {
 		if (value === undefined) continue;
 		const isCache = TOOL_CACHE_ENV_NAMES.has(name) && !value.includes(REPO_ROOT);
