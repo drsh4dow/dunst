@@ -6,7 +6,7 @@ This directory holds the maintained recipes for verifying user-visible Dunst beh
 
 - Start from the Dunst checkout root (`REPO_ROOT=$(git rev-parse --show-toplevel)`).
 - Install dependencies with `bun install --frozen-lockfile`.
-- Set `RUN_ID` to a unique token and place `EVIDENCE_DIR="/tmp/dunst-verify-evidence-$RUN_ID"` and `SCRATCH_DIR="/tmp/dunst-verify-scratch-$RUN_ID"` outside `$REPO_ROOT`.
+- Create a unique private run directory `RUN_DIR` under `${XDG_CACHE_HOME:-$HOME/.cache}/dunst-verify` per [SKILL.md](../SKILL.md), with `EVIDENCE_DIR="$RUN_DIR/evidence"`, `SCRATCH_DIR="$RUN_DIR/scratch"`, and `TMPDIR="$SCRATCH_DIR/tmp"` outside `$REPO_ROOT`.
 - Run the Doctor check in [SKILL.md](../SKILL.md) and confirm `doctor=ok`.
 - Confirm `bun`, `uv`, `make`, and `git` are on `PATH` before driving pilot recipes.
 - Check `node`, `just`, `rustc`, `cargo`, `cargo-deny`, and `cargo-machete` before driving kit conformance recipes.
@@ -18,7 +18,7 @@ This directory holds the maintained recipes for verifying user-visible Dunst beh
 - Pass absolute paths to fixture scripts in `--agent-cmd`, because the pilot runs the agent inside a temporary `tallies` repository.
 - Direct all pilot `--out` paths and captured logs into `$EVIDENCE_DIR/<feature>/`.
 - Create disposable git repositories for `scripts/kit.ts` inside `$SCRATCH_DIR`, never inside `$REPO_ROOT`.
-- Delete `$SCRATCH_DIR` and any `--keep-workspaces` directories during cleanup. Keep `$EVIDENCE_DIR` intact.
+- Delete `$SCRATCH_DIR`, which includes `$TMPDIR`, and any `--keep-workspaces` directories during cleanup, then unset `TMPDIR`. Keep `$EVIDENCE_DIR` intact.
 
 ## Proof and skip reporting
 

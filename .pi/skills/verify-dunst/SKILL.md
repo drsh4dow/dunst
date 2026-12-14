@@ -9,22 +9,27 @@ Run the real Dunst command line tools from a clean shell, verify behavior and si
 
 ## Launch
 
-Dunst has short-lived command line tools and no background server. Prepare the checkout once, then place all proof and temporary repositories outside the checkout so repository gates stay clean.
+Dunst has short-lived command line tools and no background server. Prepare the checkout once, then create a unique private run directory under `${XDG_CACHE_HOME:-$HOME/.cache}/dunst-verify`, outside the checkout. Export `TMPDIR` under `$SCRATCH_DIR` so tests and temporary repositories stay off quota-limited `/tmp` while `$EVIDENCE_DIR` stays intact across cleanup.
 
 ```sh
 REPO_ROOT=$(git rev-parse --show-toplevel)
 RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-$$
-EVIDENCE_DIR="/tmp/dunst-verify-evidence-$RUN_ID"
-SCRATCH_DIR="/tmp/dunst-verify-scratch-$RUN_ID"
-export REPO_ROOT RUN_ID EVIDENCE_DIR SCRATCH_DIR
-mkdir -p "$EVIDENCE_DIR" "$SCRATCH_DIR"
+VERIFY_BASE="${XDG_CACHE_HOME:-$HOME/.cache}/dunst-verify"
+mkdir -p "$VERIFY_BASE"
+chmod 700 "$VERIFY_BASE"
+RUN_DIR=$(mktemp -d "$VERIFY_BASE/$RUN_ID-XXXXXX")
+EVIDENCE_DIR="$RUN_DIR/evidence"
+SCRATCH_DIR="$RUN_DIR/scratch"
+TMPDIR="$SCRATCH_DIR/tmp"
+export REPO_ROOT RUN_ID RUN_DIR EVIDENCE_DIR SCRATCH_DIR TMPDIR
+mkdir -p "$EVIDENCE_DIR" "$SCRATCH_DIR" "$TMPDIR"
 cd "$REPO_ROOT"
 bun install --frozen-lockfile
 ```
 
 The checkout is ready when `bun install --frozen-lockfile` exits `0` and the Doctor check below passes.
 
-Two pilot runs can execute concurrently when each run uses a distinct `RUN_ID` and `--out` path. Do not run two `bun run test:kits:rust` commands at the same time because `templates/rust.test.ts` shares `/tmp/dunstify-rust-kit`.
+Two pilot runs can execute concurrently when each run uses a distinct `RUN_DIR` and `--out` path. Do not run two `bun run test:kits:rust` commands with the same `TMPDIR` because `templates/rust.test.ts` shares `$TMPDIR/dunstify-rust-kit`, falling back to `/tmp/dunstify-rust-kit` when `TMPDIR` is unset.
 
 See [Cleanup](#cleanup) after every run, including failed runs.
 
@@ -52,12 +57,12 @@ for bin in node just rustc cargo cargo-deny cargo-machete; do
 done
 bun pilot/run.ts --help | grep -q "usage: bun pilot/run.ts"
 echo "pilot_cli=ok"
-case "$EVIDENCE_DIR" in
-	"$REPO_ROOT" | "$REPO_ROOT"/*) echo "EVIDENCE_DIR must live outside $REPO_ROOT" >&2; exit 1 ;;
-esac
-case "$SCRATCH_DIR" in
-	"$REPO_ROOT" | "$REPO_ROOT"/*) echo "SCRATCH_DIR must live outside $REPO_ROOT" >&2; exit 1 ;;
-esac
+for dir in "$EVIDENCE_DIR" "$SCRATCH_DIR" "$TMPDIR"; do
+	test -d "$dir" || { echo "missing verification dir: $dir" >&2; exit 1; }
+	case "$dir" in
+		"$REPO_ROOT" | "$REPO_ROOT"/*) echo "verification dir must live outside $REPO_ROOT: $dir" >&2; exit 1 ;;
+	esac
+done
 echo "doctor=ok"
 EOF
 ```
@@ -86,15 +91,16 @@ Store all verification proof under `$EVIDENCE_DIR`, outside `$REPO_ROOT`.
 
 ## Cleanup
 
-Remove disposable repositories and any explicitly kept pilot workspaces after every run, including failed runs.
+Remove disposable repositories, test temp files under `$TMPDIR`, and any explicitly kept pilot workspaces after every run, including failed runs.
 
 ```sh
 rm -rf "$SCRATCH_DIR"
+unset TMPDIR
 ```
 
 If a step used `--keep-workspaces`, delete the parent directory of each printed workspace path (`rm -rf "$(dirname "$KEPT_WORKSPACE")"`). Stop only child PIDs that this run started, never by process name.
 
-Do not delete `$EVIDENCE_DIR`. Confirm proof files still exist after cleanup.
+Keep `$EVIDENCE_DIR` intact. Confirm proof files still exist after cleanup.
 
 ```sh
 ls -la "$EVIDENCE_DIR"

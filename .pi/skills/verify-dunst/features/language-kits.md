@@ -19,7 +19,7 @@ Language kits install standalone Dunst rules, scripts, and configs into TypeScri
 
 Preconditions:
 
-- `REPO_ROOT`, `EVIDENCE_DIR`, and `SCRATCH_DIR` are set per [SKILL.md](../SKILL.md), with `EVIDENCE_DIR` and `SCRATCH_DIR` outside `$REPO_ROOT`.
+- `REPO_ROOT`, `EVIDENCE_DIR`, `SCRATCH_DIR`, and `TMPDIR` are set per [SKILL.md](../SKILL.md), outside `$REPO_ROOT`.
 - Doctor reports `doctor=ok`.
 - Run `mkdir -p "$EVIDENCE_DIR/language-kits"`.
 
@@ -36,6 +36,6 @@ Preconditions:
 
 - `scripts/kit.ts` checks for `<repo>/.git` and fails if the target directory is not a git repository root.
 - Kit templates intentionally ship `<fill-*>` placeholders that the consuming repository fills after `scripts/kit.ts` runs. Running a kit's own `check` before filling placeholders fails by design.
-- `templates/rust.test.ts` shares `/tmp/dunstify-rust-kit` for Cargo builds and `@ast-grep/cli`. Never run two Rust kit conformance suites at once.
+- `templates/rust.test.ts` caches Cargo builds and `@ast-grep/cli` in `$TMPDIR/dunstify-rust-kit`, falling back to `/tmp/dunstify-rust-kit` when `TMPDIR` is unset. Never run two Rust kit conformance suites sharing the same `TMPDIR`.
 - Conformance tests run `bun install`, `uv sync`, and `cargo deny fetch` in fresh scratch directories. An offline environment without populated package caches causes those commands to fail. Report that unmet precondition rather than weakening the suite.
 - Do not edit `templates/` or `scripts/` from a verification run. Copy samples into `$SCRATCH_DIR` instead.
