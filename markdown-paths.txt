@@ -1,2 +1,8 @@
 README.md
+PHILOSOPHY.md
+GLOSSARY.md
+SPECIFICATION.md
+EXPERIMENTS.md
+.pi/skills/verify-dunst/SKILL.md
+.pi/skills/verify-dunst/features/*
 templates/*

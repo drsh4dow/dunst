@@ -32,8 +32,7 @@
 		},
 		"codebase-design": {
 			"sourcePath": "agent/skills/codebase-design",
-			"treeSha": "2e37178373e8a6b1038097022081080b7bd3a182",
-			"note": "Philosophy/spec docs handled separately by owner after phase 1 review"
+			"treeSha": "2e37178373e8a6b1038097022081080b7bd3a182"
 		},
 		"ciWorkflowSource": ".github/workflows/dunstify-templates.yml",
 		"packageJsonSource": "package.json"
