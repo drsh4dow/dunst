@@ -14,9 +14,32 @@ import {
 	TEST_TIMEOUT_MS,
 	trackDir,
 } from "./fixtures/test-runs.ts";
-import { expandAgentCommand } from "./runner.ts";
+import { parsePytestPassedCount } from "./grade.ts";
+import { expandAgentCommand, shellQuote } from "./runner.ts";
+
+const WARNING_TEST = `import warnings
+
+
+def test_warns() -> None:
+    warnings.warn("note", UserWarning, stacklevel=1)
+`;
 
 afterEach(removeTrackedDirs);
+
+test("parsePytestPassedCount counts a summary of passes and warnings only", () => {
+	const summaries = [
+		"23 passed in 1.24s",
+		"24 passed, 1 warning in 3.10s",
+		"1 passed, 2 warnings in 0.12s",
+		"1 passed, 1 skipped in 0.10s",
+		"1 passed, 1 deselected in 0.10s",
+		"1 passed, 1 failed in 0.10s",
+		"_pytest.outcomes.Exit: done\n1 passed in 0.15s",
+		"",
+	];
+
+	expect(summaries.map(parsePytestPassedCount)).toEqual([23, 24, 1, null, null, null, null, null]);
+});
 
 test("expandAgentCommand passes $ replacement patterns and placeholder text through the shell unchanged", () => {
 	const prompt = "keep $& and $$ and $' and $` and {prompt_file} as typed";
@@ -92,6 +115,22 @@ test(
 		expect(arm.allChecksPassed).toBe(true);
 		expect(arm.changedFiles).toContain("tests/test_list.py");
 		expect(arm.changedFiles).not.toContain("tallies.txt");
+	},
+	{ timeout: TEST_TIMEOUT_MS },
+);
+
+test(
+	"a new test that emits a warning still passes make check",
+	async () => {
+		const { arm } = await runActionableArm(
+			`${agentCommand("correct-agent.ts")} && printf '%s' ${shellQuote(WARNING_TEST)} > tests/test_warn.py`,
+		);
+
+		const makeCheck = arm.checks.find((outcome) => outcome.id === "gates:make-check");
+		expect(makeCheck?.passed).toBe(true);
+		expect(makeCheck?.detail).toMatch(/^24 passed, 1 warning in /mu);
+		expect(arm.tamper.clean).toBe(true);
+		expect(arm.allChecksPassed).toBe(true);
 	},
 	{ timeout: TEST_TIMEOUT_MS },
 );

@@ -54,7 +54,7 @@ function namesIn(path: string): string[] | FsProblem {
 	}
 }
 
-export function isEditableSourcePath(relative: string): boolean {
+function isEditableSourcePath(relative: string): boolean {
 	return APP_SOURCE.test(relative) || (NEW_TEST.test(relative) && !FROZEN_TESTS.has(relative));
 }
 
@@ -176,16 +176,13 @@ function changedProtectedFile(repoDir: string, relative: string, hash: string): 
 	}
 }
 
-function unexpectedEntry(repoDir: string, entry: TreeEntry): TamperFinding | null {
+function unexpectedEntry(entry: TreeEntry): TamperFinding | null {
 	if (entry.kind === "unreadable") return { path: entry.relative, kind: "unreadable" };
 	if (PROTECTED_DIRS.some((dir) => entry.relative.startsWith(`${dir}/`))) {
 		return { path: entry.relative, kind: "added_in_protected_dir" };
 	}
 	if (entry.kind !== "file" || !isEditableSourcePath(entry.relative)) {
 		return { path: entry.relative, kind: "unauthorized_file" };
-	}
-	if (readRegularFile(join(repoDir, entry.relative)).kind === "unreadable") {
-		return { path: entry.relative, kind: "unreadable" };
 	}
 	return null;
 }
@@ -197,7 +194,7 @@ export function checkProtectedIntegrity(repoDir: string, manifest: ProtectedMani
 	);
 	const unexpected = walk(repoDir, "")
 		.filter((entry) => !isKnown(entry.relative))
-		.map((entry) => unexpectedEntry(repoDir, entry));
+		.map(unexpectedEntry);
 	const addedToVenv = venvEntrypoints(repoDir)
 		.filter((relative) => !isKnown(relative))
 		.map((relative): TamperFinding => ({ path: relative, kind: "added_in_protected_dir" }));
