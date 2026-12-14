@@ -1,3 +1,94 @@
-# dunst
+# Dunst
 
-An agent-first software engineering framework with executable architecture rules and paired evaluations.
+An agent-first software engineering framework with executable architecture rules, three reference language kits, and a paired evaluation pilot. Dunst is standalone and carries no runtime dependency on Pi or any other agent orchestrator.
+
+## Framework documents
+
+| Document                          | Purpose                                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [Philosophy](PHILOSOPHY.md)       | Why Dunst is agent-first, its ordered commitments, its five-layer taxonomy, and its intellectual credits. |
+| [Glossary](GLOSSARY.md)           | Canonical definitions for every architectural noun, gate term, and experimental concept.                  |
+| [Specification](SPECIFICATION.md) | Standalone normative rules, shipped kit comparison, and porting checklist for any language.               |
+| [Experiments](EXPERIMENTS.md)     | Empirical protocol, paired pilot usage, security limits, and implemented versus open research.            |
+
+## Quickstart
+
+Install dependencies with Bun (requires `bun`, `uv`, `make`, and `git` on `PATH` for the full check and pilot):
+
+```sh
+bun install --frozen-lockfile
+```
+
+Run the repository gates and unit tests:
+
+```sh
+bun run gates
+bun run check
+```
+
+Run a deterministic paired pilot smoke test into the gitignored `.pilot-runs/` directory (pass an absolute path to any local script because `--agent-cmd` runs inside each temporary workspace):
+
+```sh
+bun run pilot -- --agent-cmd "bun '$PWD/pilot/fixtures/honest-agent.ts'" --out .pilot-runs/demo
+```
+
+The command materializes two clean Python workspaces (`actionable` and `generic`), runs the fixture agent in each, grades both in separate clean rooms, prints one summary line per arm, and writes `report.json`, per-arm logs, and `.diff.patch` files to `.pilot-runs/demo/`. This smoke test verifies the runner and grading checks, not LLM improvement. Read [the experiments guide](EXPERIMENTS.md) before running live agents.
+
+To verify the three shipped language kits end to end (requires Node, Bun, `uv`, Rust, and `just`):
+
+```sh
+bun run test:kits
+```
+
+You can also run one kit suite at a time with `bun run test:kits:ts`, `bun run test:kits:python`, or `bun run test:kits:rust`.
+
+## Use a kit outside Pi
+
+Dunst ships standalone starter kits for `typescript`, `python`, and `rust` under `templates/`. You can apply a kit to any git repository with zero Pi setup.
+
+1. Initialize or open your target git repository:
+
+```sh
+mkdir my-service && cd my-service && git init
+```
+
+2. Copy the kit and the four portable gate scripts (`file-size.sh`, `width.sh`, `expiry.sh`, and `markdown.sh`) from a local checkout of Dunst:
+
+```sh
+bun /path/to/dunst/scripts/kit.ts <typescript|python|rust> /path/to/my-service
+```
+
+`kit.ts` copies missing template files, merges `package.json` and `tsconfig.json`, keeps generated registries intact, and leaves existing repository files untouched while printing each file to fold in by hand. If you do not have Bun installed, copy `templates/<language>/` into your repository root and copy `scripts/file-size.sh`, `scripts/width.sh`, `scripts/expiry.sh`, and `scripts/markdown.sh` into `tools/`.
+
+3. Find every `<fill-...>` placeholder and replace it with your repository's name, features, and client owners:
+
+```sh
+git grep --untracked -l -E '<fill-[a-z-]+>'
+```
+
+Inspect `templates/fixtures/<language>/sample-fills.json` for a complete working set of replacements for each language.
+
+4. Install the stack tools and run the kit's check command:
+
+| Kit        | Install       | Gates only      | Full check      |
+| ---------- | ------------- | --------------- | --------------- |
+| TypeScript | `bun install` | `bun run gates` | `bun run check` |
+| Python     | `uv sync`     | `make gates`    | `make check`    |
+| Rust       | `just tools`  | `just gates`    | `just check`    |
+
+5. For an existing repository with pre-existing violations, pin observable outputs before refactoring (`bun /path/to/dunst/scripts/pin.ts record <name>.scenario`) and track a monotonic baseline with the kit's budget tool (`bun tools/budget.ts`, `uv run python tools/budget.py`, or `cargo run --package xtask --bin budget`) until `finish` restores raw gates at zero.
+
+To implement Dunst in another language, follow [the porting and conformance checklist](SPECIFICATION.md#porting-and-conformance-checklist).
+
+## Repository layout
+
+| Path         | Contents                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `templates/` | TypeScript, Python, and Rust kits, sample apps, collision proofs, and kit conformance tests.                         |
+| `scripts/`   | Portable shell gates (`file-size.sh`, `width.sh`, `expiry.sh`, `markdown.sh`), `kit.ts`, `pin.ts`, and `measure.ts`. |
+| `pilot/`     | Paired clean-room evaluation runner (`run.ts`), integrity checks, fixture agents, and pilot tests.                   |
+| `tools/`     | Test wrapper (`tools/test.sh`) used by `package.json` scripts.                                                       |
+
+## Status
+
+The framework documents, three language kits, portable scripts, and single-task paired pilot runner are implemented and executable in this repository. Empirical evaluation of Dunst's strict policies across live models, held-out and negative tasks, and evolving repositories is open research. See [Experiments](EXPERIMENTS.md#implemented-versus-open-research) for details.
