@@ -47,14 +47,14 @@ Canonical terms for the Dunst framework. Every document, kit, and gate message u
 
 ## Gates, rules, and exceptions
 
-- **Gate.** An executable check that exits non-zero when a rule is violated and prints a diagnostic naming or mapping to the fix.
+- **Gate.** An executable check that exits non-zero when a rule is violated and prints a diagnostic identifying the violated rule and its site.
 - **Gates command.** The single command that runs every mechanical gate without running the test suite, such as `bun run gates`, `make gates`, or `just gates`.
 - **Check command.** The single command run before every commit, executing all local gates cheapest first followed by the test suite, such as `bun run check`, `make check`, or `just check`.
 - **Lint ceiling.** Enabling every stable lint group and relevant plugin at error, leaving unfinished groups such as nursery or preview off.
 - **Ledger.** The linter configuration file recording every disabled or narrowed lint rule beside a one-line reason, such as `oxlint.config.ts`, `pyproject.toml`, or `[workspace.lints]` in `Cargo.toml`.
 - **Collision.** Two lint rules, or a rule and the formatter or compiler, that no valid spelling of a language construct can satisfy at once.
 - **Standing choice.** A lint rule kept off permanently in the ledger because another Dunst gate owns the constraint, such as line-count rules superseded by the 5,000-token file-size gate.
-- **Ban.** A mechanical rule forbidding a nuanced API (including all alternate spellings) everywhere outside its single designated owner, with a message naming the replacement function.
+- **Ban.** A mechanical rule forbidding a nuanced API (including all alternate spellings) everywhere outside its single designated owner.
 - **Ban owner.** The single file or folder in `client/` or `primitives/` permitted to call a banned API and expose a safe named wrapper.
 - **Suppression.** Any attempt to bypass a gate without fixing the cause or holding a valid exception, including inline disable directives or disguised spellings such as `Bun.env` for a banned `process.env`.
 - **Exception.** A narrow, per-file or per-folder override recorded with a reason, architecture approval, and an `until YYYY-MM-DD` expiry date at most 90 days out.

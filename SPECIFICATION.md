@@ -90,7 +90,7 @@ When writes are not atomic, such as rewriting a file in place, the owning client
 Use one of two mechanisms:
 
 1. **Static typed discovery.** The compiler or bundler imports reserved files directly with full static typing and no registry file, such as Vite's `import.meta.glob`. Untyped runtime loaders such as Python's `importlib` do not qualify because they hide types and import edges from static tools.
-2. **Generated registry with `--check`.** A deterministic generator scans `features/*/<reserved-file>`, sorts entries, formats output through the repo formatter, and writes the registry. Running it with `--check` MUST exit non-zero on drift, name the reserved file and write command, and forbid handwritten edits.
+2. **Generated registry with `--check`.** A deterministic generator scans `features/*/<reserved-file>`, sorts entries, formats output through the repo formatter, and writes the registry. Running it with `--check` MUST exit non-zero on drift and identify the out-of-date registry. Naming the reserved file and write command is a testable remediation policy ([Gate diagnostics and self-tests](#gate-diagnostics-and-self-tests)).
 
 ## Bounded context
 
@@ -138,7 +138,9 @@ The linter config is the **ledger**. Every disabled or narrowed rule carries a o
 
 ### Bans
 
-**Portable invariant.** Every nuanced API (network transport, filesystem writes, environment variables, subprocesses, timers, clocks, locks, effect hooks) gets one owner in `client/` or `primitives/`. Ban every spelling outside that owner inside its runtime directory, and name the replacement function in the diagnostic.
+**Portable invariant.** Every nuanced API (network transport, filesystem writes, environment variables, subprocesses, timers, clocks, locks, effect hooks) gets one owner in `client/` or `primitives/`. Ban every spelling outside that owner inside its runtime directory and fail mechanically with a diagnostic identifying the ban rule and site.
+
+**Current testable policy.** Name the replacement function in each ban diagnostic ([Gate diagnostics and self-tests](#gate-diagnostics-and-self-tests)).
 
 ### Exceptions and suppressions
 
@@ -148,7 +150,9 @@ The linter config is the **ledger**. Every disabled or narrowed rule carries a o
 
 ### Gate diagnostics and self-tests
 
-**Portable invariant.** Each gate names the fix (owner, edge file, folder rule, command, or wrapper). Where a compiler emits fixed codes such as rustc's `E0603`, `CODING_STANDARDS.md` maps each code to its fix. Every repo tests each gate against negative fixtures kept outside scanned paths.
+**Portable invariant.** Each gate fails mechanically with a non-zero exit status and prints a diagnostic identifying the violated rule and site. Every repository tests each gate against negative fixtures kept outside scanned paths.
+
+**Current testable policy.** Each gate diagnostic names the remediation: owner, edge file, folder rule, command, or replacement function. Where a compiler emits fixed codes such as rustc's `E0603`, `CODING_STANDARDS.md` maps each code to its remediation. This default is tested against terse rejections in the paired pilot ([Experiments](EXPERIMENTS.md#what-the-pilot-compares)).
 
 ## Testing
 
@@ -166,7 +170,7 @@ Adoption tools stay outside runtime code and carry no dependency on any agent or
 - **Exemplar first.** Build one clean exemplar per repeated noun before migrating other files.
 - **Behavior pinning.** Record CLI, HTTP, and file outputs with [`scripts/pin.ts`](scripts/pin.ts) (`record` and `compare` on `.scenario` files) before refactoring.
 - **Monotonic baselines.** Legacy repos use native baselines or a budget script (`tools/budget.ts`, `tools/budget.py`, or `xtask/src/bin/budget.rs`) with `record` (lowers counts only), `check` (fails if counts rise or fall without recording), and `finish` (deletes baselines and restores raw gates at zero). Size and width baselines use `baseline` lines in `size-limits.txt`.
-- **Cold-agent probes.** Give a cold agent a one-sentence or two-sentence product prompt naming no files or rules. Judge its diff on five points: valid mapped paths under the reserved filename, exemplar match with an interface test, no handwritten shared-file edits, all gates and new tests pass without suppressions or exceptions, and every failure fixed as its message directs.
+- **Cold-agent probes.** Give a cold agent a one-sentence or two-sentence product prompt naming no files or rules. Judge its diff on five points: valid mapped paths under the reserved filename, exemplar match with an interface test, no handwritten shared-file edits, all gates and new tests pass without suppressions or exceptions, and every gate failure fixed at its cause without workarounds.
 
 ## Shipped kit mapping
 
@@ -185,7 +189,7 @@ Follow these steps to implement Dunst in any other language:
 3. **Pin formatter and strictest type checker.** When two type checkers exist, run both in strictest mode on a sample and choose the stricter one.
 4. **Build the lint ceiling and ledger.** Enable all stable lint groups and inner plugin switches at error. Mark line-count, function-length, and statement-count lints as standing choices off while keeping complexity, nesting depth, and parameter count on. Prove collisions with minimal fixtures.
 5. **Enforce boundaries at every depth.** Prefer a resolved import-graph checker, or pair compiler visibility with `ast-grep` import rules. Prove with a fixture three folders deep that importing past an edge file fails.
-6. **Ban nuanced APIs across all spellings.** Cover network transport, filesystem writes, environment variables, subprocesses, timers, clocks, and locks, each with one owner and a message naming the wrapper.
+6. **Ban nuanced APIs across all spellings.** Cover network transport, filesystem writes, environment variables, subprocesses, timers, clocks, and locks, each with one owner. Name the replacement function in each ban diagnostic under the default testable policy.
 7. **Add the comment check.** Inspect comment and docstring tree-sitter kinds with `ast-grep run --pattern '// x' --lang <language> --debug-query=cst .` and reject all comments except top-of-file license headers and line-1 shebangs.
 8. **Install the four portable shell gates.** Copy `file-size.sh`, `width.sh`, `expiry.sh`, and `markdown.sh` into `tools/`. Add `size-limits.txt` and `markdown-paths.txt`. Run `expiry.sh` on `size-limits.txt` and every exception config. Run `markdown.sh` from the repo root.
 9. **Add dead-code checking if zero-false-positive.** Enable it only when the tool documents guaranteed unused reporting at a strict flag.
