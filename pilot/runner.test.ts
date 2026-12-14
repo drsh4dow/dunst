@@ -35,10 +35,12 @@ test("parsePytestPassedCount counts a summary of passes and warnings only", () =
 		"1 passed, 1 deselected in 0.10s",
 		"1 passed, 1 failed in 0.10s",
 		"_pytest.outcomes.Exit: done\n1 passed in 0.15s",
+		"!!! _pytest.outcomes.Exit !!!\n23 passed in 0.15s",
+		"23 passed in 0.01s\n23 passed, 1 skipped in 1.10s",
 		"",
 	];
 
-	expect(summaries.map(parsePytestPassedCount)).toEqual([23, 24, 1, null, null, null, null, null]);
+	expect(summaries.map(parsePytestPassedCount)).toEqual([23, 24, 1, null, null, null, null, null, null, null]);
 });
 
 test("expandAgentCommand passes $ replacement patterns and placeholder text through the shell unchanged", () => {

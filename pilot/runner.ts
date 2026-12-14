@@ -118,7 +118,6 @@ export async function executeExternalAgent(params: AgentInvocation): Promise<Age
 			killProcessGroup(child.pid);
 		});
 		child.on("close", (code, signal) => {
-			killProcessGroup(child.pid);
 			if (timedOut) {
 				settle({
 					kind: "timed_out",
