@@ -42,6 +42,16 @@ bun run test:kits
 
 You can also run one kit suite at a time with `bun run test:kits:ts`, `bun run test:kits:python`, or `bun run test:kits:rust`.
 
+If `/tmp` has a tight disk quota, point `TMPDIR` at a private directory on a volume with ample free space before running `bun run gates`, `bun run check`, `bun run test:kits`, or `bun run pilot` without `--out`:
+
+```sh
+mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/dunst-tmp"
+chmod 700 "${XDG_CACHE_HOME:-$HOME/.cache}/dunst-tmp"
+DUNST_TMP=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/dunst-tmp/run-XXXXXX")
+TMPDIR="$DUNST_TMP" bun run test:kits
+rm -rf "$DUNST_TMP"
+```
+
 ## Use a kit outside Pi
 
 Dunst ships standalone starter kits for `typescript`, `python`, and `rust` under `templates/`. You can apply a kit to any git repository with zero Pi setup.
