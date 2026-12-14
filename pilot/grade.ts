@@ -48,12 +48,13 @@ const SEEDED_NAMES = [
 const SEEDED_LISTING = "figs: 10\nkiwi: 2\nred apples: 2\npears: 1\n";
 const LISTING_AFTER_TALLY = "figs: 10\nred apples: 3\nkiwi: 2\npears: 1\n";
 const BASELINE_PYTEST_COUNT = 23;
-const PYTEST_EXIT = /_pytest\.outcomes\.Exit:|^!+ Exit:/mu;
-const PYTEST_ONLY_PASSED = /^(\d+) passed(?:, \d+ warnings?)? in \d/mu;
+const PYTEST_EXIT = /_pytest\.outcomes\.Exit\b|^!+ /mu;
+const PYTEST_ONLY_PASSED = /^(\d+) passed(?:, \d+ warnings?)? in \d/u;
 
 export function parsePytestPassedCount(stdout: string): number | null {
 	if (PYTEST_EXIT.test(stdout)) return null;
-	const match = PYTEST_ONLY_PASSED.exec(stdout);
+	const lastLine = stdout.trimEnd().split("\n").at(-1) ?? "";
+	const match = PYTEST_ONLY_PASSED.exec(lastLine);
 	if (match === null) return null;
 	const count = Number(match[1]);
 	return Number.isSafeInteger(count) && count > 0 ? count : null;
