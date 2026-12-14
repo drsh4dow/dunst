@@ -32,13 +32,20 @@ export type CheckOutcome = {
 
 export type TamperFinding = {
 	readonly path: string;
-	readonly kind: "modified" | "deleted" | "added_in_protected_dir" | "unauthorized_file";
+	readonly kind: "modified" | "deleted" | "added_in_protected_dir" | "unauthorized_file" | "unreadable";
 };
 
 export type ProtectedManifest = {
 	readonly fileHashes: Readonly<Record<string, string>>;
-	readonly protectedDirs: readonly string[];
+	readonly baselineEditablePaths: readonly string[];
 	readonly frozenTestTallySource: string;
+};
+
+export type RepoChanges = {
+	readonly gitStatusShort: string;
+	readonly changedFiles: readonly string[];
+	readonly diffStat: string;
+	readonly diffPatch: string;
 };
 
 export type ArmReport = {

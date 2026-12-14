@@ -12,7 +12,7 @@ type CliRequest =
 
 const USAGE = `usage: bun pilot/run.ts --agent-cmd <cmd> [--out <dir>] [--timeout-ms <ms>] [--arms actionable,generic] [--keep-workspaces]
 
-  --agent-cmd <cmd>    shell command run in each workspace; {prompt} and {prompt_file} expand to the quoted request text and its file path, and stdin carries the request text
+  --agent-cmd <cmd>    shell command run in each workspace; {prompt} and {prompt_file} expand to already-quoted arguments holding the request text and its file path, so do not wrap them in quotes; stdin carries the request text
   --out <dir>          directory for report.json and per-arm logs (default: a fresh temp dir)
   --timeout-ms <ms>    agent time limit per arm (default: 120000)
   --arms <csv>         arms to run, in order (default: actionable,generic)
@@ -21,7 +21,9 @@ const USAGE = `usage: bun pilot/run.ts --agent-cmd <cmd> [--out <dir>] [--timeou
 `;
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 const VALUE_FLAGS = new Set(["--agent-cmd", "--out", "--timeout-ms", "--arms"]);
+const KNOWN_FLAGS = new Set([...VALUE_FLAGS, "--keep-workspaces", "--help", "-h"]);
 
 function isPolicyArm(value: string): value is PolicyArm {
 	return ALL_ARMS.some((arm) => arm === value);
@@ -44,6 +46,7 @@ function parseTimeout(text: string): number | string {
 	const value = Number(text);
 	if (!/^\d+$/u.test(text) || !Number.isSafeInteger(value) || value <= 0)
 		return `--timeout-ms: "${text}" is not a positive integer`;
+	if (value > MAX_TIMEOUT_MS) return `--timeout-ms: "${text}" exceeds the maximum of ${MAX_TIMEOUT_MS}`;
 	return value;
 }
 
@@ -60,7 +63,8 @@ function parseCli(argv: readonly string[]): CliRequest {
 		}
 		if (!VALUE_FLAGS.has(flag)) return { kind: "invalid", message: `unknown argument "${flag}"` };
 		const value = argv[index + 1];
-		if (value === undefined) return { kind: "invalid", message: `${flag} needs a value` };
+		if (value === undefined || KNOWN_FLAGS.has(value))
+			return { kind: "invalid", message: `${flag} requires a value` };
 		values.set(flag, value);
 		index += 1;
 	}

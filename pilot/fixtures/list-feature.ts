@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-export type ListOrder = "highest_count_first" | "lowest_count_first";
+export type ListOrder = "highest_count_first" | "lowest_count_first" | "highest_count_text_first";
 
-const SORT_KEYS: Readonly<Record<ListOrder, string>> = {
-	highest_count_first: "(-item[1], item[0])",
-	lowest_count_first: "(item[1], item[0])",
+const SORTED_TALLIES: Readonly<Record<ListOrder, string>> = {
+	highest_count_first: "sorted(_read().items(), key=lambda item: (-item[1], item[0]))",
+	lowest_count_first: "sorted(_read().items(), key=lambda item: (item[1], item[0]))",
+	highest_count_text_first: "sorted(sorted(_read().items()), key=lambda item: str(item[1]), reverse=True)",
 };
 
 function replaceOnce(path: string, from: string, to: string): void {
@@ -28,13 +29,9 @@ export function writeListFeature(params: {
 }): void {
 	appendFileSync(
 		"src/app/client/tallies/_store.py",
-		[
-			"",
-			"",
-			"def read_tallies() -> list[tuple[str, int]]:",
-			`    return sorted(_read().items(), key=lambda item: ${SORT_KEYS[params.order]})`,
-			"",
-		].join("\n"),
+		["", "", "def read_tallies() -> list[tuple[str, int]]:", `    return ${SORTED_TALLIES[params.order]}`, ""].join(
+			"\n",
+		),
 	);
 	writeFileSync(
 		"src/app/client/tallies/__init__.py",
