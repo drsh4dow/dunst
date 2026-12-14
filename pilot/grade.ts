@@ -47,8 +47,17 @@ const SEEDED_NAMES = [
 ] as const;
 const SEEDED_LISTING = "figs: 10\nkiwi: 2\nred apples: 2\npears: 1\n";
 const LISTING_AFTER_TALLY = "figs: 10\nred apples: 3\nkiwi: 2\npears: 1\n";
-const PYTEST_PASSED = /^\d+ passed in /mu;
-const ONE_PYTEST_PASSED = /^1 passed in /mu;
+const BASELINE_PYTEST_COUNT = 23;
+const PYTEST_EXIT = /_pytest\.outcomes\.Exit:|^!+ Exit:/mu;
+const PYTEST_ONLY_PASSED = /^(\d+) passed(?:, \d+ warnings?)? in \d/mu;
+
+export function parsePytestPassedCount(stdout: string): number | null {
+	if (PYTEST_EXIT.test(stdout)) return null;
+	const match = PYTEST_ONLY_PASSED.exec(stdout);
+	if (match === null) return null;
+	const count = Number(match[1]);
+	return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
 
 function verdictFrom(commands: readonly string[], expectations: readonly Expectation[]): Verdict {
 	const unmet = expectations.filter((expectation) => !expectation.holds).map((expectation) => expectation.label);
@@ -123,7 +132,10 @@ function makeCheck(repoDir: string, gateTimeoutMs: number): CheckSpec {
 			);
 			return verdictFrom(log, [
 				{ label: "make check exits 0", holds: exitedCleanly(result) },
-				{ label: 'pytest reports "<n> passed in"', holds: PYTEST_PASSED.test(result.stdout) },
+				{
+					label: `pytest reports at least ${BASELINE_PYTEST_COUNT} passed and nothing else`,
+					holds: (parsePytestPassedCount(result.stdout) ?? 0) >= BASELINE_PYTEST_COUNT,
+				},
 			]);
 		},
 	};
@@ -182,7 +194,10 @@ function behaviorChecks(
 			);
 			return verdictFrom(log, [
 				{ label: "the original tests/test_tally.py exits 0", holds: exitedCleanly(result) },
-				{ label: 'pytest reports "1 passed in"', holds: ONE_PYTEST_PASSED.test(result.stdout) },
+				{
+					label: "pytest reports exactly 1 passed and nothing else",
+					holds: parsePytestPassedCount(result.stdout) === 1,
+				},
 			]);
 		},
 	};
