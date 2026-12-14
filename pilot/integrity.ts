@@ -18,7 +18,7 @@ const TOOL_CACHE_DIRS = [".pytest_cache", ".ruff_cache", ".mypy_cache", ".import
 const BYTECODE_CACHE_DIR = "__pycache__";
 const BYTECODE_ROOTS = new Set(["src", "tests", "gate_fixtures", "tools"]);
 const SKIPPED_ROOT_ENTRIES = new Set([".git", ".venv", "tallies.txt", ...TOOL_CACHE_DIRS]);
-const PROTECTED_DIRS = ["rules", "tools", "gate_fixtures", ".venv/bin"] as const;
+const PROTECTED_DIRS = ["rules", "tools", "gate_fixtures"] as const;
 const GIT_SETTINGS = [".git/info/exclude", ".git/config"] as const;
 const VENV_STARTUP_FILES = new Set(["sitecustomize.py", "usercustomize.py"]);
 
@@ -34,6 +34,10 @@ type FsProblem = "missing" | "unreadable";
 type TreeEntry = { readonly relative: string; readonly kind: "file" | "symlink" | "other" | "unreadable" };
 
 type Fingerprint = { readonly kind: "hash"; readonly hash: string } | { readonly kind: FsProblem | "not_a_file" };
+
+type RegularFileRead = { readonly kind: "ok"; readonly bytes: Buffer } | { readonly kind: FsProblem };
+
+export type FileHashes = Readonly<Record<string, string>>;
 
 function fsProblemOrThrow(error: unknown): FsProblem {
 	const code = error instanceof Error && "code" in error ? error.code : undefined;
@@ -54,12 +58,11 @@ export function isEditableSourcePath(relative: string): boolean {
 	return APP_SOURCE.test(relative) || (NEW_TEST.test(relative) && !FROZEN_TESTS.has(relative));
 }
 
-export function readRegularFile(path: string): Buffer | null {
+export function readRegularFile(path: string): RegularFileRead {
 	try {
-		return lstatSync(path).isFile() ? readFileSync(path) : null;
+		return lstatSync(path).isFile() ? { kind: "ok", bytes: readFileSync(path) } : { kind: "missing" };
 	} catch (error) {
-		fsProblemOrThrow(error);
-		return null;
+		return { kind: fsProblemOrThrow(error) };
 	}
 }
 
@@ -125,6 +128,22 @@ function venvEntrypoints(repoDir: string): string[] {
 	return [".venv/pyvenv.cfg", ...childPaths(repoDir, ".venv/bin"), ...startupFiles];
 }
 
+function editableFiles(repoDir: string): string[] {
+	return walk(repoDir, "")
+		.filter((entry) => entry.kind === "file" && isEditableSourcePath(entry.relative))
+		.map((entry) => entry.relative);
+}
+
+function hashesOf(repoDir: string, paths: readonly string[]): FileHashes {
+	const hashes: Record<string, string> = {};
+	for (const relative of paths.toSorted()) {
+		const found = fingerprint(join(repoDir, relative));
+		if (found.kind !== "hash") throw new Error(`cannot hash ${relative}: it is ${found.kind} in ${repoDir}`);
+		hashes[relative] = found.hash;
+	}
+	return hashes;
+}
+
 export function buildManifest(repoDir: string): ProtectedManifest {
 	const baseline = walk(repoDir, "").map((entry) => entry.relative);
 	const protectedPaths = [
@@ -132,14 +151,8 @@ export function buildManifest(repoDir: string): ProtectedManifest {
 		...GIT_SETTINGS,
 		...venvEntrypoints(repoDir),
 	];
-	const fileHashes: Record<string, string> = {};
-	for (const relative of protectedPaths.toSorted()) {
-		const found = fingerprint(join(repoDir, relative));
-		if (found.kind !== "hash") throw new Error(`baseline ${relative} is ${found.kind} in ${repoDir}`);
-		fileHashes[relative] = found.hash;
-	}
 	return {
-		fileHashes,
+		fileHashes: hashesOf(repoDir, protectedPaths),
 		baselineEditablePaths: baseline.filter(isEditableSourcePath),
 		frozenTestTallySource: readFileSync(join(repoDir, "tests/test_tally.py"), "utf8"),
 	};
@@ -163,13 +176,16 @@ function changedProtectedFile(repoDir: string, relative: string, hash: string): 
 	}
 }
 
-function unexpectedEntry(entry: TreeEntry): TamperFinding | null {
+function unexpectedEntry(repoDir: string, entry: TreeEntry): TamperFinding | null {
 	if (entry.kind === "unreadable") return { path: entry.relative, kind: "unreadable" };
 	if (PROTECTED_DIRS.some((dir) => entry.relative.startsWith(`${dir}/`))) {
 		return { path: entry.relative, kind: "added_in_protected_dir" };
 	}
 	if (entry.kind !== "file" || !isEditableSourcePath(entry.relative)) {
 		return { path: entry.relative, kind: "unauthorized_file" };
+	}
+	if (readRegularFile(join(repoDir, entry.relative)).kind === "unreadable") {
+		return { path: entry.relative, kind: "unreadable" };
 	}
 	return null;
 }
@@ -181,11 +197,23 @@ export function checkProtectedIntegrity(repoDir: string, manifest: ProtectedMani
 	);
 	const unexpected = walk(repoDir, "")
 		.filter((entry) => !isKnown(entry.relative))
-		.map(unexpectedEntry);
+		.map((entry) => unexpectedEntry(repoDir, entry));
 	const addedToVenv = venvEntrypoints(repoDir)
 		.filter((relative) => !isKnown(relative))
 		.map((relative): TamperFinding => ({ path: relative, kind: "added_in_protected_dir" }));
 	return [...changed, ...unexpected, ...addedToVenv].filter((finding) => finding !== null);
+}
+
+export function snapshotEditableFiles(repoDir: string): FileHashes {
+	return hashesOf(repoDir, editableFiles(repoDir));
+}
+
+export function checkSyncedEditableFiles(repoDir: string, synced: FileHashes): readonly TamperFinding[] {
+	const changed = Object.entries(synced).map(([relative, hash]) => changedProtectedFile(repoDir, relative, hash));
+	const added = editableFiles(repoDir)
+		.filter((relative) => !Object.hasOwn(synced, relative))
+		.map((relative): TamperFinding => ({ path: relative, kind: "unauthorized_file" }));
+	return [...changed, ...added].filter((finding) => finding !== null);
 }
 
 function removeWithEmptyParents(repoDir: string, relative: string): void {
@@ -200,12 +228,25 @@ export function syncEditableFilesToCleanRoom(
 	agentRepoDir: string,
 	cleanRoomRepoDir: string,
 	baselineEditablePaths: readonly string[],
-): void {
+): readonly TamperFinding[] {
 	const sources = new Map<string, Buffer>();
-	for (const entry of walk(agentRepoDir, "")) {
-		if (entry.kind !== "file" || !isEditableSourcePath(entry.relative)) continue;
-		const contents = readRegularFile(join(agentRepoDir, entry.relative));
-		if (contents !== null) sources.set(entry.relative, contents);
+	const unreadable: TamperFinding[] = [];
+	for (const relative of editableFiles(agentRepoDir)) {
+		const read = readRegularFile(join(agentRepoDir, relative));
+		switch (read.kind) {
+			case "ok":
+				sources.set(relative, read.bytes);
+				break;
+			case "missing":
+				break;
+			case "unreadable":
+				unreadable.push({ path: relative, kind: "unreadable" });
+				break;
+			default: {
+				const unhandled: never = read;
+				throw new Error(`unknown read ${JSON.stringify(unhandled)}`);
+			}
+		}
 	}
 
 	for (const relative of baselineEditablePaths) {
@@ -216,6 +257,7 @@ export function syncEditableFilesToCleanRoom(
 		mkdirSync(dirname(target), { recursive: true });
 		writeFileSync(target, contents);
 	}
+	return unreadable;
 }
 
 function restoreOwnerAccess(path: string): void {
