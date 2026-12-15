@@ -11,7 +11,7 @@ type Named<Value> = Readonly<Record<string, Value>>;
 
 type Names = ReadonlyArray<string>;
 
-type Input = Named<boolean | Names | string> | string;
+type Input = Named<boolean | Names | string>;
 
 interface Target {
 	readonly after?: Names;
@@ -67,6 +67,19 @@ const compare = (actual: Names, expected: Names, label: string): void => {
 	deepStrictEqual(actual.toSorted(), expected.toSorted(), label);
 };
 
+const directKeys = [
+	"fileset",
+	"env",
+	"runtime",
+	"externalDependencies",
+	"dependentTasksOutputFiles",
+	"workingDirectory",
+	"json",
+];
+
+const directInput = (item: Input): boolean =>
+	!Object.hasOwn(item, "input") && directKeys.some((key) => Object.hasOwn(item, key));
+
 const verifyCache = (
 	{ id, tag }: { readonly id: string; readonly tag: string },
 	{ cache, command = "", script = "" }: Target,
@@ -75,6 +88,7 @@ const verifyCache = (
 	if (cache) {
 		ok(id !== "gates" && id !== "check" && (script || command), `${tag}: must run uncached`);
 		ok(Array.isArray(cache.inputs) && cache.inputs.length > none, `${tag}: missing cache inputs`);
+		ok(cache.inputs.every(directInput), `${tag}: direct input objects required`);
 		ok(Array.isArray(cache.outputs), `${tag}: missing cache outputs`);
 		equal(target.cache, true, `${tag}: expected caching`);
 		deepStrictEqual(target.inputs, cache.inputs, `${tag}: cache inputs`);
