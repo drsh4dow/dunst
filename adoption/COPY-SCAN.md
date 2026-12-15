@@ -1,6 +1,6 @@
 # Copy scan
 
-Choose the module boundaries and paths under review first. Even if you only changed one feature, scan the whole source root and keep pairs with **either** side in the changed paths. Scanning the diff alone misses the original of a new copy.
+Identify the modules and paths under review. Scan the **whole source root**: the original of a new copy may be outside the diff.
 
 1. Compare top-level declarations with the same name in different modules. Read similar definitions even when they are too short for token matching.
 2. Run the [specification's token scan](../SPECIFICATION.md#deep-modules-locality-and-the-deletion-test), for example:
@@ -12,6 +12,6 @@ Choose the module boundaries and paths under review first. Even if you only chan
 
    `--min-lines 0` prevents the tool's separate line threshold from hiding short but token-heavy clones. Read the `duplicates` array in `$report/jscpd-report.json`.
 
-3. Discard import-only clones and pairs inside a single module. Read both sides of each remaining match. Do they represent the same rule that should change together, or only similar syntax?
+3. Keep pairs with **either** side in the changed paths. Discard import-only matches and pairs within a module. Read both sides. Should they change together because they implement the same rule, or do they just share syntax?
 
 For each real copy, choose one owner by the [placement order](../SPECIFICATION.md#placement-order) and redirect the callers. Report the two sites and their new home, or why the apparent copies belong apart.

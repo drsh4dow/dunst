@@ -1,35 +1,26 @@
 # Pins
 
-Use [behavior pins](../SPECIFICATION.md#adoption-mechanisms) to detect changes in values a program stores, sends or prints. [`scripts/pin.ts`](../scripts/pin.ts) uses Bun to run scenarios against programs in any language. A pin covers only the observed steps. Include error paths and previously stored data as well as successful requests.
+Use [behavior pins](../SPECIFICATION.md#adoption-mechanisms) to catch changes in what a program stores, sends or prints. [`scripts/pin.ts`](../scripts/pin.ts) runs scenarios with Bun against programs in any language. It checks only the steps you include. Cover failures and previously stored data as well as successful requests.
 
-Scenarios execute shell commands with your environment. Review them before running, use isolated test data, and keep secrets out of both the commands and the recorded outputs.
+**Review scenarios before running them.** They execute shell commands with your environment. Use isolated test data and keep secrets out of commands and recorded output. Reserve `pins/` for migration artifacts: [budget cleanup](gates.md#the-baseline) deletes the entire directory.
 
 ## The two commands
 
-Run both from the repo's root. The scenario's path, each relative path in it, and each `serve` and `run` command resolve from there.
+Write a [scenario](#the-scenario) such as `pins/links.scenario`. From the repository root, before your first edit:
 
-- `bun /path/to/dunst/scripts/pin.ts record pins/links.scenario` runs the scenario and writes `pins/links.pin`. Run it before your first edit.
-- `bun /path/to/dunst/scripts/pin.ts compare pins/links.scenario` runs the scenario again and exits 0 when the output matches the pin. On any differing byte it exits 1 and prints the first differing line of the pin, its column and its step. Find what changed the program's output and restore the recorded value. Run `record` again only for a change the user approved.
+```sh
+bun /path/to/dunst/scripts/pin.ts record pins/links.scenario
+bun /path/to/dunst/scripts/pin.ts compare pins/links.scenario
+```
 
-A scenario file's name ends in `.scenario`, and its pin takes the same name with `.pin`. Run `compare` immediately on unchanged code to catch nondeterminism. Commit each scenario with its generated pin and rerun `compare` after the changes are combined. Reserve `pins/` for migration artifacts: the kits' [budget cleanup](gates.md#the-baseline) deletes the entire directory.
+`record` writes `pins/links.pin`, replacing the required `.scenario` suffix with `.pin`. Compare immediately on unchanged code to catch nondeterminism. Commit the scenario and pin together. Run `compare` again after combining changes.
+
+- **Exit 0:** the output matches byte for byte.
+- **Exit 1 on a difference:** use the first differing line, column and step in [the pin](#the-pin) to find the cause. Restore the recorded behavior. **Record again only for a change the user approved.**
 
 ## The scenario
 
-Use one line per setting or step. Settings apply to the entire scenario; steps run in order. Empty lines are skipped. An invalid line fails the run with its file and line number.
-
-| Line                             | What it does                                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `env NAME=value`                 | sets a variable for the serve command and each `run` step                                                                                          |
-| `serve <url> <command>`          | starts the program once as `exec <command>`, polls `<url>` for a response (10-second startup deadline), then stops it after the steps. At most one |
-| `header <name>`                  | a response header that each `http` step pins, or pins as `absent`                                                                                  |
-| `mask <regex>`                   | turns each match in a pinned value into `{masked}`                                                                                                 |
-| `http <METHOD> </path> [<body>]` | sends a request to the serve URL, and pins its status, the `header` names and its body                                                             |
-| `run <command>`                  | runs the command with `sh -c`, and pins its exit code and stdout. Its stderr goes to the terminal, unpinned                                        |
-| `read <path>`                    | pins the file's bytes, or `missing`                                                                                                                |
-
-A scenario needs at least one step, and an `http` step needs a `serve` line. Pin a value the program keeps elsewhere, such as in a database, with a `run` step that prints it, such as `run sqlite3 "{dir}/app.db" 'select * from links order by id'`.
-
-`{dir}` in an `env`, `serve`, `http`, `run` or `read` line becomes a fresh empty folder for each run, and `{port}` a free port. Point every file the program writes into `{dir}`. The tool removes the folder afterward. A value that is not UTF-8 stops the run. Example for a service that accepts a text request body containing JSON:
+For a service that accepts JSON in a text request body:
 
 ```text
 env PORT={port}
@@ -43,12 +34,29 @@ run ./bin/links export
 read {dir}/links.json
 ```
 
+Use one setting or step per line. Empty lines are skipped. Invalid syntax fails with the file and line number. All relative paths, including the scenario path, and both `serve` and `run` commands resolve from the repository root.
+
+**Settings** apply to the whole scenario:
+
+- `env NAME=value` sets a variable for `serve` and all `run` commands.
+- `serve <url> <command>` starts `exec <command>` once, polls the URL for a response (10-second startup deadline) and stops the program after the steps. Use at most one `serve` line.
+- `header <name>` records that response header or `absent` on every `http` step.
+- `mask <regex>` replaces matches in observed values with `{masked}`. See [Masks](#masks).
+
+**Steps** run in order. Include at least one:
+
+- `http <METHOD> </path> [<body>]` requires `serve`. It sends a request to the service and records status, selected headers and body.
+- `run <command>` executes `sh -c` and records the exit code and stdout. Stderr goes to the terminal, unpinned. To observe a database, try `run sqlite3 "{dir}/app.db" 'select * from links order by id'`.
+- `read <path>` records the file's bytes or `missing`.
+
+In `env`, `serve`, `http`, `run` and `read`, `{port}` becomes a free port and `{dir}` a fresh empty directory. Direct every write into `{dir}`. The tool removes it after the run. Non-UTF-8 output stops the run.
+
 ## Masks
 
-The tool writes `{dir}` and `{port}` back into each pinned value, and normalizes nothing else. A `mask` line covers each other value that changes between two runs of unchanged code. Mask only generated ids and clock times, since a masked byte is a byte `compare` never checks.
+The tool restores `{dir}` and `{port}` in pinned values and normalizes nothing else by default. If unchanged code still produces different values, mask only generated IDs and clock times. `compare` never checks a masked byte.
 
-Each mask is a JavaScript regular expression. The combined expression runs with the `gu` flags. The tool joins every mask into one pattern and replaces each match after it writes `{dir}` and `{port}` back. Masks apply to header values, bodies, stdout and file bytes, and never to a status or an exit code.
+Each mask is a JavaScript regular expression. The tool combines them into one pattern with flags `gu` and applies it after restoring the placeholders. Masks affect header values, bodies, stdout and file bytes, never statuses or exit codes.
 
 ## The pin
 
-The pin holds `step <n>: <scenario line>` for each step, then that step's `status`, `header`, `body`, `exit`, `stdout`, `bytes` or `missing` lines, each pinned value one JSON string. The line and column that `compare` prints count in this file.
+Each step starts with `step <n>: <scenario line>`, followed by its `status`, `header`, `body`, `exit`, `stdout`, `bytes` or `missing` lines. Text values are JSON strings. The line and column from `compare` refer to this file.

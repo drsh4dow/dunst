@@ -1,43 +1,43 @@
 # TypeScript
 
-Use the [kit mapping](../SPECIFICATION.md#shipped-kit-mapping) and [TypeScript template](../templates/typescript/) for the single-runtime setup. See also [Effect](effect.md) and [web UI](ui.md) when applicable. The notes below use the [kit's pinned dependencies](../templates/typescript/package.json), Bun 1.4.5 and Node 26; the additional examples use Vite 8.4.1 and StrykerJS 10.1.1.
-
 ## Kit
 
-Follow the [kit installation and migration sequence](gates.md#the-gates). For a legacy repository, the pre-install formatter is `bunx oxfmt@0.81.0`. After `bun /path/to/dunst/scripts/kit.ts typescript /path/to/repo`:
+The [TypeScript template](../templates/typescript/) targets [one runtime](../SPECIFICATION.md#shipped-kit-mapping). Examples use Bun 1.4.5, Node 26 and the [pinned dependencies](../templates/typescript/package.json). Add [Effect](effect.md) or [web UI](ui.md) checks as needed.
 
-- Review `package.json` and `tsconfig.json` against [the installer's merge rules](../DISTRIBUTION.md#adopt-without-pi). Reconcile conflicts by hand, keeping the project's own tests alongside the gate tests. Run `bun install` and `node_modules/.bin/oxfmt` in the target to format the merged files.
-- Use the [links API](../templates/fixtures/typescript/sample/) and its [placeholder values](../templates/fixtures/typescript/sample-fills.json) to map each ban to a real owner and exported function. Keep the environment owner and message in the ast-grep rule in sync with the lint ban. Preserve the [vendored file's size entry](../templates/typescript/size-limits.txt).
-- Adjust the [registry generator](../templates/typescript/tools/registry.ts) constants together: reserved filename, export, entry type and the client supplying that type. If you rename the entry or registry, update `root-files`, `root-files-orphan` and `root-imports` in the boundary config too. Regenerate with `bun tools/registry.ts`.
-- For a new repository without a baseline, omit `tools/budget.ts`. For a migration, use `node_modules/.bin/oxlint --fix <path>` for safe fixes, then review remaining violations.
+1. **Before installing**, check [tool coverage](gates.md#the-gates). For a migration, [pin](pins.md) stored and returned JSON bytes before any fixes: `eslint/sort-keys` can reorder keys. Format separately with `bunx oxfmt@0.81.0`.
+2. **Apply the `typescript` kit.** Check `package.json` and `tsconfig.json` against the [merge rules](../DISTRIBUTION.md#apply-a-kit). Resolve conflicts by hand, keeping project and gate tests. Run `bun install` and `node_modules/.bin/oxfmt` in the target.
+3. **Assign each ban** to an owner and exported function using the [links API](../templates/fixtures/typescript/sample/) and [sample fills](../templates/fixtures/typescript/sample-fills.json). Match the environment owner and message in ast-grep and oxlint. Preserve the [vendored file's size entry](../templates/typescript/size-limits.txt).
+4. **Configure the [registry generator](../templates/typescript/tools/registry.ts).** Set the reserved filename, export, entry type and client supplying that type together. If you rename the entry or registry, update `root-files`, `root-files-orphan` and `root-imports` in the boundary config. Run `bun tools/registry.ts`.
+5. **For a new repository** without a baseline, omit `tools/budget.ts`. For a migration, apply safe fixes with `node_modules/.bin/oxlint --fix <path>` and review the rest.
 
-Two migration traps for JSON APIs:
-
-1. `eslint/sort-keys` can change the bytes of stored or returned JSON. [Pin](pins.md) the bytes first. If preserving order requires a file-specific override, use `approvedExemptions` under the [exception policy](../SPECIFICATION.md#exceptions-and-suppressions).
-2. Exercise old requests and stored records against the boundary schema. A parser that silently replaces a value or changes a formerly accepted request into a 400 is a behavior change.
+When migrating JSON APIs, replay old requests and stored records through the boundary schema. Silently replacing a value or returning 400 for a previously valid request changes behavior. If preserving key order requires a file override, use `approvedExemptions` under the [exception policy](../SPECIFICATION.md#exceptions-and-suppressions).
 
 ## Source root and edge file
 
-`import/no-relative-parent-imports` rejects `../` imports. Use package subpath imports with extensions, such as `#src/client/config/index.ts`. For additional runtimes, map each directory separately, for example `"imports": { "#shared/*": "./src/shared/*", "#web/*": "./src/web/*" }`. Keep `allowImportingTsExtensions` with `noEmit` in the [tsconfig](../templates/typescript/tsconfig.json). Use `index.tsx` for an edge that contains JSX.
+Use package subpaths with extensions (`#src/client/config/index.ts`): `import/no-relative-parent-imports` rejects `../`. Map each runtime separately, e.g. `"imports": { "#shared/*": "./src/shared/*", "#web/*": "./src/web/*" }`. Keep `allowImportingTsExtensions` with `noEmit` in [tsconfig](../templates/typescript/tsconfig.json). Use `index.tsx` for an edge containing JSX.
 
-Under Vite, `import.meta.glob("./features/*/route.tsx", { eager: true })` resolves relative to the calling file. Add `vite/client` to `compilerOptions.types` and check the exported shape of each matched module, not just the glob call. Dependency-cruiser does not record glob edges. Verify the pattern cannot cross a boundary, and retain generated discovery if you cannot prove [typed discovery](../SPECIFICATION.md#discovery-and-registries). When replacing generation, remove the unused generator, registry, `--check` step and its fixture together and test the replacement.
+**Node and Bun:** keep the generated registry. It imports feature edge files and formats through `oxfmt --stdin-filepath=<registry>` before comparing. Neither runtime provides Vite's `import.meta.glob`; `bun build` can leave a call that throws `TypeError` at runtime.
 
-Neither Node nor Bun supplies Vite's `import.meta.glob`; `bun build` can leave a call that throws `TypeError` at runtime. The kit instead imports feature edge files and pipes generated text through `oxfmt --stdin-filepath=<registry>` before comparing it.
+**Vite 8.4.1:** `import.meta.glob("./features/*/route.tsx", { eager: true })` resolves relative to the caller. Before replacing the registry:
+
+- Add `vite/client` to `compilerOptions.types`. Verify each matched module's exports, not just the glob call.
+- Prove the pattern cannot cross a boundary. Dependency-cruiser doesn't record glob imports.
+- If you can't prove [typed discovery](../SPECIFICATION.md#discovery-and-registries), keep the generator. Otherwise test the replacement and remove the generator, registry, `--check` step and fixture together.
 
 ## Ceiling
 
-Audit the [oxlint ledger](../templates/typescript/oxlint.config.ts) against the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger). Review `ignorePaths`, `approvedOffs`, `approvedNarrowings` and `approvedExemptions` with the project maintainers. The config stores reasons as data and turns them into settings. Look beyond explicit `off` values:
+Review `ignorePaths`, `approvedOffs`, `approvedNarrowings` and `approvedExemptions` with maintainers under the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger). The [oxlint config](../templates/typescript/oxlint.config.ts) builds settings from these entries and their reasons.
 
-- The Cloudflare preset delegates a set of correctness rules to the compiler on `.ts` files. Check the resolved rules for source and tests. `presetLooseningsUndone` restores rules the preset relaxes, including exhaustiveness checking. The config ignores itself because oxlint requires a default export that `import/no-default-export` rejects.
-- The preset's `quality` plugin already covers much of [anti-slop](../templates/typescript/tools/oxlint/anti-slop/UPSTREAM.md). `no-module-mocking` recognizes `vi` and `jest`, not Bun. Scope `jest` to Bun tests or `vitest` to Vitest tests; a global Vitest plugin can fire `vitest/require-hook` on app code. Consider `react-perf`, `nextjs` or `vue` for those stacks. Check `.tsx` coverage when expanding the kit's `.ts` globs.
-- Compare `node_modules/.bin/oxlint --rules --format=json` (`scope` and `category`) with `number_of_rules` from `node_modules/.bin/oxlint --format=json src`. Account for presets, JS plugins, exclusions and overrides rather than copying a count across upgrades. The original sample reported 652 rules, with four more when `usesEffect` was enabled.
-- `typeAware` and `typeCheck` use `oxlint-tsgolint`. Confirm a compiler failure appears as `typescript(TS2322)` before relying on the combined command instead of a separate `tsc` step.
+- **Presets:** check resolved rules for source and tests. Cloudflare delegates some `.ts` correctness checks to the compiler. `presetLooseningsUndone` restores relaxed rules, including exhaustiveness. The config ignores itself: oxlint requires a default export that `import/no-default-export` rejects.
+- **Plugins:** `quality` covers much of [anti-slop](../templates/typescript/tools/oxlint/anti-slop/UPSTREAM.md). `no-module-mocking` recognizes `vi` and `jest`, not Bun. Scope `jest` to Bun tests or `vitest` to Vitest tests; global `vitest/require-hook` can flag app code. Consider `react-perf`, `nextjs` or `vue` for those stacks. Check `.tsx` coverage when expanding `.ts` globs.
+- **Rule counts:** compare `scope` and `category` in `node_modules/.bin/oxlint --rules --format=json` with `number_of_rules` from `node_modules/.bin/oxlint --format=json src`. Recount after upgrades, accounting for presets, JS plugins, exclusions and overrides. The original sample reported 652 rules, plus four with `usesEffect`.
+- **Compiler errors:** `typeAware` and `typeCheck` use `oxlint-tsgolint`. Confirm `typescript(TS2322)` appears for a type mismatch before dropping a separate `tsc` step.
 
 ## Known collisions
 
-See the [proof cases](../templates/fixtures/typescript/collisions/) and [test](../templates/collisions.test.ts), which match proof directories to `collisions` and `narrowedCollisions`. Recheck both sides with each spelling after changing plugins or pins. The type/value import case illustrates narrowing one option rather than turning a rule off.
+After changing plugins or pins, rerun the [test](../templates/collisions.test.ts) on both rules and every spelling. It matches [proof directories](../templates/fixtures/typescript/collisions/) to `collisions` and `narrowedCollisions`. The type/value import case narrows one option instead of disabling a rule.
 
-Before declaring another collision, try these alternatives:
+Before declaring a collision, try these alternatives:
 
 - For `no-void` and floating promises, keep the promise (`lastDelivery = deliver(note)`) and await it at a boundary the caller can wait on.
 - For `prefer-readonly-parameter-types` with `Bun.serve`, narrow the `fetch` parameter to `Readonly<Pick<Request, "json" | "url">>` if those are the only members used.
@@ -79,9 +79,11 @@ For multiple runtimes, replace the single-root assumptions in `folders-by-row` a
 ]
 ```
 
-These are examples, not the whole [import map](../SPECIFICATION.md#layout-map-and-allowed-imports). Update the second `edge-file` destination exclusion for the new depth, for example `^src/(?:[^/]+/(?:features|client|primitives)|shared)/[^/]+(?:/index\.tsx|/index\.ts|)$` as a regex before JSON escaping. Keep the captured-prefix check for nested edges. The kit spells optional path segments `(x|)` because dependency-cruiser rejects nested quantifiers as unsafe. Its explicit captures cover six folder levels below `src/`; test deeper paths before relying on them.
+Complete the [import map](../SPECIFICATION.md#layout-map-and-allowed-imports) beyond these examples. Check three edge cases:
 
-Captured folder names become regex text without escaping. The kit skips importers below regex-special names such as `[id]/page.ts` to avoid false rejections. Prefer letters, digits, `-` and `_`. Where a framework dictates the names, add a mechanical check for those otherwise unchecked imports and include a negative route fixture.
+- **Runtime depth:** update the second `edge-file` destination exclusion. Example before JSON escaping: `^src/(?:[^/]+/(?:features|client|primitives)|shared)/[^/]+(?:/index\.tsx|/index\.ts|)$`.
+- **Nested edges:** keep the captured-prefix check. Explicit captures cover six levels below `src/`; test deeper paths. Use `(x|)` for optional segments because dependency-cruiser rejects nested quantifiers as unsafe.
+- **Route names:** captures become unescaped regex text. The kit skips importers under names with regex characters, e.g. `[id]/page.ts`, to avoid false rejections. Prefer letters, digits, `-` and `_`. If a framework requires special names, check those imports mechanically and add a negative route fixture.
 
 ## Bans
 
@@ -106,7 +108,7 @@ Run `bun tools/budget.ts record`, `bun tools/budget.ts` to check, and `bun tools
 
 ## Mutation tool
 
-For [Test value](gates.md#the-check-command), pin `@stryker-mutator/core` in `devDependencies`. StrykerJS has no Bun runner at the reference version, so use the command runner:
+For [Test value](gates.md#the-check-command), pin `@stryker-mutator/core` in `devDependencies`. StrykerJS 10.1.1 has no Bun runner, so use the command runner:
 
 ```sh
 bunx stryker run --mutate 'src/features/billing/**/*.ts,!src/features/billing/**/*.test.ts' --testRunner command --commandRunner.command 'bun test src/features/billing' --reporters clear-text
