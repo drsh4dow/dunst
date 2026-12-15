@@ -49,7 +49,7 @@ test("initial adoption fills missing keys, keeps conflicting values and JSONC, a
 		writeFileSync(manifest, '{"name":"demo", "scripts":{"local":"echo ok"}}');
 		writeFileSync(config, settings);
 		expect(apply()).toContain("merged package.json");
-		expect(JSON.parse(readFileSync(manifest, "utf8")).scripts).toMatchObject({ local: "echo ok", check: "bun run gates && bun test" });
+		expect(JSON.parse(readFileSync(manifest, "utf8")).scripts).toMatchObject({ local: "echo ok", check: "node tools/workspace.ts check" });
 		expect(readFileSync(config, "utf8")).toBe(settings);
 		const reduced = '{"name":"demo"}\n';
 		writeFileSync(manifest, reduced);

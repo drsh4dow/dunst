@@ -23,7 +23,7 @@ bun test ./scripts/install.test.ts ./scripts/kit.test.ts
 
 ## Update the skills
 
-Edit root framework docs, `adoption/`, `scripts/`, `templates/` or instructions in `skills/dunst/` and `skills/dunstify/`. Never hand-edit generated `framework/` directories.
+Edit root framework docs, `adoption/`, `scripts/`, `templates/` or instructions in `skills/dunst/` and `skills/dunstify/`. Never hand-edit generated `framework/` directories or the example's copy of `tools/verify-workspace.ts`. The build refreshes both.
 
 ```sh
 bun run build:skills

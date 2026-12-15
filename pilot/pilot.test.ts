@@ -116,6 +116,9 @@ test(
 		expect(sharedContents(generic.repoDir)).toEqual(actionableShared);
 
 		for (const workspace of workspaces.values()) {
+			for (const path of ["nx.json", "package.json", "tools/workspace.ts", "tools/verify-workspace.ts"]) {
+				expect(existsSync(join(workspace.repoDir, path))).toBe(false);
+			}
 			const baseline = inWorkspace(workspace.repoDir, "make", "check");
 			expect({ exitCode: baseline.exitCode, failure: baseline.failure }).toEqual({ exitCode: 0, failure: null });
 

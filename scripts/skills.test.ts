@@ -7,6 +7,11 @@ import { bundle } from "../tools/skills.ts";
 
 const skills = resolve(import.meta.dir, "../skills");
 
+test("the standalone example uses the shared workspace verifier (regenerate with bun run build:skills)", () => {
+	const verifier = "tools/verify-workspace.ts";
+	expect(readFileSync(join(skills, "../examples/alchemy", verifier))).toEqual(readFileSync(join(skills, "..", verifier)));
+});
+
 for (const name of ["dunst", "dunstify"] as const) {
 	const dir = join(skills, name);
 	test(`${name}: the distributed framework matches its sources (regenerate with bun run build:skills)`, () => {
@@ -58,7 +63,7 @@ test("the standalone dunstify skill installs all three kits from outside the che
 				cwd: app,
 				env: { HOME: root, PATH: process.env.PATH },
 			});
-			for (const target of ["AGENTS.md", "tools/width.sh", "tools/markdown.sh"])
+			for (const target of ["AGENTS.md", "tools/width.sh", "tools/markdown.sh", "nx.json", "tools/workspace.ts", "tools/verify-workspace.ts"])
 				expect(existsSync(join(app, target))).toBe(true);
 		}
 	} finally {

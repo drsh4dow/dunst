@@ -9,7 +9,7 @@ Record in `facts.md`: language, purpose in the user's words, specified stack, ta
 - Send one [`stack-scout`](roles/stack-scout.md) all open choices for the first feature, including test runner. For new Effect apps, require the [Alchemy probe](framework/adoption/alchemy.md#run-the-reference) unless the user chose another stack. Otherwise skip if none.
 - Without a kit, assign one [`gate-scout`](roles/gate-scout.md) per gate: Format, Lint ceiling, Types, Boundaries, Bans, Comments, Reserved files and optional Dead code. For Reserved files and Lint ceiling include the framework; wait for the stack pick if needed.
 
-Require versioned picks. Rerun each scout's gate on its breaking files, read the diagnostics and verify stack compatibility. Each stack-dependent gate must reject its fixtures or have a named gap for review.
+Pin the latest compatible versions. Rerun each scout's gate on its breaking files, read the diagnostics and verify stack compatibility. Each stack-dependent gate must reject its fixtures or have a named gap for review.
 
 ## 2. Get design approval
 
@@ -21,6 +21,7 @@ Draft `design.md` in the state folder from the purpose, scout reports, language 
 4. **Bans:** each nuanced API it calls, owner and function named in the diagnostic.
 5. **Rules off:** what each scout or kit proposal flags and whether fixing it adds lines. Mark proven collisions settled.
 6. **Gaps:** script or rule to build for each gate lacking a tool.
+7. **[Workspace](framework/adoption/nx.md):** Nx as a dev dependency even for one app. Name each independently checkable project, dependencies, native gates and tests. Require explicit approval and equivalent coverage for native-only.
 
 For Alchemy, map [runtime roles](framework/adoption/alchemy.md#map-the-application), API exposure and provider choice. Include any preview or patch approvals. For web apps, include the matching lint setup and optional UI properties from `$DUNST/adoption/ui.md`. Map the five rules in `$DUNST/SPECIFICATION.md` to rows or gates; list misses as gaps.
 
@@ -44,7 +45,7 @@ Start gates and independent parts together:
 
 Fold passing branches as they return. Require the check to exit 0 on each tip. Read every exemplar in full. For poor examples, failures or changes needed outside assigned files, send findings and output to a fresh builder of the same role.
 
-Verify both docs are complete, every part has an interface test and each gate rejects its fixture in the check's test run (optional gates where they run).
+Verify both docs are complete, every part has an interface test and each gate rejects its fixture in the check's test run (optional gates where they run). [Prove workspace coverage](framework/adoption/nx.md#prove-coverage) on the integrated tip.
 
 ## 5. Probe and hand back
 

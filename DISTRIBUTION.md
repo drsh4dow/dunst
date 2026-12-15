@@ -14,7 +14,7 @@ npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify --gitignore
 Add `--agent <name> --project` to select the agent and project scope explicitly. Commit `skills-lock.json` and ignore entries, not installed files (`--gitignore` excludes them from application checks). Restore with `npx skills install --frozen-lockfile`. To upgrade or roll back, pin another reviewed commit. Adopted files stay unchanged.
 
 - **[dunst](skills/dunst/SKILL.md)** can run automatically. For “Where should import retries live?”, expect one owner, a retry limit and an operation hiding retries from callers.
-- **[dunstify](skills/dunstify/SKILL.md)** requires Git, Bun, stack tools, package access, isolated Git worktrees and independent workers. Invoke explicitly (“Use dunstify to migrate this repository”) and approve the design before changes. Installation never authorizes migration.
+- **[dunstify](skills/dunstify/SKILL.md)** requires Git, Bun, Node 26, stack tools, package access, isolated Git worktrees and independent workers. Invoke explicitly (“Use dunstify to migrate this repository”) and approve the design before changes. Installation never authorizes migration.
 
 If your agent can’t limit automatic invocation, register only `dunst` and open `dunstify/SKILL.md` manually. Without workers or worktrees, use [manual adoption](adoption/gates.md).
 
@@ -41,11 +41,11 @@ git init -q "$app"
 bun "$DUNST/scripts/kit.ts" typescript "$app"
 ```
 
-`kit.ts` copies missing files; it doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other non-generated kit destination exists.
+`kit.ts` copies missing files from `templates/<language>/` (including dotfiles), root `nx.json`, `tools/verify-workspace.ts` and the four portable scripts. It doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other kit destinations exist except `.gitignore` and generated registries.
 
-Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Regenerate existing registries with the reported command; never edit them.
+Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Merge `node_modules/` and `.nx/` into any kept `.gitignore`. Regenerate existing registries with the reported command; never edit them.
 
-**Without Bun:** copy missing files (including dotfiles) from `templates/<language>/` to the project root and `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` to `tools/`. Preserve existing files and merge manually. TypeScript still requires Bun.
+**Without Bun (Python or Rust):** copy the template contents to the project root, `nx.json` and `tools/verify-workspace.ts` to the same relative paths, and `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` to `tools/`. Preserve existing files and merge manually.
 
 ### 2. Adapt the kit
 
@@ -59,15 +59,15 @@ Replace them using the [sample app and `sample-fills.json`](templates/fixtures/)
 
 ### 3. Run the project’s checks
 
-Run from the project root. Installation may need network access.
+Use Node 26 alongside the native toolchain. Run from the Git root; installation may need network access. Both commands [verify workspace coverage](adoption/nx.md) before Nx runs the native tools.
 
-| Guide                                | Install       | Checks without tests | Full check      |
-| ------------------------------------ | ------------- | -------------------- | --------------- |
-| [TypeScript](adoption/typescript.md) | `bun install` | `bun run gates`      | `bun run check` |
-| [Python](adoption/python.md)         | `uv sync`     | `make gates`         | `make check`    |
-| [Rust](adoption/rust.md)             | `just tools`  | `just gates`         | `just check`    |
+| Guide                                | Install                                         | Checks without tests | Full check      |
+| ------------------------------------ | ----------------------------------------------- | -------------------- | --------------- |
+| [TypeScript](adoption/typescript.md) | `bun install`                                   | `bun run gates`      | `bun run check` |
+| [Python](adoption/python.md)         | `uv sync` and `npm install --ignore-scripts`    | `make gates`         | `make check`    |
+| [Rust](adoption/rust.md)             | `just tools` and `npm install --ignore-scripts` | `just gates`         | `just check`    |
 
-Review and commit the files and Dunst pin. Checks use the project’s `tools/`; you can remove the checkout or snapshot.
+Review and commit the files, lockfiles and Dunst pin. Checks use the project’s `tools/`; you can remove the checkout or snapshot.
 
 ## Install or verify a snapshot
 
@@ -94,7 +94,7 @@ Port application changes **in a separate commit**. Start with a clean worktree a
 
 ```sh
 next=$(sh "$DUNST_SOURCE/scripts/install.sh" "$NEXT_SHA" "$cache")
-git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts templates/typescript
+git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts templates/typescript nx.json tools/verify-workspace.ts
 patch=$(mktemp)
 git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts/markdown.sh >"$patch"
 git -C "$app" apply --check -p2 --directory=tools "$patch"

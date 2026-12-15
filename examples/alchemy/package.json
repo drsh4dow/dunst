@@ -8,8 +8,9 @@
 		"#web/*": "./packages/web/*"
 	},
 	"scripts": {
-		"gates": "tsc && depcruise packages alchemy.run.ts --output-type err-long",
-		"check": "bun run gates && bun test ./packages ./test"
+		"verify-workspace": "node tools/workspace.ts",
+		"gates": "node tools/workspace.ts gates",
+		"check": "node tools/workspace.ts check"
 	},
 	"dependencies": {
 		"@alchemy.run/ai": "2.0.0-beta.88",
@@ -28,8 +29,23 @@
 		"@types/react": "19.3.4",
 		"dependency-cruiser": "18.9.1",
 		"mysql2": "3.27.0",
+		"nx": "24.1.1",
 		"tailwindcss": "4.3.5",
 		"typescript": "7.0.2"
+	},
+	"nx": {
+		"includedScripts": [],
+		"targets": {
+			"gates": {
+				"command": "tsc && depcruise packages alchemy.run.ts --output-type err-long"
+			},
+			"check": {
+				"command": "bun test ./packages ./test",
+				"dependsOn": [
+					"gates"
+				]
+			}
+		}
 	},
 	"patchedDependencies": {
 		"@alchemy.run/domain@2.0.0-beta.88": "patches/@alchemy.run%2Fdomain@2.0.0-beta.88.patch",

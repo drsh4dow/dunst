@@ -5,7 +5,8 @@ on:
       paths:
          - "templates/**"
          - "scripts/**"
-         - "tools/test.sh"
+         - "tools/**"
+         - "nx.json"
          - "package.json"
          - "bun.lock"
          - "bunfig.toml"
@@ -15,7 +16,8 @@ on:
       paths:
          - "templates/**"
          - "scripts/**"
-         - "tools/test.sh"
+         - "tools/**"
+         - "nx.json"
          - "package.json"
          - "bun.lock"
          - "bunfig.toml"
@@ -48,4 +50,4 @@ jobs:
               path: /tmp/dunstify-rust-kit
               key: dunstify-rust-kit-${{ runner.os }}-${{ hashFiles('templates/rust.test.ts', 'templates/rust/rust-toolchain.toml', 'templates/rust/**/Cargo.toml', 'templates/rust/**/Cargo.lock') }}
               restore-keys: dunstify-rust-kit-${{ runner.os }}-
-         - run: bun run test:kits
+         - run: node tools/workspace.mjs test:kits

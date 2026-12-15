@@ -7,7 +7,7 @@
 1. [Apply the `python` kit](gates.md#the-gates). For migrations, format separately first: `uvx ruff@0.17.6 format .`. Merge existing `pyproject.toml` and `Makefile` by hand.
 2. [Fill](../templates/fixtures/python/sample-fills.json) distribution name, minimum Python version, owner paths and callables. The import package stays `app` regardless of distribution. To rename, update `src/app/`, `module-name`, `.importlinter`, `tools/registry.py`, `tests/test_gates.py`, `gate_fixtures/` and the layout map together.
 3. Keep empty `__init__.py` files in the package, layers, `tests/` and `tools/` to avoid Ruff `INP001` (implicit namespaces).
-4. Run `uv sync`. For migrations, apply safe fixes with `uv run ruff check --fix <path>` and review remaining findings. For new projects without baselines, omit `tools/budget.py`.
+4. Run `uv sync` and, with Node 26, `npm install --ignore-scripts` for [workspace checks](nx.md). For migrations, apply safe fixes with `uv run ruff check --fix <path>` and review remaining findings. For new projects without baselines, omit `tools/budget.py`.
 
 ## Source root and edge file
 
@@ -120,6 +120,6 @@ Select dotted names with `uv run mutmut run "app.features.billing.*"`. `uv run m
 
 ## Check command
 
-Use `make gates` or `make check`; `uv check` runs ty instead. Match the five Makefile lines from comment scan through basedpyright to budget `RAW_STEPS`. Keep `tests/test_gates.py` in any replacement test command.
+Use `make gates` or `make check`; `uv check` runs ty instead. Match the five `native-gates` lines from comment scan through basedpyright to budget `RAW_STEPS`. Keep `tests/test_gates.py` in any replacement test command.
 
 Even explicit paths can be excluded by basedpyright. Import-linter checks the installed package. Gate tests temporarily place these fixtures under `src/`.

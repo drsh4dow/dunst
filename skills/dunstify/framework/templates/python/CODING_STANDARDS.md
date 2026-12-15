@@ -1,6 +1,8 @@
 # Coding standards
 
-`make check` runs `make gates` then tests. `pyproject.toml` lists disabled rules with reasons, ban messages and owners (`per-file-ignores`). `.importlinter` defines import contracts.
+`make check` runs gates then tests. `make gates` skips tests. `pyproject.toml` lists disabled rules with reasons, ban messages and owners (`per-file-ignores`). `.importlinter` defines import contracts.
+
+With `nx.json`, both commands verify workspace coverage before running Nx. Raw Nx skips this check. For new projects or manifests, review `package.json` and `tools/workspace.ts` together. Run `node tools/workspace.ts` to verify without running tasks.
 
 ## Layout map
 
@@ -45,7 +47,7 @@ Define `command` in `src/app/features/<name>/_command.py`. In `src/app/features/
 | ≤5,000 tokens/file (`ceil(bytes / 4)`) | `sh tools/file-size.sh size-limits.txt` | |
 | No expired exceptions | `sh tools/expiry.sh size-limits.txt pyproject.toml` | |
 | Markdown only in `markdown-paths.txt` paths | `sh tools/markdown.sh markdown-paths.txt` | |
-| Private inner modules | `find` in `make gates` | Prefix with `_` |
+| Private inner modules | `find` in `Makefile` | Prefix with `_` |
 | Formatting | `uv run ruff format --check .` | `uv run ruff format` |
 | Registry matches reserved files | `uv run python tools/registry.py --check` | |
 | No comments or directives | `uv run ast-grep scan --rule rules/no-comments.yml src tests tools` | |

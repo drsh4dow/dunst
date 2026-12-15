@@ -117,6 +117,10 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 
 **MUST.** Expose `gates` (local checks cheapest first, no tests) and `check` (`gates` then the test suite).
 
+**MUST.** Cover every independently checkable unit with named gates and tests. Verify coverage independently of the task graph. Reject missing work, changed commands and broken prerequisites before dispatch.
+
+**Default binding:** Nx in development dependencies for every size and language. Only explicit user approval permits a native-only runner with equivalent coverage.
+
 - **Required locally:** Format (matches formatter), Types (strictest mode), Boundaries (runtime, layer, cycle and edge rules), Bans (all spellings), Reserved files (generated registry current). Tests must pass in `check` only.
 - **SHOULD pass locally:** [Lint ceiling](#lint-ceiling-and-ledger), [Comments and Markdown](#subtraction), [File size and Width](#bounded-context), [Expiry](#exceptions-and-suppressions).
 - **Optional:** [Dead code](#subtraction) locally; [Test value](#testing) and generated web UI property checks in CI only.
@@ -177,7 +181,7 @@ Keep adoption tools outside runtime code and independent of agent orchestrators.
 
 ## Shipped kit mapping
 
-Each kit uses the four scripts in `tools/`. Conformance tests run against `templates/fixtures/<language>/sample/`.
+Each kit defines one `app` project. The public commands verify the workspace before Nx runs native tools, including the four scripts in `tools/`. Conformance tests run against `templates/fixtures/<language>/sample/`.
 
 ### TypeScript
 
@@ -226,6 +230,6 @@ Each kit uses the four scripts in `tools/`. Conformance tests run against `templ
 8. Install the [four portable scripts](#core-and-optional-gates) in `tools/`. Add `size-limits.txt` and `markdown-paths.txt`. Run `expiry.sh` on `size-limits.txt` and every exception config; run `markdown.sh` from the root.
 9. Check [dead code](#subtraction) only with a documented zero-false-positive guarantee.
 10.   Verify each gate rejects a negative fixture with the expected message.
-11.   Expose `gates` and `check`.
+11.   Prove workspace coverage through `gates` and `check`.
 12.   For legacy repositories, add [monotonic baselines](#adoption-mechanisms).
 13.   Run one cold-agent probe per recurring layout role. Fix gate, message or exemplar faults exposed by the [five criteria](#adoption-mechanisms).

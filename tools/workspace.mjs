@@ -4,9 +4,12 @@ import { workspace } from "./verify-workspace.ts";
 
 const samples = [
 	"examples/alchemy/package.json",
+	"examples/alchemy/nx.json",
 	"templates/fixtures/typescript/sample/package.json",
 	"templates/typescript/package.json",
 	"templates/python/pyproject.toml",
+	"templates/python/package.json",
+	"templates/rust/package.json",
 	"templates/rust/Cargo.toml",
 	"templates/rust/xtask/Cargo.toml",
 	"templates/rust/gates/fixtures/Cargo.toml",
@@ -41,7 +44,13 @@ for (const [name, { script }] of Object.entries(targets)) {
 
 await workspace({
 	name: "dunst",
-	manifests: ["package.json", "nx.json", ...samples, ...samples.map((path) => `skills/dunstify/framework/${path}`)],
+	manifests: [
+		"package.json",
+		"nx.json",
+		"skills/dunstify/framework/nx.json",
+		...samples,
+		...samples.map((path) => `skills/dunstify/framework/${path}`),
+	],
 	projects: {
 		dunst: {
 			root: ".",
