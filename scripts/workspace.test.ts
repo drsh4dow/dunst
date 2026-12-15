@@ -56,6 +56,10 @@ test("verify resolved tasks, not just the names Nx selected", () => {
 		dependencies.shop.push({ target: "unknown" });
 		expect(validate).toThrow("dependencies");
 		dependencies.shop.pop();
+		const renamed = structuredClone(contract);
+		renamed.projects.shop.targets.check.after = ["removed"];
+		targets.check.dependsOn = ["removed"];
+		expect(() => verify({ files: contract.manifests, graph: probe.graph }, renamed)).toThrow("unknown prerequisite removed");
 		targets.check.dependsOn = [];
 		expect(validate).toThrow("shop:check: prerequisites");
 		targets.check.dependsOn = ["gates"];
