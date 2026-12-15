@@ -12,6 +12,7 @@ export const models = [
 ];
 export const budget = { turns: 2, ms: 90000 };
 export const minimumEffect = 0.15;
+const roadmap = ["show", "list", "reset", "retire-show"] as const;
 export const studies = {
 	architecture: { arms: ["conventional", "dunst"], tasks: ["list", "stock-shortages", "hours-csv"], repeats: 2 },
 	policy: {
@@ -30,7 +31,8 @@ export const studies = {
 		],
 		repeats: 1,
 	},
-	evolution: { arms: ["conventional", "dunst"], tasks: ["show", "list", "reset", "retire-show"], repeats: 1 },
+	evolution: { arms: ["conventional", "dunst"], tasks: roadmap, repeats: 1 },
+	replication: { arms: ["dunst", "instructed"], tasks: roadmap, repeats: 1 },
 } as const;
 export type Study = keyof typeof studies;
 export type Assignment = {
@@ -48,7 +50,7 @@ export function assignments(study: Study) {
 	for (const [t, task] of tasks.entries()) {
 		const language = task.startsWith("hours-") ? "rust" : task.startsWith("stock-") ? "typescript" : "python";
 		for (const [m, model] of models.entries()) {
-			if (study === "evolution" && m !== 0) continue;
+			if (tasks === roadmap && m !== 0) continue;
 			for (let r = 0; r < repeats; r++) {
 				const pair = `${task}-${m}-${r}`;
 				for (const a of (t + m + r) % 2 ? [1, 0] : [0, 1])
