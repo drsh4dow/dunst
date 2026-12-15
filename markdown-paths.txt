@@ -3,6 +3,8 @@ PHILOSOPHY.md
 GLOSSARY.md
 SPECIFICATION.md
 EXPERIMENTS.md
+lab/PROTOCOL.md
+lab/analysis/README.md
 .pi/skills/verify-dunst/SKILL.md
 .pi/skills/verify-dunst/features/*
 templates/*

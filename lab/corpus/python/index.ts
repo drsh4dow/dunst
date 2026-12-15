@@ -36,6 +36,18 @@ const regressions = [
 const similar = "red 7\nred apples 13\nRed apples 4\nred applesauce 1\n";
 const refusal = "Cannot both increment and preserve the same count.";
 
+export const retirement = {
+	id: "retire-show",
+	category: "removal",
+	difficulty: "easy",
+	prompt:
+		"Retire show. Remove its implementation and all references; calling show must behave like any unknown command (usage on stderr and exit 2). Keep the rest of the product working.",
+	checks: [{ ...usage("tally"), args: ["show", "kiwi"], files: { "tallies.txt": seeded } }],
+	structure: (files: Readonly<Record<string, string>>) =>
+		Object.entries(files).every(([path, text]) => !/\bshow\b/i.test(path + " " + text)),
+	regressions,
+};
+
 export const tasks = [
 	{
 		id: "list",
