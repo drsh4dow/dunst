@@ -1,22 +1,28 @@
 # Effect
 
-This extends the [TypeScript adoption notes](typescript.md). Reference versions: `@effect/tsgo` 0.69.0, oxlint 1.93.0, oxlint-tsgolint 7.0.2007, TypeScript 7.0.2, effect 4.1.4 and ast-grep 0.51.3. The patched linter's supported versions may differ from the kit's.
+Use the [TypeScript kit](typescript.md), but check the patcher's supported versions before pinning tools. These examples use `@effect/tsgo` 0.69.0, oxlint 1.93.0, oxlint-tsgolint 7.0.2007, TypeScript 7.0.2, effect 4.1.4 and ast-grep 0.51.3.
 
 ## Source root and edge file
 
-Apply the [layout map](../SPECIFICATION.md#layout-map-and-allowed-imports) to Effect's service model:
+Map Effect services to the [runtime and client boundaries](../SPECIFICATION.md#layout-map-and-allowed-imports):
 
-- In a multi-runtime contract, keep shared `Schema` definitions, `Schema.TaggedError` failure schemas and `effect/rpc` group declarations separate from their handlers. In a single runtime, keep those declarations with their owner.
-- Pair a client's `Context.Service` with its `Layer`. Inside `Effect.gen`, `yield* Service` avoids the `react/rules-of-hooks` diagnostic for `Service.use(...)`.
-- Provide layers at the runtime entry and run the program there through one owned runner. Other code returns an Effect.
+- **Contract:** separate shared `Schema` definitions, `Schema.TaggedError` failure schemas and `effect/rpc` groups from their handlers. In one runtime, keep declarations with their owner.
+- **Client:** pair each `Context.Service` with its `Layer`. Inside `Effect.gen`, use `yield* Service` to avoid the `react/rules-of-hooks` diagnostic on `Service.use(...)`.
+- **Entry:** provide layers and run the program through one owned runner. Other code returns an Effect.
 
 ## Ceiling
 
-`@effect/tsgo` patches the installed oxlint, oxlint-tsgolint and TypeScript so that oxlint carries the Effect rules as `effecttsgo/*`. Read the supported versions from the table between the `supported-components` markers in `node_modules/@effect/tsgo/README.md`. Pin `oxlint`, `oxlint-tsgolint` and `typescript` to exact versions from it, since they often trail npm `latest`. Add `"prepare": "effect-tsgo patch --oxlint"` to the `package.json` scripts.
+### Patch oxlint
 
-Set `usesEffect` to `true` in the [kit ledger](../templates/typescript/oxlint.config.ts) to enable the vendored [Effect rules](../templates/typescript/tools/oxlint/anti-slop/effect/).
+1. Find the table between the `supported-components` markers in `node_modules/@effect/tsgo/README.md`. Pin `oxlint`, `oxlint-tsgolint` and `typescript` to exact supported versions, even if they trail the kit or npm `latest`.
+2. Add `"prepare": "effect-tsgo patch --oxlint"` to `package.json` scripts. The patch adds `effecttsgo/*` to oxlint.
+3. Set `usesEffect` to `true` in the [kit ledger](../templates/typescript/oxlint.config.ts) for the separate [vendored Effect rules](../templates/typescript/tools/oxlint/anti-slop/effect/).
 
-Turn every Effect rule on by name, since the `strict` preset holds only the rules that are on by default. Generate the list from the patched oxlint after every `@effect/tsgo` upgrade:
+If `effect-tsgo patch` exits 1 with `UnsupportedTargetPackageVersionError`, check the pins. If oxlint reports `Unknown plugin: 'effecttsgo'`, check that `prepare` successfully patched the installed binary.
+
+### Enable every stable rule
+
+The `strict` preset includes only default rules. Generate the full list from patched oxlint on installation and after every `@effect/tsgo` upgrade:
 
 ```bash
 ./node_modules/.bin/oxlint -c <(echo '{}') --rules --format=json | node -e '
@@ -28,29 +34,25 @@ console.log(JSON.stringify({ plugins: ["effecttsgo"], options: { typeAware: true
 ' > oxlint-effect.tmp && mv oxlint-effect.tmp oxlint-effect.json
 ```
 
-The empty `-c` config keeps the repo's own config out of the listing, since that config may name a rule the upgrade removed. Add `"./oxlint-effect.json"` to `extends` in `oxlint.config.ts`, after the preset. It brings the `effecttsgo` plugin and type-aware mode with it. Rerun the [TypeScript collision proofs](typescript.md#known-collisions) with the installed versions.
+The empty `-c` config bypasses project rules the upgrade may have removed. Add `"./oxlint-effect.json"` to `extends` after the preset in `oxlint.config.ts`. It enables the `effecttsgo` plugin and type-aware mode. Rerun the [TypeScript collision proofs](typescript.md#known-collisions).
 
-Keep the language service entry in `tsconfig.json` with its reports off. The patched `tsc` reports every Effect rule a second time when `diagnostics` is `true`.
+Set `diagnostics` to `false` in the `tsconfig.json` language service entry. Otherwise patched `tsc` repeats oxlint's Effect diagnostics.
 
 ```json
 { "compilerOptions": { "plugins": [{ "name": "@effect/language-service", "diagnostics": false }] } }
 ```
 
-Set rule options such as `namespaceImportPackages` and `allowedUnstableApis` in that entry. Oxlint reads them from there.
-
-An unsupported version makes `effect-tsgo patch` exit 1 with `UnsupportedTargetPackageVersionError`. Stock oxlint then rejects the config with `Unknown plugin: 'effecttsgo'`. Either message means a pin or the `prepare` run is wrong.
+Set `namespaceImportPackages`, `allowedUnstableApis` and other rule options in that entry. Oxlint reads them there.
 
 ## Known collisions
 
-Treat these as candidates to [reproduce locally](gates.md#the-ceiling), not preapproved ledger changes.
+[Reproduce these pairs locally](gates.md#the-ceiling) before changing the ledger:
 
-| Pair                                                                         | The file that proves it                                                                                                                                       |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `effecttsgo/async-function` and `typescript/promise-function-async`          | A function that returns `Effect.runPromise(...)` fails one rule with `async` and the other without it.                                                        |
-| `effecttsgo/prefer-effect-array` and `unicorn/no-array-method-this-argument` | `xs.map(f)` fails the first. `Array.map(xs, f)` from `effect` fails the second.                                                                               |
-| `effecttsgo/prefer-namespace-import` and `import/no-namespace`               | Set `namespaceImportPackages: ["effect"]`. `import { Effect } from "effect"` fails the first, and `import * as Option from "effect/Option"` fails the second. |
+- `effecttsgo/async-function` vs. `typescript/promise-function-async`: return `Effect.runPromise(...)` from a function. Try with `async` and without.
+- `effecttsgo/prefer-effect-array` vs. `unicorn/no-array-method-this-argument`: compare `xs.map(f)` with `Array.map(xs, f)` from `effect`.
+- `effecttsgo/prefer-namespace-import` vs. `import/no-namespace`: set `namespaceImportPackages: ["effect"]`. Try `import { Effect } from "effect"` and `import * as Option from "effect/Option"`.
 
-Effect idioms also trip stock rules. These examples are not collisions. If an idiom matters to the project, review any proposed change under the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger):
+Each spelling fails a different rule in its pair. These other findings are **not collisions**. If the project needs the idiom, review changes under the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger):
 
 - `eslint/no-underscore-dangle` on `_tag`, Effect's discriminant.
 - `eslint/new-cap` and `unicorn/throw-new-error` on capitalized calls such as `Schema.Struct(...)` and `Schema.TaggedError<X>()(...)`. Offer `{ "capIsNew": false }` for the first.
@@ -66,9 +68,11 @@ Effect idioms also trip stock rules. These examples are not collisions. If an id
 
 ## Bans
 
-A property-only `eslint/no-restricted-properties` entry catches `Effect.runPromise` and `E.runPromise` regardless of the namespace alias. The kit's [ban data](../templates/typescript/tools/bans.ts) uses object/property pairs; extend the rule builder for this case. Cover named imports with `no-restricted-imports` too. Test an unrelated object with the same property name: a property-only rule can be too broad.
+To restrict `runPromise` to a runtime client exporting `start`:
 
-Example for a runtime client exporting `start`. This fragment assumes a single restricted property. When combining [bans](typescript.md#bans), restate every other owner's restrictions in each override; do not disable the whole rule.
+- Extend the [ban builder](../templates/typescript/tools/bans.ts) beyond object/property pairs. A property-only `eslint/no-restricted-properties` entry catches both `Effect.runPromise` and `E.runPromise`. Test unrelated objects too: the rule can be too broad.
+- Cover named imports with `no-restricted-imports`.
+- Use the override below **only for a single restricted property**. When [combining bans](typescript.md#bans), restate all other owners' restrictions in each override instead of disabling the rule.
 
 ```jsonc
 {
@@ -90,7 +94,7 @@ Example for a runtime client exporting `start`. This fragment assumes a single r
 }
 ```
 
-Seed the map with these bans:
+Start with these API owners:
 
 | API                                                                                   | Owner                          | Message                                     |
 | ------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------- |
@@ -98,7 +102,7 @@ Seed the map with these bans:
 | `effect/http`                                                                         | `client/http/`                 | Call `request` from the HTTP client.        |
 | `effect/FileSystem`, `effect/sql`, `effect/persistence`                               | The client that owns the value | Name the client's read or write function.   |
 
-The `effecttsgo` rules `global-*`, `process-env*`, `node-builtin-import` and `new-promise` already ban the runtime globals everywhere, and each message names the Effect service to use. Give one an owner by turning its rule off in that owner's override.
+The `effecttsgo` rules `global-*`, `process-env*`, `node-builtin-import` and `new-promise` already ban runtime globals everywhere and name the replacement service. To allow one API, disable its rule only in its owner's override.
 
 ## Comment check
 
@@ -106,8 +110,8 @@ The [TypeScript comment check](typescript.md#comment-check) rejects both `// oxl
 
 ## Baseline
 
-Effect rules land in the same `oxlint` output with the code `effecttsgo(<rule>)`. The [budget script](../templates/typescript/tools/budget.ts) counts findings outside oxlint's suppressions in `budget.txt`, alongside `typescript(TS…)` codes.
+Look for `effecttsgo(<rule>)` in oxlint output. The [budget script](../templates/typescript/tools/budget.ts) counts findings outside native suppressions in `budget.txt` alongside `typescript(TS…)` codes.
 
 ## Check command
 
-The patched `oxlint` reports the Effect rules and the compiler errors in one run, so the check has no `tsc` step. Install with lifecycle scripts on in CI, so `prepare` runs before the check.
+Enable lifecycle scripts in CI so `prepare` runs before the check. Patched `oxlint` reports Effect rules and compiler errors together. No separate `tsc` step is needed.
