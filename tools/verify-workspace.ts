@@ -1,3 +1,4 @@
+import type { InputDefinition } from "nx/src/config/workspace-json-project-json.js";
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import process, { env } from "node:process";
@@ -13,6 +14,7 @@ type Names = ReadonlyArray<string>;
 
 interface Target {
 	readonly after?: Names;
+	readonly cache?: { readonly inputs: ReadonlyArray<string | InputDefinition>; readonly outputs: Names };
 	readonly command?: string;
 	readonly script?: string;
 }
@@ -36,6 +38,8 @@ interface ResolvedTarget {
 	readonly continuous?: boolean;
 	readonly dependsOn?: unknown;
 	readonly executor: string;
+	readonly inputs?: unknown;
+	readonly outputs?: unknown;
 	readonly metadata?: { readonly scriptContent?: string };
 	readonly options: unknown;
 }
@@ -82,7 +86,7 @@ const verify = ({ files, graph }: Inventory, { manifests, projects }: Contract):
 			`${name}: dependencies`,
 		);
 
-		for (const [id, { command = "", script = "", after = [] }] of Object.entries(targets)) {
+		for (const [id, { command = "", script = "", after = [], cache }] of Object.entries(targets)) {
 			const tag = `${name}:${id}`;
 			const target: ResolvedTarget | undefined = project.data.targets[id];
 
@@ -93,7 +97,16 @@ const verify = ({ files, graph }: Inventory, { manifests, projects }: Contract):
 			}
 
 			deepStrictEqual(target.dependsOn ?? [], after, `${tag}: prerequisites`);
-			equal(target.cache ?? false, false, `${tag}: must run uncached`);
+			if (cache) {
+				ok(id !== "gates" && id !== "check" && (script || command), `${tag}: must run uncached`);
+				ok(Array.isArray(cache.inputs) && cache.inputs.length > 0, `${tag}: missing cache inputs`);
+				ok(Array.isArray(cache.outputs), `${tag}: missing cache outputs`);
+				equal(target.cache, true, `${tag}: expected caching`);
+				deepStrictEqual(target.inputs, cache.inputs, `${tag}: cache inputs`);
+				deepStrictEqual(target.outputs, cache.outputs, `${tag}: cache outputs`);
+			} else {
+				equal(target.cache ?? false, false, `${tag}: must run uncached`);
+			}
 			equal(target.continuous ?? false, false, `${tag}: must finish before dependents run`);
 			deepStrictEqual(target.configurations ?? {}, {}, `${tag}: unexpected overrides`);
 

@@ -8,12 +8,13 @@ const root = resolve(import.meta.dir, "..");
 const app = { root: ".", targets: { gates: { command: "sh width.sh limits src" }, check: { command: "touch tested", after: ["gates"] } } };
 const contract = { name: "shop", manifests: ["package.json", "nx.json"], projects: { shop: app } };
 
-const scratch = (probe: (dir: string, run: (args: string[]) => { code: number; output: string }) => void) => {
+const scratch = (probe: (dir: string, run: (args: string[]) => { code: number; output: string; stdout: string }) => void) => {
 	const dir = mkdtempSync(join(tmpdir(), "nx-probe-"));
 	try {
 		const run = (args: string[]) => {
 			const result = Bun.spawnSync(args, { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, NX_DAEMON: "false", NX_NO_CLOUD: "true" } });
-			return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
+			const stdout = result.stdout.toString();
+			return { code: result.exitCode, stdout, output: stdout + result.stderr.toString() };
 		};
 		expect(run(["git", "init", "-q"]).code).toBe(0);
 		symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
@@ -74,11 +75,61 @@ test("workspace check includes a second project and rejects missing work before 
 	});
 }, 30000);
 
+test("only reviewed native tasks can cache their declared inputs and outputs", () => {
+	scratch((dir, run) => {
+		const cache = { inputs: ["{projectRoot}/source"], outputs: ["{projectRoot}/compiled"] };
+		const build = { command: "cp source compiled", cache };
+		const shop = { ...app, targets: { ...app.targets, build, gates: { ...app.targets.gates, after: ["build"] } } };
+		const reviewed = { ...contract, projects: { shop } };
+		const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+		pkg.nx.targets.gates.dependsOn = ["build"];
+		pkg.nx.targets.build = { command: build.command, cache: true, ...cache };
+		writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+		writeFileSync(join(dir, "workspace.mjs"), `import { workspace } from './verify-workspace.ts'; await workspace(${JSON.stringify(reviewed)});`);
+		mkdirSync(join(dir, "src"));
+		const source = join(dir, "source");
+		const compiled = join(dir, "compiled");
+		writeFileSync(source, "original");
+		const check = () => run(["node", "workspace.mjs", "check"]);
+		expect(check()).toMatchObject({ code: 0 });
+		rmSync(compiled);
+		rmSync(join(dir, "tested"));
+		writeFileSync(join(dir, "unrelated"), "change");
+		expect(check()).toMatchObject({ code: 0, output: expect.stringContaining("local cache") });
+		expect(readFileSync(compiled, "utf8")).toBe("original");
+		expect(existsSync(join(dir, "tested"))).toBe(true);
+		writeFileSync(source, "changed");
+		expect(check()).toMatchObject({ code: 0 });
+		expect(readFileSync(compiled, "utf8")).toBe("changed");
+
+		const { graph } = JSON.parse(run(["node_modules/.bin/nx", "graph", "--print"]).stdout);
+		const targets = graph.nodes.shop.data.targets;
+		const validate = () => verify({ files: contract.manifests, graph }, reviewed);
+		validate();
+		targets.build.inputs = [];
+		expect(validate).toThrow("shop:build: cache inputs");
+		targets.build.inputs = cache.inputs;
+		targets.build.outputs = [];
+		expect(validate).toThrow("shop:build: cache outputs");
+		targets.build.outputs = cache.outputs;
+		targets.build.cache = false;
+		expect(validate).toThrow("shop:build: expected caching");
+		targets.build.cache = true;
+		for (const id of ["gates", "check"] as const) {
+			const invalid = structuredClone(reviewed);
+			Object.assign(invalid.projects.shop.targets[id], { cache });
+			Object.assign(targets[id], { cache: true, ...cache });
+			expect(() => verify({ files: contract.manifests, graph }, invalid)).toThrow(`shop:${id}: must run uncached`);
+			delete targets[id].cache;
+		}
+	});
+}, 30000);
+
 test("verify resolved tasks, not just the names Nx selected", () => {
 	scratch((_, run) => {
 		const result = run(["node_modules/.bin/nx", "graph", "--print"]);
 		expect(result.code).toBe(0);
-		const probe = JSON.parse(result.output);
+		const probe = JSON.parse(result.stdout);
 		const validate = () => verify({files: contract.manifests, graph: probe.graph}, contract);
 		validate();
 		const { nodes, dependencies } = probe.graph;
