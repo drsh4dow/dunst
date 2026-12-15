@@ -4,14 +4,16 @@ For application checks, [apply a kit](DISTRIBUTION.md#apply-a-kit).
 
 ## Check a change
 
-At the repository root with Bun, Git, Python, `uv`, Make and stable Rust ([CI versions](.github/workflows/check.yml)):
+At the repository root with Node, Bun, Git, Python, `uv`, Make and stable Rust ([CI versions](.github/workflows/check.yml)):
 
 ```sh
 bun install --frozen-lockfile
 bun run check
 ```
 
-`bun run gates` skips tests. Focused suites: `bun run test:scripts`, `bun run test:pilot` or `bun run test:lab`.
+`bun run gates` skips tests. Both commands first run the same check as `bun run verify-workspace`: compare Git-visible manifests and the resolved Nx graph to [the workspace contract](tools/workspace.mjs). Register a new project there; account for fixtures and standalone workspaces separately. Run all seven gates before the scripts, pilot and lab suites. No cloud, daemon, affected filtering or test-result cache is required.
+
+For one suite without prerequisites use `bun run test:scripts`, `bun run test:pilot` or `bun run test:lab`. Raw `nx run` is useful for inspection and focused runs; it bypasses the independent workspace check.
 
 For installation, config conflicts, upgrades and rollback:
 

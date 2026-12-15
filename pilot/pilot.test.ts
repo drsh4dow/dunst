@@ -329,6 +329,7 @@ test(
 			DUNST_CANARY: "canary",
 			EVAL_CANARY: "canary",
 			GITHUB_REPOSITORY: "canary/canary",
+			NX_TASK_TARGET_PROJECT: "canary",
 			INIT_CWD: REPO_ROOT,
 			MAKEFLAGS: "-n",
 			PYTEST_ADDOPTS: "--co",
@@ -369,7 +370,9 @@ test(
 		expect(agentEnv).toContain("\nPATH=");
 		expect(agentEnv).not.toContain(REPO_ROOT);
 		expect(agentEnv).not.toMatch(/^TMPDIR=/mu);
-		expect(agentEnv).not.toMatch(/^(?:PI_|DUNST_|EVAL_|GITHUB_|npm_|INIT_CWD=|CI_|MAKEFLAGS=|PYTEST_|UV_|PYTHON)/mu);
+		expect(agentEnv).not.toMatch(
+			/^(?:PI_|DUNST_|EVAL_|NX_|GITHUB_|npm_|INIT_CWD=|CI_|MAKEFLAGS=|PYTEST_|UV_|PYTHON)/mu,
+		);
 		expect(agentEnv).not.toContain("node_modules/.bin");
 		expect(agentEnv).not.toMatch(AGENT_ENV_FORBIDDEN_TERMS);
 	},
