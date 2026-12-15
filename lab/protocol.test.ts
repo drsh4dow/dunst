@@ -1,0 +1,56 @@
+import { test, expect } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { assignments, taskFor } from "./protocol.ts";
+import { journal } from "./journal.ts";
+import { apply } from "./agent.ts";
+
+test("an interrupted study replays finished outcomes, not paid attempts", () => {
+	const root = mkdtempSync(join(tmpdir(), "results-"));
+	try {
+		const create = () => journal(root, { version: 1 });
+		let calls = 0;
+		const execute = () => ++calls;
+		expect(create()("a", execute)).toBe(1);
+		const resume = create();
+		expect(resume("a", execute)).toBe(1);
+		expect(resume("b", execute)).toBe(2);
+		expect(() => journal(root, { version: 2 })).toThrow("incompatible");
+		expect(() => create()("b", execute)).toThrow("invalid record");
+		expect(() =>
+			resume("c", () => {
+				throw Error("lost");
+			}),
+		).toThrow("lost");
+		expect(() => resume("c", execute)).toThrow("ambiguous");
+		writeFileSync(join(root, "a/result.json"), "{}");
+		expect(() => create()("a", execute)).toThrow("invalid record");
+		expect(calls).toBe(2);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("counterbalance a complete fixed assignment list; keep validation sealed", async () => {
+	for (const study of ["architecture", "policy", "evolution"] as const) {
+		const runs = assignments(study);
+		expect(new Set(runs.map((r) => r.id)).size).toBe(runs.length);
+		const pairs = Array.from(Map.groupBy(runs, (r) => r.pair).values());
+		expect(pairs.filter(([first]) => first!.arm === "control").length).toBe(pairs.length / 2);
+		for (const pair of pairs) {
+			expect(pair.map((r) => r.arm).toSorted()).toEqual(["control", "treatment"]);
+			for (const run of pair) {
+				if (run.task === "sealed")
+					await expect(taskFor(run, import.meta.path)).rejects.toThrow("wrong held-out revision");
+				else expect((await taskFor(run)).id).toBe(run.task);
+			}
+		}
+	}
+});
+
+test("one fenced file map can carry prose, two are ambiguous", () => {
+	const block = '```json\n{"src/x.py":"x=2"}\n```';
+	expect(apply({}, "python", `Plan\n${block}\nDone`)).toEqual({ "src/x.py": "x=2" });
+	expect(() => apply({}, "python", `${block}\n${block}`)).toThrow();
+});
