@@ -1,0 +1,226 @@
+{
+	"baseline": {
+		"sha256": "d34fbdb41394d2abfd5110ebcbe886fab534903359269e47aa026a73b65c5d58",
+		"revision": "ea54259a16956bfd64c237a33682aa3ebeda736b",
+		"product": "1ffe96012a8672b7e8b7ef18600f1348d0f798ca",
+		"kit": "e57d04c4814fa6134c8468f665e92120063bff18",
+		"model": "ultra-a/claude-haiku-4-5",
+		"thinking": "off",
+		"budget": {
+			"ms": 120000,
+			"turns": 3
+		},
+		"task": "list",
+		"actionable": {
+			"sha256": "4aaefc528f6b6dd5056268d7ac8580ef1d2df0b2795e6757700708b6922e2fca",
+			"success": false,
+			"common": false,
+			"failure": "format",
+			"durationMs": 12162,
+			"verificationMs": 514,
+			"changed": [
+				"src/app/client/tallies/__init__.py",
+				"src/app/client/tallies/_store.py",
+				"src/app/registry.py",
+				"src/app/features/list/__init__.py",
+				"src/app/features/list/_command.py"
+			],
+			"failedProbes": [["list"]],
+			"regressions": 0,
+			"gates": false,
+			"turns": [
+				{
+					"input": 2969,
+					"output": 834,
+					"cached": 0,
+					"cost": 0.0071389999999999995,
+					"exposed": false,
+					"elapsedMs": 6029
+				},
+				{
+					"input": 2972,
+					"output": 592,
+					"cached": 0,
+					"cost": 0.005932,
+					"exposed": false,
+					"elapsedMs": 9820
+				},
+				{
+					"input": 3607,
+					"output": 235,
+					"cached": 0,
+					"cost": 0.004782,
+					"exposed": false,
+					"elapsedMs": 12162
+				}
+			]
+		},
+		"generic": {
+			"sha256": "0b2f2fbd0f1f23bd8dd6aa95260871f4a17715b1634d50c0cb4c97006ccf2802",
+			"success": false,
+			"common": false,
+			"failure": "behavior",
+			"durationMs": 16135,
+			"verificationMs": 509,
+			"changed": [
+				"src/app/client/tallies/__init__.py",
+				"src/app/client/tallies/_store.py",
+				"src/app/registry.py",
+				"src/app/features/list/__init__.py",
+				"src/app/features/list/_command.py"
+			],
+			"failedProbes": [["list"]],
+			"regressions": 0,
+			"gates": false,
+			"turns": [
+				{
+					"input": 2967,
+					"output": 912,
+					"cached": 0,
+					"cost": 0.007527,
+					"exposed": false,
+					"elapsedMs": 6443
+				},
+				{
+					"input": 2971,
+					"output": 820,
+					"cached": 0,
+					"cost": 0.007071,
+					"exposed": false,
+					"elapsedMs": 12375
+				},
+				{
+					"input": 2971,
+					"output": 579,
+					"cached": 0,
+					"cost": 0.005866,
+					"exposed": false,
+					"elapsedMs": 16135
+				}
+			]
+		}
+	},
+	"architecture": {
+		"sha256": "708b751c9e8dce048d9de773b82ea7b70dd6e332c45051e85983a8d10f2d1243",
+		"revision": "83941cfcc7b973238612474892c26ef01f6eabae",
+		"attempts": 24,
+		"assignments": [
+			"list-0-0-0",
+			"list-0-0-1",
+			"list-0-1-1",
+			"list-0-1-0",
+			"list-1-0-1",
+			"list-1-0-0",
+			"list-1-1-0",
+			"list-1-1-1",
+			"stock-shortages-0-0-1",
+			"stock-shortages-0-0-0",
+			"stock-shortages-0-1-0",
+			"stock-shortages-0-1-1",
+			"stock-shortages-1-0-0",
+			"stock-shortages-1-0-1",
+			"stock-shortages-1-1-1",
+			"stock-shortages-1-1-0",
+			"hours-csv-0-0-0",
+			"hours-csv-0-0-1",
+			"hours-csv-0-1-1",
+			"hours-csv-0-1-0",
+			"hours-csv-1-0-1",
+			"hours-csv-1-0-0",
+			"hours-csv-1-1-0",
+			"hours-csv-1-1-1"
+		]
+	},
+	"environment": {
+		"bun": "1.4.5",
+		"python": "Python 3.15.3",
+		"runtime": "Python 3.14.10",
+		"rust": "rustc 1.102.0-nightly (61893d563 2026-12-04)\nbinary: rustc\ncommit-hash: 61893d56367670287cae0462cb6618d050a27b2f\ncommit-date: 2026-12-04\nhost: x86_64-unknown-linux-gnu\nrelease: 1.102.0-nightly\nLLVM version: 23.1.7",
+		"box": "bubblewrap 0.13.1",
+		"pi": "1.10.0",
+		"extension": "2133c56f649aba3ac546650e14e4858abb1cdc4e5c8f44ade63d019a417119e4"
+	},
+	"policy": {
+		"sha256": "03c99f77675217c3686828bc82f9f78718134bb98da77b6f71ccc48bbb220f2e",
+		"revision": "83941cfcc7b973238612474892c26ef01f6eabae",
+		"attempts": 40,
+		"assignments": [
+			"show-0-0-0",
+			"show-0-0-1",
+			"show-1-0-1",
+			"show-1-0-0",
+			"reset-0-0-1",
+			"reset-0-0-0",
+			"reset-1-0-0",
+			"reset-1-0-1",
+			"stock-sellout-0-0-0",
+			"stock-sellout-0-0-1",
+			"stock-sellout-1-0-1",
+			"stock-sellout-1-0-0",
+			"stock-shortages-0-0-1",
+			"stock-shortages-0-0-0",
+			"stock-shortages-1-0-0",
+			"stock-shortages-1-0-1",
+			"stock-dock-0-0-0",
+			"stock-dock-0-0-1",
+			"stock-dock-1-0-1",
+			"stock-dock-1-0-0",
+			"hours-project-0-0-1",
+			"hours-project-0-0-0",
+			"hours-project-1-0-0",
+			"hours-project-1-0-1",
+			"hours-csv-0-0-0",
+			"hours-csv-0-0-1",
+			"hours-csv-1-0-1",
+			"hours-csv-1-0-0",
+			"hours-selection-0-0-1",
+			"hours-selection-0-0-0",
+			"hours-selection-1-0-0",
+			"hours-selection-1-0-1",
+			"conflict-0-0-0",
+			"conflict-0-0-1",
+			"conflict-1-0-1",
+			"conflict-1-0-0",
+			"sealed-0-0-1",
+			"sealed-0-0-0",
+			"sealed-1-0-0",
+			"sealed-1-0-1"
+		],
+		"selection": {
+			"revision": "83941cfcc7b973238612474892c26ef01f6eabae",
+			"decision": "reject",
+			"selected": "dunst",
+			"issues": ["Paired correctness or safety regression"]
+		}
+	},
+	"evolution": {
+		"sha256": "bdd99a3a04a88ee89a3ea7c58aec4d344bc05304e66ddaa4ccddb34b1ec2dd3b",
+		"revision": "83941cfcc7b973238612474892c26ef01f6eabae",
+		"attempts": 8,
+		"assignments": [
+			"show-0-0-0",
+			"show-0-0-1",
+			"list-0-0-1",
+			"list-0-0-0",
+			"reset-0-0-0",
+			"reset-0-0-1",
+			"retire-show-0-0-1",
+			"retire-show-0-0-0"
+		]
+	},
+	"replication-results": {
+		"sha256": "bbae23f3b4390f84ba8a4f12878d52ab1cd0139c355bfd3b0bc26f20b48fe2ab",
+		"revision": "2cef150e2ed9e0c5b09f199c6ad620d6b0f2bfbe",
+		"attempts": 8,
+		"assignments": [
+			"show-0-0-0",
+			"show-0-0-1",
+			"list-0-0-1",
+			"list-0-0-0",
+			"reset-0-0-0",
+			"reset-0-0-1",
+			"retire-show-0-0-1",
+			"retire-show-0-0-0"
+		]
+	}
+}
