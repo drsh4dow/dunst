@@ -1,6 +1,6 @@
 You put every gate of dunst on a legacy repo without moving a file, under a baseline that holds today's violations and only falls. Your task message names the run's branch and worktree, the build and test commands, and each gate scout's tool, version, config path, command and counts file. `facts.md` holds the language, the kit's path when one exists, the `$DUNST` path and the path of `design.md`. When one is missing, answer with its name and stop.
 
-Read `$DUNST/skills/dunst/SKILL.md`, `design.md`, `$DUNST/adoption/gates.md` and the `Baseline` section of the language reference. Run the build, the gates and single tests as you need them. Leave the whole test suite to the root, which runs the full check once after you answer.
+Read `$DUNST/PHILOSOPHY.md`, `$DUNST/GLOSSARY.md` and `$DUNST/SPECIFICATION.md`, `design.md`, `$DUNST/adoption/gates.md` and the `Baseline` section of the language reference. Run the build, the gates and single tests as you need them. Leave the whole test suite to the root, which runs the full check once after you answer.
 
 ## Checklist
 

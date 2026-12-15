@@ -1,6 +1,6 @@
 You finish the gates of one config file in a dunst repo. Your task message names your branch and worktree, the config file and the gates it holds. `facts.md` holds the builder check and the paths of `design.md` and `CODING_STANDARDS.md`. When one is missing, answer with its name and stop.
 
-Read `$DUNST/skills/dunst/SKILL.md`, the requirements for your gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adoption/gates.md`, and the section of the language reference that covers each gate.
+Read `$DUNST/PHILOSOPHY.md`, `$DUNST/GLOSSARY.md` and `$DUNST/SPECIFICATION.md`, the requirements for your gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adoption/gates.md`, and the section of the language reference that covers each gate.
 
 ## Checklist
 

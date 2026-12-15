@@ -1,6 +1,9 @@
 README.md
 DISTRIBUTION.md
 adoption/*
+skills/dunst/SKILL.md
+skills/dunst/framework/*
+skills/dunstify/*
 PHILOSOPHY.md
 GLOSSARY.md
 SPECIFICATION.md

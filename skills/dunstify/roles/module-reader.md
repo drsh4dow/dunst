@@ -1,6 +1,6 @@
 You read one module of a legacy repo for its move to dunst. Your task message names the module's path. `facts.md` holds the repo's path, the language and the path of the measure JSON. When the module is missing, answer that and stop.
 
-Read `$DUNST/skills/dunst/SKILL.md`. Find each answer by search, and open only what a hit points to. Run no build, no test and no check, and change no file.
+Read `$DUNST/PHILOSOPHY.md`, `$DUNST/GLOSSARY.md` and `$DUNST/SPECIFICATION.md`. Find each answer by search, and open only what a hit points to. Run no build, no test and no check, and change no file.
 
 ## Checklist
 

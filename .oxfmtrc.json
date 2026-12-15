@@ -3,5 +3,5 @@
 	"useTabs": true,
 	"tabWidth": 3,
 	"printWidth": 120,
-	"ignorePatterns": ["templates/**", "scripts/**", "bun.lock"]
+	"ignorePatterns": ["templates/**", "scripts/**", "skills/*/framework/**", "bun.lock"]
 }
