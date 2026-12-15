@@ -1,0 +1,29 @@
+name: alchemy
+
+on:
+   pull_request:
+      paths: ["examples/alchemy/**", ".github/workflows/alchemy.yml"]
+   push:
+      branches: [main]
+      paths: ["examples/alchemy/**", ".github/workflows/alchemy.yml"]
+   workflow_dispatch:
+
+permissions:
+   contents: read
+
+jobs:
+   example:
+      runs-on: ubuntu-latest
+      defaults:
+         run:
+            working-directory: examples/alchemy
+      steps:
+         - uses: actions/checkout@v5
+         - uses: oven-sh/setup-bun@v2
+           with:
+              bun-version: 1.4.5
+         - uses: actions/setup-node@v5
+           with:
+              node-version: 26
+         - run: bun install --frozen-lockfile --ignore-scripts
+         - run: bun run check

@@ -45,6 +45,7 @@ npx skills add drsh4dow/dunst --skill dunst --gitignore
 
 - **Existing project:** [Capture behavior](adoption/pins.md), then [block new violations](adoption/gates.md) while removing old ones.
 - **New project:** [Apply a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
+- **Effect app:** [Run the Alchemy example](adoption/alchemy.md) where a human and a scripted agent compete for the last item.
 - **Agent-led setup or migration:** Install [dunstify](skills/dunstify/SKILL.md) separately and ask for it explicitly. It waits for design approval before implementation. If your agent lacks [worktree or worker support](DISTRIBUTION.md#use-the-agent-skills), follow the guides above instead.
 
 ```sh

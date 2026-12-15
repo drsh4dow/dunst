@@ -37,6 +37,8 @@ Install [kit CI tools](.github/workflows/kit-conformance.yml), including Node, `
 - All: `bun run test:kits`.
 - One: `bun run test:kits:ts`, `bun run test:kits:python` or `bun run test:kits:rust`.
 
+Check the [standalone Effect application](adoption/alchemy.md#run-the-reference) separately. It has its own lockfile; the base kit doesn't install Alchemy.
+
 ## Test the evaluation tools
 
 The [paired smoke test](EXPERIMENTS.md#smoke-test-examples) checks `pilot/` grading, not model quality. For live studies, use the [controlled study CLI](lab/README.md).

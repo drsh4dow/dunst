@@ -14,7 +14,7 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 
 - **Layout map.** Paths, writers and [allowed imports](SPECIFICATION.md#layout-map-and-allowed-imports) in `CODING_STANDARDS.md`.
 - **Runtime directory.** Top-level source folder for one execution target (`electron-main/`, `electron-renderer/`; `src/` for a single target). No cross-runtime imports, even for types.
-- **Contract.** `shared/`: types and schemas shared across runtimes. Imports only itself. Absent with one runtime.
+- **Contract.** `shared/`: types, schemas and [API declarations](SPECIFICATION.md#layout-map-and-allowed-imports) shared across runtimes. Imports no runtime. Absent with one runtime.
 - **Entry file.** Runtime startup code wiring registry and clients.
 - **Feature.** Unit of product work in `features/<name>/`.
 - **Reserved file.** Discovery point identified by filename (`route.ts`, `_command.py`, `mod.rs`).

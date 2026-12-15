@@ -4,7 +4,7 @@ Read `design.md`, layout and gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adop
 
 1. Create every mapped place with its edge file. Verify against a source root listing.
 2. Declare the approved stack versions in the manifest. Require install exit 0 and stage the lockfile.
-3. **With a kit**, run `bun "$DUNST/scripts/kit.ts" <language> <repo>`. Reconcile `kept` files, regenerate registries instead of editing them and fill placeholders per design and language guide. Require no `<fill-` left and passing kit gate tests. Skip to step 7.
+3. **With a kit**, run `bun "$DUNST/scripts/kit.ts" <language> <repo>`. Reconcile `kept` files, regenerate registries instead of editing them and fill placeholders per design and language guide. For Alchemy, adapt the single-runtime kit to the [approved map](../framework/adoption/alchemy.md#map-the-application). Test forbidden imports and phase errors; don't replace the kit with the example. Require no `<fill-` left and passing kit gate tests. Skip to step 7.
 4. Copy `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `$DUNST/scripts/` into `tools/`. Put `size-limits.txt` and `markdown-paths.txt` at repo root. Keep a breaking fixture per script and a test expecting nonzero exit.
 5. Copy scouts' configs from scratch to their repo paths. Require each scout command to exit 0 on the tree.
 6. Add one task-runner check covering every required gate cheapest first. Require exit 0, then nonzero with a script fixture copied into the tree.
