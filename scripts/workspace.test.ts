@@ -81,7 +81,10 @@ test("workspace check includes a second project and rejects missing work before 
 
 test("a reviewed native task restores outputs across Git worktrees and invalidates on source changes", () => {
 	scratch((dir, run) => {
-		const cache = { inputs: ["{projectRoot}/source"], outputs: ["{projectRoot}/compiled"] };
+		const cache = { inputs: [{ fileset: "{projectRoot}/source" }], outputs: ["{projectRoot}/compiled"] };
+		const nx = JSON.parse(readFileSync(join(dir, "nx.json"), "utf8"));
+		nx.namedInputs = { "{projectRoot}/source": ["{projectRoot}/package.json"] };
+		writeFileSync(join(dir, "nx.json"), JSON.stringify(nx));
 		const build = { command: "cp source compiled", cache };
 		const shop = { ...app, targets: { ...app.targets, build, gates: { ...app.targets.gates, after: ["build"] } } };
 		const reviewed = { ...contract, projects: { shop } };
@@ -102,7 +105,9 @@ test("a reviewed native task restores outputs across Git worktrees and invalidat
 		symlinkSync(join(root, "node_modules"), join(linked, "node_modules"));
 		mkdirSync(join(linked, "src"));
 		writeFileSync(join(linked, "unrelated"), "change");
-		expect(check(linked)).toMatchObject({ code: 0, output: expect.stringContaining("local cache") });
+		expect(check(linked), "Nx needs a writable home outside /tmp to share its local cache").toMatchObject({
+			code: 0, output: expect.stringContaining("local cache"),
+		});
 		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("original");
 		expect(existsSync(join(linked, "tested"))).toBe(true);
 		writeFileSync(join(linked, "source"), "changed");
@@ -118,6 +123,19 @@ test("a reviewed native task restores outputs across Git worktrees and invalidat
 			targets.build[key] = value;
 			expect(validate).toThrow(`shop:build: ${message}`);
 			targets.build[key] = prior;
+		}
+		for (const [patch, message] of [
+			[{ inputs: [] }, "missing cache inputs"],
+			[{ outputs: undefined }, "missing cache outputs"],
+			[{ inputs: ["src"] }, "direct input objects"],
+			[{ inputs: ["{projectRoot}/source"] }, "direct input objects"],
+			[{ inputs: [{ input: "src", dependencies: true }] }, "direct input objects"],
+		] as const) {
+			const invalid = structuredClone(reviewed);
+			Object.assign(invalid.projects.shop.targets.build.cache, patch);
+			Object.assign(targets.build, patch);
+			expect(() => validate(invalid)).toThrow(`shop:build: ${message}`);
+			Object.assign(targets.build, cache);
 		}
 		for (const [id, patch] of [["gates", { cache }], ["check", { cache }], ["build", { command: undefined }]] as const) {
 			const invalid = structuredClone(reviewed);
