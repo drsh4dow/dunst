@@ -37,6 +37,12 @@
 		"ciWorkflowSource": ".github/workflows/dunstify-templates.yml",
 		"packageJsonSource": "package.json"
 	},
+	"adoptionReferences": {
+		"sourceCommit": "061b951004080f2464228c258ecbf8104c0f1ec9",
+		"sourcePaths": ["agent/skills/dunstify/references/", "agent/skills/codebase-design/"],
+		"destination": "adoption/",
+		"note": "Portable stack notes and structural scans adapted to the standalone specification. Probes and orchestration remain with the consumer."
+	},
 	"omittedPiOrchestration": [
 		"agent/skills/dunstify/SKILL.md",
 		"agent/skills/dunstify/create.md",
