@@ -16,12 +16,13 @@ export function journal(out: string, manifest: object) {
 	const protocol = JSON.stringify(manifest);
 	immutable(join(out, "protocol.json"), protocol);
 	let parent = digest(protocol);
-	return function once<T>(id: string, run: () => T): T {
+	return function once<T>(id: string, run?: () => T): T {
 		if (!/^[a-z0-9-]+$/.test(id)) throw Error("invalid run id");
 		const dir = join(out, id);
 		const record = join(dir, "result.json");
 		if (!existsSync(record)) {
 			if (existsSync(dir)) throw Error(`ambiguous attempt ${id}; do not automatically retry`);
+			if (!run) throw Error(`unstarted assignment: ${id}`);
 			mkdirSync(dir);
 			const value = run();
 			const body = JSON.stringify({ id, parent, value });
