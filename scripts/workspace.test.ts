@@ -110,23 +110,20 @@ test("a reviewed native task restores outputs across Git worktrees and invalidat
 		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("changed");
 
 		const { graph } = JSON.parse(run(["node_modules/.bin/nx", "graph", "--print"]).stdout);
-		const targets = graph.nodes.shop.data.targets;
-		const validate = () => verify({ files: contract.manifests, graph }, reviewed);
+		const { targets } = graph.nodes.shop.data;
+		const validate = (spec = reviewed) => verify({ files: contract.manifests, graph }, spec);
 		validate();
-		targets.build.inputs = [];
-		expect(validate).toThrow("shop:build: cache inputs");
-		targets.build.inputs = cache.inputs;
-		targets.build.outputs = [];
-		expect(validate).toThrow("shop:build: cache outputs");
-		targets.build.outputs = cache.outputs;
-		targets.build.cache = false;
-		expect(validate).toThrow("shop:build: expected caching");
-		targets.build.cache = true;
-		for (const id of ["gates", "check"] as const) {
+		for (const [key, value, message] of [["inputs", [], "cache inputs"], ["outputs", [], "cache outputs"], ["cache", false, "expected caching"]] as const) {
+			const prior = targets.build[key];
+			targets.build[key] = value;
+			expect(validate).toThrow(`shop:build: ${message}`);
+			targets.build[key] = prior;
+		}
+		for (const [id, patch] of [["gates", { cache }], ["check", { cache }], ["build", { command: undefined }]] as const) {
 			const invalid = structuredClone(reviewed);
-			Object.assign(invalid.projects.shop.targets[id], { cache });
+			Object.assign(invalid.projects.shop.targets[id], patch);
 			Object.assign(targets[id], { cache: true, ...cache });
-			expect(() => verify({ files: contract.manifests, graph }, invalid)).toThrow(`shop:${id}: must run uncached`);
+			expect(() => validate(invalid)).toThrow(`shop:${id}: must run uncached`);
 			delete targets[id].cache;
 		}
 	}, homedir());
