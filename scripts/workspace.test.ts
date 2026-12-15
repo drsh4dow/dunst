@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { verify } from "../tools/verify-workspace.ts";
 
@@ -8,11 +8,15 @@ const root = resolve(import.meta.dir, "..");
 const app = { root: ".", targets: { gates: { command: "sh width.sh limits src" }, check: { command: "touch tested", after: ["gates"] } } };
 const contract = { name: "shop", manifests: ["package.json", "nx.json"], projects: { shop: app } };
 
-const scratch = (probe: (dir: string, run: (args: string[]) => { code: number; output: string; stdout: string }) => void) => {
-	const dir = mkdtempSync(join(tmpdir(), "nx-probe-"));
+type Run = (args: string[], cwd?: string) => { code: number; output: string; stdout: string };
+
+const scratch = (probe: (dir: string, run: Run) => void, base = tmpdir()) => {
+	const home = mkdtempSync(join(base, ".nx-probe-"));
 	try {
-		const run = (args: string[]) => {
-			const result = Bun.spawnSync(args, { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, NX_DAEMON: "false", NX_NO_CLOUD: "true" } });
+		const dir = join(home, "repo");
+		mkdirSync(dir);
+		const run = (args: string[], cwd = dir) => {
+			const result = Bun.spawnSync(args, { cwd, env: { PATH: process.env.PATH, HOME: home, NX_DAEMON: "false", NX_NO_CLOUD: "true" } });
 			const stdout = result.stdout.toString();
 			return { code: result.exitCode, stdout, output: stdout + result.stderr.toString() };
 		};
@@ -27,7 +31,7 @@ const scratch = (probe: (dir: string, run: (args: string[]) => { code: number; o
 		writeFileSync(join(dir, "package.json"), JSON.stringify({name: "shop", nx: {targets: {gates: {command: app.targets.gates.command}, check: {command: app.targets.check.command, dependsOn: ["gates"]}}}}));
 		probe(dir, run);
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(home, { recursive: true, force: true });
 	}
 };
 
@@ -75,7 +79,7 @@ test("workspace check includes a second project and rejects missing work before 
 	});
 }, 30000);
 
-test("only reviewed native tasks can cache their declared inputs and outputs", () => {
+test("a reviewed native task restores outputs across Git worktrees and invalidates on source changes", () => {
 	scratch((dir, run) => {
 		const cache = { inputs: ["{projectRoot}/source"], outputs: ["{projectRoot}/compiled"] };
 		const build = { command: "cp source compiled", cache };
@@ -87,20 +91,23 @@ test("only reviewed native tasks can cache their declared inputs and outputs", (
 		writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
 		writeFileSync(join(dir, "workspace.mjs"), `import { workspace } from './verify-workspace.ts'; await workspace(${JSON.stringify(reviewed)});`);
 		mkdirSync(join(dir, "src"));
-		const source = join(dir, "source");
-		const compiled = join(dir, "compiled");
-		writeFileSync(source, "original");
-		const check = () => run(["node", "workspace.mjs", "check"]);
-		expect(check()).toMatchObject({ code: 0 });
-		rmSync(compiled);
-		rmSync(join(dir, "tested"));
-		writeFileSync(join(dir, "unrelated"), "change");
-		expect(check()).toMatchObject({ code: 0, output: expect.stringContaining("local cache") });
-		expect(readFileSync(compiled, "utf8")).toBe("original");
-		expect(existsSync(join(dir, "tested"))).toBe(true);
-		writeFileSync(source, "changed");
-		expect(check()).toMatchObject({ code: 0 });
-		expect(readFileSync(compiled, "utf8")).toBe("changed");
+		writeFileSync(join(dir, "source"), "original");
+		expect(run(["git", "add", "."]).code).toBe(0);
+		expect(run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture"]).code).toBe(0);
+		const check = (cwd: string) => run(["node", "workspace.mjs", "check"], cwd);
+		expect(check(dir)).toMatchObject({ code: 0 });
+
+		const linked = join(dir, "..", "linked");
+		expect(run(["git", "worktree", "add", "--detach", linked]).code).toBe(0);
+		symlinkSync(join(root, "node_modules"), join(linked, "node_modules"));
+		mkdirSync(join(linked, "src"));
+		writeFileSync(join(linked, "unrelated"), "change");
+		expect(check(linked)).toMatchObject({ code: 0, output: expect.stringContaining("local cache") });
+		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("original");
+		expect(existsSync(join(linked, "tested"))).toBe(true);
+		writeFileSync(join(linked, "source"), "changed");
+		expect(check(linked)).toMatchObject({ code: 0 });
+		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("changed");
 
 		const { graph } = JSON.parse(run(["node_modules/.bin/nx", "graph", "--print"]).stdout);
 		const targets = graph.nodes.shop.data.targets;
@@ -122,7 +129,7 @@ test("only reviewed native tasks can cache their declared inputs and outputs", (
 			expect(() => verify({ files: contract.manifests, graph }, invalid)).toThrow(`shop:${id}: must run uncached`);
 			delete targets[id].cache;
 		}
-	});
+	}, homedir());
 }, 30000);
 
 test("verify resolved tasks, not just the names Nx selected", () => {
