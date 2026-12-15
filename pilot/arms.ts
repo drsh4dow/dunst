@@ -236,7 +236,7 @@ function applyGenericGatePolicy(repoDir: string): void {
 	}
 }
 
-function buildArmRepo(arm: PolicyArm, scratchDir: string): ArmWorkspace {
+function buildArmRepo(arm: PolicyArm, scratchDir: string, lock?: string): ArmWorkspace {
 	const repoDir = join(scratchDir, "tallies");
 	cpSync(SAMPLE_DIR, repoDir, { recursive: true });
 
@@ -258,7 +258,16 @@ function buildArmRepo(arm: PolicyArm, scratchDir: string): ArmWorkspace {
 		}
 	}
 
-	setup(repoDir, "uv", "sync", "--quiet", "--link-mode", "copy");
+	if (lock !== undefined) writeFileSync(join(repoDir, "uv.lock"), lock);
+	setup(
+		repoDir,
+		"uv",
+		"sync",
+		"--quiet",
+		"--link-mode",
+		"copy",
+		...(lock === undefined ? [] : ["--locked", "--python", "/usr/bin/python3.14"]),
+	);
 	setup(repoDir, "git", "add", "-A");
 	setup(repoDir, "git", "commit", "-q", "-m", "Initial commit");
 
@@ -271,10 +280,10 @@ function buildArmRepo(arm: PolicyArm, scratchDir: string): ArmWorkspace {
 	};
 }
 
-export function materializeArmWorkspace(arm: PolicyArm): ArmWorkspace {
+export function materializeArmWorkspace(arm: PolicyArm, lock?: string): ArmWorkspace {
 	const scratchDir = mkdtempSync(join(workspaceTempRoot(), "tallies-ws-"));
 	try {
-		return buildArmRepo(arm, scratchDir);
+		return buildArmRepo(arm, scratchDir, lock);
 	} catch (error) {
 		cleanupTree(scratchDir);
 		throw error;
