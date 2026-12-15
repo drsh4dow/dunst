@@ -18,7 +18,7 @@ bun add --exact effect@4.2.1
 bun add -d --exact vite@8.4.1 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 eslint-plugin-better-tailwindcss@4.12.0
 ```
 
-Add `tailwindcss()` from `@tailwindcss/vite` to Vite’s plugins. Import `src/index.css` from the browser entry. Define semantic colors instead of exposing the default palette:
+Add `tailwindcss()` from `@tailwindcss/vite` to Vite's plugins. Import `src/index.css` from the browser entry. Define semantic colors instead of exposing the default palette:
 
 ```css
 @import "tailwindcss";
@@ -34,7 +34,7 @@ Add `tailwindcss()` from `@tailwindcss/vite` to Vite’s plugins. Import `src/in
 
 ### Effect UI lint
 
-With [patched Oxlint](effect.md#patch-oxlint), review `allowedExperimentalApis: ["effect/ui"]` in the browser’s `@effect/language-service` options. This permits UI use, not leaks from stable exports. Keep UI types out of shared contracts.
+With [patched Oxlint](effect.md#patch-oxlint), review `allowedExperimentalApis: ["effect/ui"]` in the browser's `@effect/language-service` options. This permits UI use, not leaks from stable exports. Keep UI types out of shared contracts.
 
 `@shadcn/lint` 0.2.5 misses ordinary `.class()` and `.style()` calls. For the browser runtime, merge these [Oxlint settings](../templates/typescript/oxlint.config.ts) and rules instead:
 
@@ -63,7 +63,7 @@ With [patched Oxlint](effect.md#patch-oxlint), review `allowedExperimentalApis: 
 }
 ```
 
-Verify `h.button.attr("type", "button").class("bg-red-500")` fails against this theme and `bg-action` passes. Test `p-[13px]` and interpolated names too. These rules don’t enforce component variants or ban inline styles.
+Verify `h.button.attr("type", "button").class("bg-red-500")` fails against this theme and `bg-action` passes. Test `p-[13px]` and interpolated names too. These rules don't enforce component variants or ban inline styles.
 
 ## shadcn/ui on UI SDK
 
@@ -108,7 +108,7 @@ export default defineConfig({
 ```
 
 - `layout` allows margin and width. Bare `"error"` rejects all caller classes.
-- Match the override to `components.json`’s `ui` alias. Without it, generated `button.tsx` fails `no-arbitrary-values` six times. Get [approval](../SPECIFICATION.md#exceptions-and-suppressions) before adopting it.
+- Match the override to `components.json`'s `ui` alias. Without it, generated `button.tsx` fails `no-arbitrary-values` six times. Get [approval](../SPECIFICATION.md#exceptions-and-suppressions) before adopting it.
 - Test `p-[13px]` outside that directory. Expect a suggestion to use `p-3.25`.
 
 ESLint flat config: keep rules and overrides; use `import { plugin as shadcn } from "@shadcn/lint"` and `plugins: { shadcn }`. For Vue or Svelte templates use ESLint with `vue-eslint-parser` or `svelte-eslint-parser`; Oxlint reads only scripts.
