@@ -67,7 +67,9 @@ beforeEach(() => {
 	for (const script of ["install.sh", "install.py", "kit.ts", "expiry.sh", "file-size.sh", "markdown.sh", "width.sh"]) {
 		cpSync(join(import.meta.dir, script), join(source, "scripts", script));
 	}
-	cpSync(join(import.meta.dir, "../templates/typescript"), join(source, "templates/typescript"), { recursive: true });
+	for (const file of ["nx.json", "tools/verify-workspace.ts", "templates/typescript"]) {
+		cpSync(join(import.meta.dir, "..", file), join(source, file), { recursive: true });
+	}
 	const gate = join(source, "scripts/markdown.sh");
 	chmodSync(gate, 0o755);
 	first = commit(source, "Original kit");
@@ -84,7 +86,7 @@ test("a clean non-Pi app adopts, reviews one gate upgrade and reverts it indepen
 	const kit = (snapshot: string) => ok(app, ["bun", join(snapshot, "scripts/kit.ts"), "typescript", app]);
 	expect(kit(original)).toContain("copied package.json");
 	const config = join(app, "package.json");
-	const userConfig = read(config).replace("bun run gates && bun test", "bun run my-own-check");
+	const userConfig = read(config).replace("node tools/workspace.ts check", "bun run my-own-check");
 	writeFileSync(config, userConfig);
 	const customized = join(app, "tools/width.sh");
 	const userScript = `${read(customized)}\necho local\n`;

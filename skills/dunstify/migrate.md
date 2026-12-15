@@ -14,7 +14,7 @@ Include every test folder as a root, add `--ceiling <kit>` for the TypeScript ki
 
 A **module** is one build package or top-level folder under a source root. Combine modules in an import cycle. For survey only, split modules over about 20,000 lines by subfolder.
 
-Record in `facts.md`: repo path, language, source and test roots, JSON and timing report paths, manifest stack and framework, scratch folder outside the repo and module paths. Omit build and test commands.
+Record in `facts.md`: repo path, language, source and test roots, JSON and timing report paths, manifest stack and framework, scratch folder outside the repo, module paths, manifests and independently checkable projects. Survey modules need not be projects. Omit build and test commands.
 
 Start all readers in one turn:
 
@@ -36,7 +36,8 @@ Draft `design.md` in the state folder from module reports, JSON, gate counts, cl
 7. **Cuts:** compare current and projected source and test lines. Estimate lines removed from non-exempt comments, Dead code, Tautology, Mock echo, Text and Wiring tests, Inner tests once interface tests pin their values, modules excluded from the build and rejected `.md` files.
 8. **Time budget:** current and target check seconds, slow tests or steps moving to CI.
 9. **Gaps:** script or rule to build for each gate lacking a tool.
-10.   **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
+10.   **[Workspace](framework/adoption/nx.md):** map projects, roots, dependencies and existing native checks to Nx targets. Pin the latest compatible tools. Require explicit approval and equivalent coverage for native-only.
+11.   **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
 
 For web UI include legacy proposals from `$DUNST/adoption/ui.md`. Map each of the five rules in `$DUNST/SPECIFICATION.md` to a row or gate; list misses as gaps.
 
@@ -48,7 +49,7 @@ Cut the run branch from trunk. Start builders from its latest tip and fold back 
 
 Move no files. Run one [`baseline-builder`](roles/baseline-builder.md) alone. Send run branch and worktree, build and test commands and each gate scout's tool, version, config path, command and counts file.
 
-Fold its commits and require the full check to exit 0 with the baseline. Update `facts.md`:
+Fold its commits and [prove workspace coverage](framework/adoption/nx.md#prove-coverage) with the baseline. Require the full check to exit 0. Update `facts.md`:
 
 - Base commit, `CODING_STANDARDS.md` path and commands: build, full check, gates (no tests), record (regenerate baselines from tools, lowering counts only), finish (remove baseline only at zero).
 - **Builder slots:** machine core count divided by `ceil(CPU time / wall time)` for the timed gates run.
@@ -73,7 +74,7 @@ Track each layout destination (**place**) in the state folder's `places.tsv`: co
 
 Start one [`mover`](roles/mover.md) per pilot place as soon as its imports fold. Send place, map row, parts and current paths, move script path `moves/<place>.sh` in the state folder, each contributing module's test command, noun exemplified or none, and existing exemplar paths.
 
-**Fold each place as it returns.** Require the move script's result alone in the first commit, later commits confined to the place, zero baseline counts there and equal pins. On the run branch rerun the script, apply only later commits, regenerate baseline and registries, commit the place once and run gates.
+**Fold each place as it returns.** Require the move script's result alone in the first commit, later commits confined to the place, zero baseline counts there and equal pins. On the run branch rerun the script, apply only later commits, update workspace coverage for moved projects, regenerate baseline and registries, commit the place once and run gates.
 
 Read each exemplar in full. Send poor examples to fresh movers for their places. Correct disproven map rows in `CODING_STANDARDS.md` and `design.md` and record changes under `## Waiting on you`.
 

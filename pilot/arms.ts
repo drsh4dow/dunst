@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 
@@ -236,6 +236,15 @@ function applyGenericGatePolicy(repoDir: string): void {
 	}
 }
 
+function useNativePythonChecks(repoDir: string): void {
+	const file = join(repoDir, "Makefile");
+	const gates = readFileSync(file, "utf8").split("\nnative-gates:\n")[1];
+	if (!gates) throw new Error("Python kit has no native-gates recipe");
+	writeFileSync(file, `.PHONY: check gates\n\ncheck: gates\n\tuv run pytest -q\n\ngates:\n${gates}`);
+	for (const path of ["nx.json", "package.json", "tools/workspace.ts", "tools/verify-workspace.ts"])
+		unlinkSync(join(repoDir, path));
+}
+
 function buildArmRepo(arm: PolicyArm, scratchDir: string, lock?: string): ArmWorkspace {
 	const repoDir = join(scratchDir, "tallies");
 	cpSync(SAMPLE_DIR, repoDir, { recursive: true });
@@ -244,6 +253,7 @@ function buildArmRepo(arm: PolicyArm, scratchDir: string, lock?: string): ArmWor
 	setup(repoDir, "git", "config", "user.name", "Developer");
 	setup(repoDir, "git", "config", "user.email", "dev@example.com");
 	setup(repoDir, process.execPath, KIT_SCRIPT, "python", repoDir);
+	useNativePythonChecks(repoDir);
 	fillPlaceholders(repoDir);
 
 	switch (arm) {

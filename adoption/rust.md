@@ -8,7 +8,7 @@
 2. Merge manifests by hand. Add kit members and both lint tables to the [workspace manifest](../templates/rust/Cargo.toml); set `workspace = true` under `[lints]` in each member. Include `xtask` in Dockerfiles and builds listing members.
 3. [Fill](../templates/fixtures/rust/sample-fills.json) crate, features and file owner. Match `boundaries.yml` owner paths to `clippy.toml` functions. Even messages without placeholders (settings, clocks, scheduling, subprocesses) must name real client functions.
 4. Review the ledger with maintainers. `xtask` assumes approval to disable `question_mark_used`, `single_call_fn` and `unused_crate_dependencies`. Adapt code for any retained lints.
-5. At workspace root, `just tools` installs pins via `cargo install --locked` and fetches the advisory database. On clean new projects, [finish](#baseline) removes the migration binary and `serde_json` dependency.
+5. At workspace root, run `npm install --ignore-scripts` with Node 26 for [workspace checks](nx.md). `just tools` installs pins via `cargo install --locked` and fetches the advisory database. On clean new projects, [finish](#baseline) removes the migration binary and `serde_json` dependency.
 
 ## Source root and edge file
 
@@ -76,7 +76,7 @@ Rust uses `line_comment` and `block_comment`, not `comment`, including `///`, `/
 Fix compile and deny-level errors first. The [budget binary](../templates/rust/xtask/src/bin/budget.rs) counts only warnings from `cargo clippy --workspace --all-targets --message-format=json`.
 
 1. `cargo run --quiet --package xtask --bin budget -- record`. Commit `budget.txt`, size and width entries in `size-limits.txt` and `justfile` edits together.
-2. Check with `cargo run --quiet --package xtask --bin budget` (no verb). Match both scans and Clippy to `RAW_STEPS` and member paths in the binary.
+2. Check with `cargo run --quiet --package xtask --bin budget` (no verb). Match both `native-gates` scans and Clippy to `RAW_STEPS` and member paths in the binary.
 3. At zero, review [cleanup precautions](gates.md#the-baseline), then run `cargo run --quiet --package xtask --bin budget -- finish`. Verify restored commands and removal of `serde_json` from `xtask/Cargo.toml`.
 
 Warnings can repeat per target. Deduplicate by `message.code.code` and primary span filename, line and column before totaling by file and rule. Ast-grep `--json=stream` provides `file` and `ruleId`.

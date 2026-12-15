@@ -1,6 +1,8 @@
 # Coding standards
 
-`just check` runs `just gates` then tests. `[workspace.lints]` in `Cargo.toml` lists disabled lints with reasons.
+`just check` runs gates then tests. `just gates` skips tests. `[workspace.lints]` in `Cargo.toml` lists disabled lints with reasons.
+
+Both commands verify workspace coverage before running Nx. Raw Nx skips this check. For new projects or manifests, review `package.json` and `tools/workspace.ts` together. Run `node tools/workspace.ts` to verify without running tasks.
 
 ## Layout map
 

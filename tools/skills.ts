@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -19,6 +19,8 @@ const design = [
 	"templates/fixtures/typescript/sample/src/client/links-store/index.ts",
 ];
 const adoption = [
+	"nx.json",
+	"tools/verify-workspace.ts",
 	"adoption",
 	"templates",
 	"examples/alchemy",
@@ -38,7 +40,9 @@ export function bundle(skill: "dunst" | "dunstify") {
 				.toString()
 				.replace(/\[([^\]]+)\]\((?:\.\.\/)?(?:EXPERIMENTS\.md|DISTRIBUTION\.md|lab\/[^)]+)(?:#[^)]*)?\)/g, "$1");
 			body = Buffer.from(
-				skill === "dunst" ? text.replace("[TypeScript kit](typescript.md#boundaries)", "TypeScript kit") : text,
+				skill === "dunst"
+					? text.replace(/\[([^\]]+)\]\((?:typescript\.md#boundaries|adoption\/nx\.md(?:#[^)]*)?)\)/g, "$1")
+					: text,
 			);
 		}
 		output.set(path, body);
@@ -60,6 +64,7 @@ export function bundle(skill: "dunst" | "dunstify") {
 }
 
 if (import.meta.main) {
+	copyFileSync(join(root, "tools/verify-workspace.ts"), join(root, "examples/alchemy/tools/verify-workspace.ts"));
 	for (const skill of ["dunst", "dunstify"] as const) {
 		const files = bundle(skill);
 		const dir = join(root, "skills", skill, "framework");

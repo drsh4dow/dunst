@@ -5,7 +5,7 @@
 [TypeScript template](../templates/typescript/): [one runtime](../SPECIFICATION.md#shipped-kit-mapping), Bun 1.4.5, Node 26 and [pinned dependencies](../templates/typescript/package.json). Apply [Effect checks](effect.md) when using Effect. Choose the [web UI](ui.md#recommended-stack) after the application stack.
 
 1. Check [tool coverage](gates.md#the-gates) before installing. For migrations, [pin](pins.md) stored and returned JSON bytes before fixes: `eslint/sort-keys` can reorder keys. Format separately with `bunx oxfmt@0.81.0`.
-2. Apply the `typescript` kit. Check `package.json` and `tsconfig.json` against merge rules. Resolve conflicts manually; keep project and gate tests. Run `bun install` and `node_modules/.bin/oxfmt` in the target.
+2. Apply the `typescript` kit and [map the workspace](nx.md#map-the-work). Check `package.json` and `tsconfig.json` against merge rules. Resolve conflicts manually; keep project and gate tests. Run `bun install` and `node_modules/.bin/oxfmt` in the target.
 3. Assign each ban an owner and exported function ([links API](../templates/fixtures/typescript/sample/), [sample fills](../templates/fixtures/typescript/sample-fills.json)). Match environment owner and message across ast-grep and oxlint. Keep the [vendored file's size entry](../templates/typescript/size-limits.txt).
 4. Set reserved filename, export, entry type and supplying client together in the [registry generator](../templates/typescript/tools/registry.ts). On entry or registry renames, update boundary rules `root-files`, `root-files-orphan` and `root-imports`. Run `bun tools/registry.ts`.
 5. For new projects without baselines, omit `tools/budget.ts`. For migrations, apply safe fixes with `node_modules/.bin/oxlint --fix <path>` and review the rest.
@@ -118,4 +118,4 @@ Pass one comma-separated list; a second `--mutate` replaces the first. Inspect s
 
 ## Check command
 
-Run `bun run gates` or `bun run check` at target root. During migration, match the [manifest](../templates/typescript/package.json) sequence (sorted ast-grep scans, `depcruise`, `oxlint`) to `rawSteps` in the budget script.
+Run `bun run gates` or `bun run check` at target root. During migration, match the [manifest](../templates/typescript/package.json) `native-gates` sequence (sorted ast-grep scans, `depcruise`, `oxlint`) to `rawSteps` in the budget script.

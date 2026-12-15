@@ -1,6 +1,8 @@
 # Coding standards
 
-`bun run check` runs `bun run gates` then tests. `oxlint.config.ts` lists disabled rules with reasons and bans with owners.
+`bun run check` runs gates then tests. `bun run gates` skips tests. `oxlint.config.ts` lists disabled rules with reasons and bans with owners.
+
+Both commands verify workspace coverage before running Nx. Raw Nx skips this check. For new projects or manifests, review `package.json` and `tools/workspace.ts` together. Run `node tools/workspace.ts` to verify without running tasks.
 
 ## Layout map
 
