@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { contribute } from "./agent.ts";
+import { contribute } from "./index.ts";
 import singleRequest from "./pi.ts";
 
 const adapter = join(import.meta.dir, "pi.ts");

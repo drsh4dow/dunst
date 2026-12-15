@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assignments, taskFor } from "./protocol.ts";
 import { journal } from "./journal.ts";
-import { apply } from "./agent.ts";
+import { apply } from "./contributor/index.ts";
 
 test("an interrupted study replays finished outcomes, not paid attempts", () => {
 	const root = mkdtempSync(join(tmpdir(), "results-"));

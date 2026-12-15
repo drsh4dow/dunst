@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Usage } from "./agent.ts";
+import type { Usage } from "./contributor/index.ts";
+import { preflight } from "./sandbox/index.ts";
 import { analyze, architecture, describe, type Row } from "./analysis/index.ts";
 import { journal } from "./journal.ts";
 import { adapter, freeze, studies, taskFor, type Assignment, type Study } from "./protocol.ts";
@@ -77,6 +78,7 @@ async function execute(study: Study, out: string, heldout?: string) {
 	if (heldout && (study !== "policy" || !existsSync(join(out, "development.json"))))
 		throw Error("first finish policy development");
 	const once = journal(out, manifest);
+	preflight([...new Set(manifest.runs.map((run) => run.language))]);
 	const entries: { run: Assignment; task: Task; result: Result | null }[] = [];
 	for (const run of manifest.runs) {
 		if (run.task === "sealed" && !heldout) break;
