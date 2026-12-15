@@ -18,7 +18,7 @@ A contributor working under that limited context tends to follow five habits:
 
 Because the repository itself is one of the agent's largest inputs, every file becomes a template for future edits. A workaround left in the tree teaches the next agent to copy that workaround. Dunst adopts Dune's central aim: make the locally obvious change the globally correct change.
 
-This premise changes the strictness trade-off. Human engineers often resent rules that ban comments in source files, enforce every stable lint rule at error, forbid direct imports of internal files, require generated registries, and cap file and folder sizes. Agents do not feel friction from a fast mechanical rejection. When a gate fails in seconds and prints the exact fix, the agent corrects the change before human review. Strictness that irritates a human author can still lower defect rates and review load for automated contributors, though every strict policy must earn its place through measurement rather than faith.
+This premise changes the strictness trade-off. Human engineers often resent rules that ban comments in source files, enforce every stable lint rule at error, forbid direct imports of internal files, require generated registries, and cap file and folder sizes. A fast mechanical rejection can give an agent another attempt within budget. A precise diagnostic might make that attempt more successful, but only if the agent sees it. Strictness that irritates a human author can still lower defect rates and review load for automated contributors, though every strict policy must earn its place through measurement rather than faith.
 
 ## Ordered commitments
 
@@ -92,4 +92,4 @@ Dunst synthesizes ideas from three primary sources and adds a standalone multi-l
 
 ## Implemented versus open research
 
-This repository implements the standalone framework documents, three verified reference kits (`typescript`, `python`, and `rust`), portable gate and adoption scripts, and a clean-room paired evaluation runner for one initial policy comparison (`actionable` versus `generic` gate wording on one Python task). Multi-model paired trials, negative and held-out task suites, evolving-repository trials, and per-policy ablations are open research and have not yet been run here. Read the experiments guide for the exact scope and limits of what is proven today.
+The five commitments are enduring. A portable invariant describes the current specification's contract across ports, not an exemption from future experiments. Compare alternative contracts explicitly; never silently weaken the combination under test. The live studies separate product correctness from conformance and show why an improvement in one need not establish the other. The hypothesis inventory lists what remains open.

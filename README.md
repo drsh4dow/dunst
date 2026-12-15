@@ -17,14 +17,14 @@ An agent-first software engineering framework with executable architecture rules
 
 ## Agent skills
 
-- [dunst](skills/dunst/SKILL.md) is model-invocable. It loads the philosophy, vocabulary and full architecture, then applies them to the requested design, implementation or review. It does not initiate adoption.
+- [dunst](skills/dunst/SKILL.md) is model-invocable. Use it in any project, including one that has never adopted Dunst. It turns Dune’s contributor model, TigerStyle’s discipline and Ousterhout’s deep modules into concrete design decisions for the work at hand.
 - [dunstify](skills/dunstify/SKILL.md) is an explicit command. Use it to create a repository or migrate an existing one, with a design review before implementation.
 
 Install either skill independently with [skills.sh](https://skills.sh). Each contains everything it needs from Dunst. No separate checkout, companion skill or Pi setup is required.
 
 ```sh
-npx skills add drsh4dow/dunst --skill dunst
-npx skills add drsh4dow/dunst --skill dunstify
+npx skills add drsh4dow/dunst --skill dunst --gitignore
+npx skills add drsh4dow/dunst --skill dunstify --gitignore
 ```
 
 See [invocation, versioning and tool requirements](DISTRIBUTION.md#use-the-agent-skills).

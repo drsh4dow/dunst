@@ -6,7 +6,7 @@ Use the specification for the [gate list](../SPECIFICATION.md#core-and-optional-
 
 Compare the existing repository's commands with the kit **before** installing it. Run the tools against real source and check which files, plugins and runtime directories they actually cover. A successful run that analyzed no modules is not evidence of working boundaries.
 
-For a migration, [pin observable outputs](pins.md) first. Format with the kit's pinned formatter in a separate commit so later diffs show the structural changes. Run [`kit.ts`](../scripts/kit.ts) from a Dunst checkout, for example `bun scripts/kit.ts python /path/to/repo`. Fold in the files it reports as kept, regenerate registries rather than merging them by hand, and replace the placeholders. Use the kit's gate tests to catch missed values. Build a working example for each repeated noun before moving the rest.
+For a migration, [pin observable outputs](pins.md) first. Format with the kit's pinned formatter in a separate commit so later diffs show the structural changes. Set `$DUNST` to the absolute `framework/` path beside the installed Dunstify skill, or to the root of a standalone snapshot. Run [`kit.ts`](../scripts/kit.ts) with `bun "$DUNST/scripts/kit.ts" python /path/to/repo`. Fold in the files it reports as kept, regenerate registries rather than merging them by hand, and replace the placeholders. Use the kit's gate tests to catch missed values. Build a working example for each repeated noun before moving the rest.
 
 ## The ceiling
 
