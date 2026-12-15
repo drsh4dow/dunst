@@ -4,6 +4,7 @@
 	"type": "module",
 	"sideEffects": false,
 	"scripts": {
+		"build:skills": "bun tools/skills.ts",
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
 		"lint": "oxlint pilot lab oxlint.config.ts",

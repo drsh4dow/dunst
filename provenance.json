@@ -41,15 +41,14 @@
 		"sourceCommit": "061b951004080f2464228c258ecbf8104c0f1ec9",
 		"sourcePaths": ["agent/skills/dunstify/references/", "agent/skills/codebase-design/"],
 		"destination": "adoption/",
-		"note": "Portable stack notes and structural scans adapted to the standalone specification. Probes and orchestration remain with the consumer."
+		"note": "Portable stack notes and structural scans adapted to the standalone specification."
 	},
-	"omittedPiOrchestration": [
-		"agent/skills/dunstify/SKILL.md",
-		"agent/skills/dunstify/create.md",
-		"agent/skills/dunstify/migrate.md",
-		"agent/skills/dunstify/roles/",
-		"agent/skills/dunstify/references/probes.md"
-	],
+	"adoptionSkill": {
+		"sourceCommit": "f99ae88649585fe1185b49740ca2adaf8446cdb0",
+		"sourcePath": "agent/skills/dunstify/",
+		"destination": "skills/dunstify/",
+		"note": "Create and migration workflows, worker roles and cold probes adapted to run from the Dunst snapshot without the Pi resolver."
+	},
 	"upstreamLicenses": {
 		"dmmulroy/anti-slop": {
 			"commit": "63dbb09f73438e550a6991dc6d778f979ffbf183",

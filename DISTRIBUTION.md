@@ -16,6 +16,25 @@ Success prints only the absolute path `<cache>/<sha>` and a newline. A relative 
 
 Use a private, trusted cache outside your application. Do not install dependencies or edit files inside a snapshot. Missing local objects needed for installation, malformed pins and modified snapshots fail with a nonzero status and diagnostics on stderr; there is no fallback to another version. Investigate a bad snapshot and move it aside before retrying. Verification detects changes at install time; it does not authenticate who approved the SHA, sandbox the code or protect against a concurrent writer with your privileges.
 
+## Use the agent skills
+
+Install from [skills.sh](https://skills.sh) using the commands in the [README](README.md#agent-skills). For a specific version, use a full Git commit in the source:
+
+```sh
+npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunst
+npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify
+```
+
+Choose the agent and scope at the prompt. Neither skill requires a Dunst checkout at runtime. Each reads only its own bundle for framework material. A project install can be pinned with the CLI's `skills-lock.json`; use `npx skills install --frozen-lockfile` for a clean restore. To switch or roll back, select the other reviewed revision. Updating skills never updates adopted application files.
+
+The agent can select [dunst](skills/dunst/SKILL.md) for a design question or code change. For example, ask “In this Dunst service, where should retry state for the new import live?” The agent should trace ownership and point to the project's conventions, without starting a migration.
+
+Choose [dunstify](skills/dunstify/SKILL.md) yourself. In Pi, use `/skill:dunstify Create a new Python CLI for …` or `/skill:dunstify Migrate this repository to Dunst`. The workflow needs a host that can isolate worktrees and run fresh contributors for independent probes. Review its design choices before approving changes. On hosts without invocation controls, register only `dunst` for automatic use and open `dunstify/SKILL.md` manually for adoption.
+
+Dunstify includes the three kits, examples, gates, measurement tools and behavior pins. It needs Git, Bun, the target stack's tools and the usual package access for that stack. Installing the skill is not permission to run a migration.
+
+For maintainers: edit the canonical documents, adoption notes, scripts and templates at the repository root. The `framework/` directories inside skills are generated distribution files, not independent implementations. Run `bun run build:skills` after an upstream change and commit the output. The repository checks reject missing, modified and stale files.
+
 ## Adopt without Pi
 
 For a fresh repository, with Bun installed:

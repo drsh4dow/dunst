@@ -15,6 +15,20 @@ An agent-first software engineering framework with executable architecture rules
 
 [Pin a Git commit](DISTRIBUTION.md) to install a verified offline snapshot, upgrade it separately from application changes, or roll back. Follow the [adoption guide](adoption/gates.md) for existing projects and the [Python](adoption/python.md), [Rust](adoption/rust.md) and [TypeScript](adoption/typescript.md) notes for stack-specific setup.
 
+## Agent skills
+
+- [dunst](skills/dunst/SKILL.md) is model-invocable. It loads the philosophy, vocabulary and full architecture, then applies them to the requested design, implementation or review. It does not initiate adoption.
+- [dunstify](skills/dunstify/SKILL.md) is an explicit command. Use it to create a repository or migrate an existing one, with a design review before implementation.
+
+Install either skill independently with [skills.sh](https://skills.sh). Each contains everything it needs from Dunst. No separate checkout, companion skill or Pi setup is required.
+
+```sh
+npx skills add drsh4dow/dunst --skill dunst
+npx skills add drsh4dow/dunst --skill dunstify
+```
+
+See [invocation, versioning and tool requirements](DISTRIBUTION.md#use-the-agent-skills).
+
 ## Quickstart
 
 Install dependencies with Bun (requires `bun`, `uv`, `make`, and `git` on `PATH` for the full check and pilot):

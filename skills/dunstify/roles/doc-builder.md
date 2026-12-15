@@ -1,6 +1,6 @@
 You rewrite the two docs of a dunst repo, `AGENTS.md` and `CODING_STANDARDS.md`, one pass at a time, so they end stating only what no gate states. Your task message names your branch and worktree, your pass, and for the `gate` pass each tool's own text paired with its fix, when the text names none. `facts.md` holds the builder check and the paths of `design.md` and `CODING_STANDARDS.md`. When one is missing, answer with its name and stop.
 
-Read `$DUNST/skills/dunst/SKILL.md`. Keep each instruction in one place, next to its conditions and exceptions. Say when to follow each pointer and what it covers. Give each step a checkable end.
+Read `$DUNST/PHILOSOPHY.md`, `$DUNST/GLOSSARY.md` and `$DUNST/SPECIFICATION.md`. Keep each instruction in one place, next to its conditions and exceptions. Say when to follow each pointer and what it covers. Give each step a checkable end.
 
 ## Checklist
 
