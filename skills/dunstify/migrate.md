@@ -21,11 +21,11 @@ Start all readers in one turn:
 - Per module, send its path to one [`module-reader`](roles/module-reader.md), one [`comment-classifier`](roles/comment-classifier.md) and, if it has tests, one [`test-scorer`](roles/test-scorer.md). Give the latter two their state files `cuts/<module>/comments.tsv` and `cuts/<module>/tests.tsv` respectively. Read their totals, leaving rows for step 4.
 - One [`gate-scout`](roles/gate-scout.md) per uncovered stack-dependent gate, including Dead code if uncovered. Send the gate name and, for Reserved files and Lint ceiling, the framework. For a non-TypeScript kit, also send a Lint ceiling scout the kit path to count each ceiling rule on a repo copy. Scouts run only their gate tool.
 
-Verify every finding behind the map by your own search. Don't wait for classifiers or scorers. They keep running through the stop.
+Verify every finding behind the map by your own search. Don’t wait for classifiers or scorers. They continue during design review.
 
 **Done when** the JSON is saved, build and tests pass, each module reader has cited paths, each gate scout has a proven tool with counts per rule or a named gap, and each durable value's writer is known.
 
-## 2. The stop
+## 2. Get design approval
 
 Draft `design.md` in the state folder from module reports, JSON, gate counts, classifier and scorer totals so far and the language reference's `Source root and edge file`. With a kit, use its `Kit` guidance and ledger too. Recommend a pick for each decision:
 
@@ -42,7 +42,7 @@ Draft `design.md` in the state folder from module reports, JSON, gate counts, cl
 
 For web UI, include the legacy proposals from `$DUNST/adoption/ui.md`. Match each of the five rules in `$DUNST/SPECIFICATION.md` to a map row or gate. List unmatched rules as gaps.
 
-Send the design in one message so a single yes approves every pick. End your turn.
+Present the whole design for one approval. Wait for the user’s decision before proceeding.
 
 **Done when** the user approves every item, `design.md` reflects that approval and `facts.md` includes its path.
 
@@ -98,7 +98,7 @@ Read each exemplar in full. Send anything unfit to copy to a fresh mover for tha
 Start one mover per remaining place as its imports fold. Use step 5's inputs, checks and fold procedure. Send the exemplar path for every noun the place holds.
 
 - Missing exemplar: send the noun to a fresh mover in its intended place. Read the result before restarting the blocked place.
-- No fix preserves a value: disable the rule for that file alone. Record the date and kept value in the ledger. Add it under `## Waiting on you` unless approved at the stop.
+- No fix preserves a value: disable the rule for that file alone. Record the date and kept value in the ledger. Add it under `## Waiting on you` unless approved in step 2.
 
 After all folds, replace step 1's source and test roots in `facts.md` with the new layout's roots. Run the full check and compare every pin.
 

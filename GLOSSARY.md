@@ -34,10 +34,9 @@ See [allowed imports](SPECIFICATION.md#layout-map-and-allowed-imports) for the f
 - **Implementation.** The internal code behind a module's interface.
 - **Depth.** How much behavior and complexity a small interface hides.
 - **Shallow module.** A module whose interface is nearly as complex as its implementation, such as a pass-through wrapper.
-- **Leverage.** What callers gain per unit of interface they learn.
-- **Seam.** A boundary where behavior can vary without changing callers.
-- **Adapter.** An implementation at a seam, such as a production client or an in-memory test double.
-- **Locality.** Keeping code, bugs and domain knowledge that change together in one owned folder.
+- **Adapter.** An implementation you can swap without changing callers, such as a production client or an in-memory test double.
+- **Locality.** Keeping code, tests and domain rules that change together in one owned folder.
+- **Exemplar.** A working example chosen for contributors to copy, such as a feature and its interface test.
 - **Placement order.** First match wins: `primitives/`, then `client/`, then a dedicated inner module. Other product logic stays in its feature.
 - **Folder rule.** Split oversized files and wide folders by concept, using folders with edge files rather than suffixed siblings such as `store-utils.ts`.
 - **Deletion test.** Imagine inlining the module. Merge it if the complexity vanishes. Keep it if the complexity resurfaces across callers.
@@ -59,6 +58,7 @@ Use [structural signals](SPECIFICATION.md#deep-modules-locality-and-the-deletion
 - **Ledger.** The linter config, with a one-line reason beside every disabled or narrowed rule.
 - **Collision.** No valid spelling satisfies two lint rules, or a rule and the formatter or compiler, at once.
 - **Standing choice.** A lint rule kept off permanently because another gate owns the constraint, such as the file-size cap replacing line-count rules.
+- **Nuanced API.** An operation callers can easily misuse, such as writing a file without coordinating concurrent readers.
 - **Ban.** A mechanical prohibition on every spelling of a nuanced API outside its owner.
 - **Ban owner.** The one file or folder in `client/` or `primitives/` allowed to call a banned API and expose a safe named wrapper.
 - **Suppression.** Bypassing a gate without fixing the cause or holding a valid exception, for example with an inline disable directive or `Bun.env` for a banned `process.env`.
