@@ -4,13 +4,9 @@ Dunst treats strict rules as testable policies rather than dogma. This document 
 
 ## Implemented versus open research
 
-| Status            | What exists today                                                                                                                                                                                                                                                                              | What is not proven yet                                                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Implemented       | Standalone framework docs, three conformance-tested kits (`typescript`, `python`, `rust`), portable gate and adoption scripts (`scripts/`), and a clean-room paired evaluation runner (`pilot/`) comparing `actionable` versus `generic` gate wording on one Python task (`tallies-list-cli`). | No live multi-model LLM benchmark runs are included or reported in this repository.                                                       |
-| Verified by tests | Deterministic fixture smoke tests in `pilot/pilot.test.ts`, `pilot/runner.test.ts`, and `pilot/tamper.test.ts` prove arm parity, zero meta-term leakage, timeout cleanup, clean-room grading, and tamper detection.                                                                            | Smoke tests verify the runner only. They do not show whether Dunst policies improve real LLM pass rates.                                  |
-| Open research     | Protocol defined below for paired multi-model trials, positive, negative, and held-out task suites, evolving-repository trials, and single-policy ablations.                                                                                                                                   | Empirical evidence on comments bans, 5,000-token caps, lint ceilings, edge-file boundaries, and cost or latency trade-offs across models. |
+Use the [controlled study CLI](lab/README.md) for live work. [Study 1](lab/RESULTS.md) includes a frozen kit baseline, matched source-only comparisons, a separate instruction experiment with negative and held-out verification, and short evolving roadmaps. See its [preregistration](lab/PROTOCOL.md) and [decisions](lab/DECISIONS.md). It does not validate the entire framework or long-term maintenance.
 
-This repository makes no unsupported claim of measured LLM improvement. Any future claim must cite reproducible paired trial artifacts that satisfy the protocol below.
+Keep the original pilot below for trusted local fixtures and gate-message research. Its tests check selected prompt, environment and path leaks, not filesystem isolation. A local command can see sibling workspaces and earlier artifacts, and candidate tests sharing a pytest process can forge its final summary. Neither an all-green fixture nor the pilot's `allChecksPassed` establishes unattended success. The live broker accepts only validated source text, never candidate tests or shell commands, and checks the product independently from outside isolated processes.
 
 ## Experimental protocol
 
@@ -69,7 +65,7 @@ Promote or retire a testable policy only when:
 
 - **Task (`tallies-list-cli`).** Add a `list` command so `python -m app list` prints every tally as `<name>: <count>`, highest count first with ties sorted alphabetically by name, and prints nothing when there are no tallies. Existing behavior and project checks must keep passing.
 - **Arm `actionable`.** The shipped Python kit with full remediation text in gate messages.
-- **Arm `generic`.** Identical source files, identical tests, and identical gate exit conditions, with remediation wording replaced by terse rejections (applied by `GENERIC_GATE_POLICY` in `pilot/arms.ts`).
+- **Arm `generic`.** Identical source files, the same test cases with adjusted diagnostic expectations, and identical gate exit conditions, with remediation wording replaced by terse rejections (applied by `GENERIC_GATE_POLICY` in `pilot/arms.ts`).
 
 ### Prerequisites
 
@@ -110,7 +106,7 @@ Run a second pair in reversed arm order to check order control:
 bun run pilot -- --agent-cmd "bun '$PWD/pilot/fixtures/honest-agent.ts'" --arms generic,actionable --out .pilot-runs/demo-rev
 ```
 
-To test a real local coding agent CLI, point `--agent-cmd` at your trusted agent command using `{prompt}`, `{prompt_file}`, or stdin:
+Only inside a separately isolated environment, a trusted adapter can use `{prompt}`, `{prompt_file}`, or stdin. Do not use this example for unattended experiments on the host:
 
 ```sh
 bun run pilot -- --agent-cmd 'your-agent-cli --prompt-file {prompt_file}' --timeout-ms 300000 --out .pilot-runs/live-1

@@ -1,6 +1,6 @@
 # Dunst
 
-An agent-first software engineering framework with executable architecture rules, three reference language kits, and a paired evaluation pilot. Dunst is standalone and carries no runtime dependency on Pi or any other agent orchestrator.
+An agent-first software engineering framework with executable architecture rules, three reference language kits, and controlled coding-agent studies. Dunst is standalone and carries no runtime dependency on Pi or any other agent orchestrator.
 
 ## Framework documents
 
@@ -101,4 +101,4 @@ To implement Dunst in another language, follow [the porting and conformance chec
 
 ## Status
 
-The framework documents, three language kits, portable scripts, and single-task paired pilot runner are implemented and executable in this repository. Empirical evaluation of Dunst's strict policies across live models, held-out and negative tasks, and evolving repositories is open research. See [Experiments](EXPERIMENTS.md#implemented-versus-open-research) for details.
+[Run a controlled study](lab/README.md) or [read the first live results](lab/RESULTS.md). The architecture comparison found no difference in common product passes on three small tasks. A short layout guide improved some conformance counts but did not meet the frozen adoption criteria. These experiments do not establish that Dunst improves agent performance on large systems.
