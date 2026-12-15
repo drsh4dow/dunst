@@ -22,7 +22,7 @@ Draft `design.md` in the state folder from the purpose, scout reports, language 
 5. **Rules off:** what each scout or kit proposal flags and whether fixing it adds lines. Mark proven collisions settled.
 6. **Gaps:** script or rule to build for each gate lacking a tool.
 
-For web UI add properties from `$DUNST/adoption/ui.md`. Map each of the five rules in `$DUNST/SPECIFICATION.md` to a row or gate; list misses as gaps.
+For web apps, include the matching lint setup and optional UI properties from `$DUNST/adoption/ui.md`. Map the five rules in `$DUNST/SPECIFICATION.md` to rows or gates; list misses as gaps.
 
 Present the whole design. Stop all work until the user approves every item. Update `design.md`; add its path and approved stack to `facts.md`.
 
