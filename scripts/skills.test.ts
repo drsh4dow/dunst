@@ -29,6 +29,9 @@ for (const name of ["dunst", "dunstify"] as const) {
 		const header = skill.split("---")[1]!;
 		expect(header).toContain(`name: ${name}\n`);
 		expect(header.includes("disable-model-invocation: true")).toBe(name === "dunstify");
+		if (name === "dunstify") {
+			for (const workflow of ["create", "migrate", "maintain"]) expect(skill).toContain(`(${workflow}.md)`);
+		}
 		for (const path of ["PHILOSOPHY.md", "GLOSSARY.md", "SPECIFICATION.md"]) {
 			expect(existsSync(join(dir, "framework", path))).toBe(true);
 			if (name === "dunst") expect(skill).toContain(`(framework/${path})`);

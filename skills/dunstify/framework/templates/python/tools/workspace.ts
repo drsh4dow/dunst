@@ -15,13 +15,13 @@ const expected = [
 	"sh tools/file-size.sh size-limits.txt",
 	"sh tools/expiry.sh size-limits.txt pyproject.toml",
 	"sh tools/markdown.sh markdown-paths.txt",
-	"find src ",
+	"find src -name __pycache__ -prune -o \\( -path '*/features/*/*' -o -path '*/client/*/*' -o -path '*/primitives/*/*' \\) \\( -type d -o -name '*.py' \\) ! -name '_*' -print | awk '{ print $$0 \" is importable past its edge file. Rename it with a leading underscore.\" } END { exit NR > 0 }'",
 	"uv run ruff format --check .",
 	"uv run python tools/registry.py --check",
 	...(existsSync("budget.txt") ? budget : raw),
 ];
 const block = readFileSync("Makefile", "utf8").split("\nnative-gates:\n")[1]?.split("\n\n")[0];
-const commands = block?.trim().split("\n").map((line) => line.trim().replace(/^find src .+ -name ._\*. .+END \{ exit NR > 0 \}.$/u, "find src "));
+const commands = block?.trim().split("\n").map((line) => line.trim());
 deepStrictEqual(commands, expected, "Restore the native gates in Makefile or review the change in tools/workspace.ts.");
 
 await workspace({
