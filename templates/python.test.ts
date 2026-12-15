@@ -74,6 +74,16 @@ test(
 	{ timeout: 240_000 },
 );
 
+test("a narrowed naming gate fails preflight even if there are no offending imports", () => {
+	const file = join(repo, "Makefile");
+	const raw = readFileSync(file, "utf8");
+	writeFileSync(file, raw.replace("*/features/*/*", "*/removed/*/*"));
+	expect(run(["node", "tools/workspace.ts"], repo)).toMatchObject({
+		code: 1,
+		output: expect.stringContaining("Restore the native gates in Makefile"),
+	});
+});
+
 test(
 	"tools/budget.py records a baseline that only falls, and finish refuses while a count is left, then deletes the baseline and restores the raw gates",
 	() => {

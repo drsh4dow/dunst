@@ -1,12 +1,20 @@
 ---
 name: dunstify
-description: Create a Dunst repository or migrate an existing one on explicit request.
+description: Create, migrate or maintain a Dunst repository on explicit request.
 disable-model-invocation: true
 ---
 
 # Dunstify
 
-Use only on explicit request. Preserve observable behavior unless the user approves a change. Finish with working exemplars, passing checks and no baseline.
+Use only on explicit request. Preserve observable behavior unless the user approves a change.
+
+Choose one workflow. Ask if the goal is unclear.
+
+- [Create](create.md) a new or empty repo.
+- [Migrate](migrate.md) existing code to Dunst for the first time.
+- [Maintain](maintain.md) a previously aligned repo: repair local drift or reconcile a reviewed Dunst update.
+
+Create and Migrate finish with working exemplars, passing checks and no baseline.
 
 ## Set up
 
@@ -16,9 +24,7 @@ Use only on explicit request. Preserve observable behavior unless the user appro
 
 Use bundled scripts and templates, `$DUNST/SPECIFICATION.md` for requirements, `$DUNST/GLOSSARY.md` for terms and `$DUNST/adoption/gates.md` for checks. Read the adoption guide for the language (`typescript.md`, `python.md`, `rust.md` or `other.md`), plus `effect.md` for Effect, `alchemy.md` for new Effect applications and `ui.md` for web apps.
 
-## Run one workflow
-
-[Create](create.md) for new or empty repos. [Migrate](migrate.md) for existing code.
+## Run the chosen workflow
 
 - Give readers and builders their role file, step inputs and absolute `facts.md` path. Have them read it first and resolve `$DUNST` from it. Send cold probes only their prescribed prompt.
 - Start independent readers together. No project builds, tests or checks by readers. Verify each checklist item's evidence before accepting work.

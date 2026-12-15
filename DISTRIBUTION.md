@@ -14,9 +14,19 @@ npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify --gitignore
 Add `--agent <name> --project` to select the agent and project scope explicitly. Commit `skills-lock.json` and ignore entries, not installed files (`--gitignore` excludes them from application checks). Restore with `npx skills install --frozen-lockfile`. To upgrade or roll back, pin another reviewed commit. Adopted files stay unchanged.
 
 - **[dunst](skills/dunst/SKILL.md)** can run automatically. For “Where should import retries live?”, expect one owner, a retry limit and an operation hiding retries from callers.
-- **[dunstify](skills/dunstify/SKILL.md)** requires Git, Bun, Node 26, stack tools, package access, isolated Git worktrees and independent workers. Invoke explicitly (“Use dunstify to migrate this repository”) and approve the design before changes. Installation never authorizes migration.
+- **[dunstify](skills/dunstify/SKILL.md)** requires Git, Bun, Node 26, stack tools, package access, isolated Git worktrees and independent workers. Invoke explicitly (“Use dunstify to migrate this repository”) and approve the design before changes. Installation never authorizes project changes.
 
 If your agent can’t limit automatic invocation, register only `dunst` and open `dunstify/SKILL.md` manually. Without workers or worktrees, use [manual adoption](adoption/gates.md).
+
+## Maintain an adopted project
+
+Invoke [dunstify maintain](skills/dunstify/maintain.md) explicitly. For example:
+
+> Dunstify maintain: check our import boundaries against the last approved layout. Leave upstream updates out.
+
+> Dunstify maintain: compare our adopted gates with the reviewed bundle I just installed. Propose ports that preserve our local rules.
+
+For an update, supply the target and, if available, the old version as [verified snapshots](#install-or-verify-a-snapshot) or trusted skill bundles. Without a known base, expect questions about differences, not an automatic merge. Maintenance runs your project's checks, reports when nothing needs changing and waits for approval before repairs, ports or pin changes.
 
 ## Apply a kit
 
