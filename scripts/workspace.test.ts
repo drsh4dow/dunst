@@ -127,6 +127,8 @@ test("a reviewed native task restores outputs across Git worktrees and invalidat
 		for (const [patch, message] of [
 			[{ inputs: [] }, "missing cache inputs"],
 			[{ outputs: undefined }, "missing cache outputs"],
+			[{ inputs: [null] }, "direct input objects"],
+			[{ inputs: [{ dependentTasksOutputFiles: "**/*.txt" }] }, "direct input objects"],
 			[{ inputs: ["src"] }, "direct input objects"],
 			[{ inputs: ["{projectRoot}/source"] }, "direct input objects"],
 			[{ inputs: [{ input: "src", dependencies: true }] }, "direct input objects"],
