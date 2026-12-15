@@ -14,7 +14,7 @@ Use only on explicit request. Preserve observable behavior unless the user appro
 2. Resolve this file's real directory. Set `$DUNST` to its read-only `framework/`. Exclude the installed skill from application scans and moves. Stop on missing files; never fetch replacements.
 3. In a private state folder outside all worktrees, record in `facts.md`: absolute `$DUNST` path, `$DUNST/VERSION` contents, language reference and kit path if available. On resume, resolve paths again and stop if the version changed.
 
-Use bundled scripts and templates, `$DUNST/SPECIFICATION.md` for requirements, `$DUNST/GLOSSARY.md` for terms and `$DUNST/adoption/gates.md` for checks. Read the adoption guide for the language (`typescript.md`, `python.md`, `rust.md` or `other.md`), plus `effect.md` for Effect and `ui.md` for web apps.
+Use bundled scripts and templates, `$DUNST/SPECIFICATION.md` for requirements, `$DUNST/GLOSSARY.md` for terms and `$DUNST/adoption/gates.md` for checks. Read the adoption guide for the language (`typescript.md`, `python.md`, `rust.md` or `other.md`), plus `effect.md` for Effect, `alchemy.md` for new Effect applications and `ui.md` for web apps.
 
 ## Run one workflow
 

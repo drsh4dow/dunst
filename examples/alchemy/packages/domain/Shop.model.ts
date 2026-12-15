@@ -1,25 +1,8 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import * as Schema from "effect/Schema";
-
-const Actor = Schema.Literals(["human", "assistant"]);
-const Sku = Schema.Literal("last");
-
-export class CurrentActor extends Domain.RequestContext<CurrentActor>()("Shop/CurrentActor", Actor) {}
-export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
-export class Session extends RpcMiddleware.Service<Session, { provides: CurrentActor }>()("Shop/Session", {
-	error: Unauthorized,
-}) {}
-
-export class Reserved extends Domain.Event("Reserved", { by: Actor }) {}
-export class SoldOut extends Domain.Rejection("SoldOut") {}
-export class Reserve extends Domain.Command("Reserve", {
-	input: { sku: Sku },
-	middleware: [Session],
-	events: [Reserved],
-	rejects: [SoldOut],
-}) {}
+import { Reserve, Reserved, Sku, SoldOut } from "./Reserve.command.ts";
+import { Actor, CurrentActor } from "./Session.middleware.ts";
 
 export class Stock extends Domain.Aggregate("Stock", {
 	id: Sku,

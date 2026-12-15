@@ -6,7 +6,7 @@ If the user omitted the language, ask and wait. Step 2 still requires approval.
 
 Record in `facts.md`: language, purpose in the user's words, specified stack, target folder (default: current) and scratch folder outside the repo.
 
-- Send one [`stack-scout`](roles/stack-scout.md) all open choices for the first feature, including test runner. Skip if none.
+- Send one [`stack-scout`](roles/stack-scout.md) all open choices for the first feature, including test runner. For new Effect apps, require the [Alchemy probe](framework/adoption/alchemy.md#run-the-reference) unless the user chose another stack. Otherwise skip if none.
 - Without a kit, assign one [`gate-scout`](roles/gate-scout.md) per gate: Format, Lint ceiling, Types, Boundaries, Bans, Comments, Reserved files and optional Dead code. For Reserved files and Lint ceiling include the framework; wait for the stack pick if needed.
 
 Require versioned picks. Rerun each scout's gate on its breaking files, read the diagnostics and verify stack compatibility. Each stack-dependent gate must reject its fixtures or have a named gap for review.
@@ -22,7 +22,7 @@ Draft `design.md` in the state folder from the purpose, scout reports, language 
 5. **Rules off:** what each scout or kit proposal flags and whether fixing it adds lines. Mark proven collisions settled.
 6. **Gaps:** script or rule to build for each gate lacking a tool.
 
-For web apps, include the matching lint setup and optional UI properties from `$DUNST/adoption/ui.md`. Map the five rules in `$DUNST/SPECIFICATION.md` to rows or gates; list misses as gaps.
+For Alchemy, map [runtime roles](framework/adoption/alchemy.md#map-the-application), API exposure and provider choice. Include any preview or patch approvals. For web apps, include the matching lint setup and optional UI properties from `$DUNST/adoption/ui.md`. Map the five rules in `$DUNST/SPECIFICATION.md` to rows or gates; list misses as gaps.
 
 Present the whole design. Stop all work until the user approves every item. Update `design.md`; add its path and approved stack to `facts.md`.
 

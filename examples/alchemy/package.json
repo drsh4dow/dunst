@@ -2,6 +2,15 @@
 	"name": "dunst-alchemy",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#domain/*": "./packages/domain/*",
+		"#server/*": "./packages/server/*",
+		"#web/*": "./packages/web/*"
+	},
+	"scripts": {
+		"gates": "tsc && depcruise packages alchemy.run.ts --output-type err-long",
+		"check": "bun run gates && bun test ./packages ./test"
+	},
 	"dependencies": {
 		"@alchemy.run/ai": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -12,10 +21,14 @@
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "5.20261214.1",
+		"@swc/core": "1.16.31",
+		"@tailwindcss/cli": "4.3.5",
 		"@types/bun": "1.4.5",
 		"@types/pg": "8.23.1",
 		"@types/react": "19.3.4",
+		"dependency-cruiser": "18.9.1",
 		"mysql2": "3.27.0",
+		"tailwindcss": "4.3.5",
 		"typescript": "7.0.2"
 	},
 	"patchedDependencies": {

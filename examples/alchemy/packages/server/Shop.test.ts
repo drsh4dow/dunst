@@ -1,10 +1,30 @@
+import * as Domain from "@alchemy.run/domain";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { ShopApi } from "../domain/Shop.api.ts";
-import { SoldOut, Stock, Unauthorized } from "../domain/Shop.model.ts";
-import { Buyer, makeShop } from "./Shop.ts";
+import { ShopApi } from "#domain/Shop.api.ts";
+import { Reserve, SoldOut } from "#domain/Reserve.command.ts";
+import { Unauthorized } from "#domain/Session.middleware.ts";
+import { Shop, Stock } from "#domain/Shop.model.ts";
+import { Buyer } from "./Buyer.process.ts";
+import { sessions } from "./Session.ts";
+import { makeShop } from "./Shop.ts";
+
+test("the private Worker API exposes only Reserve and requires its operator credential", () => {
+	expect(ShopApi.serves).toEqual([Reserve]);
+	const host = Shop.layer(Layer.empty).pipe(Layer.provide(Domain.InMemory));
+	const operator = sessions("Bearer operator");
+	return Effect.gen(function* () {
+		const api = yield* ShopApi.clientInProcess;
+		for (const headers of [{}, { authorization: "Bearer impostor" }]) {
+			const denial = yield* Effect.flip(api.Reserve({ sku: "last" }, { headers }));
+			expect(denial).toBeInstanceOf(Unauthorized);
+		}
+		const receipt = yield* api.Reserve({ sku: "last" }, { headers: { authorization: "Bearer operator" } });
+		expect(receipt.version).toBe(1);
+	}).pipe(Effect.scoped, Effect.provide(Layer.merge(host, operator)), Effect.runPromise);
+});
 
 const shop = makeShop();
 const world = Layer.merge(shop.live, RuntimeContext.phantom);

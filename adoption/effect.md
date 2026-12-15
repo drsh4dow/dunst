@@ -1,6 +1,6 @@
 # Effect
 
-For new web apps, use [Effect UI with Tailwind CSS v4](ui.md#effect-ui). Check patcher support before pinning [TypeScript kit](typescript.md) tools. Compatible versions: `@effect/tsgo` 0.78.0, Oxlint 1.96.0, oxlint-tsgolint 7.0.2009, TypeScript 7.0.2 and Effect 4.2.1.
+Default new Effect applications to [Alchemy Core, Domain and AI](alchemy.md). For web apps, use [Effect UI with Tailwind CSS v4](ui.md#effect-ui). Check patcher support before pinning [TypeScript kit](typescript.md) tools. Compatible versions: `@effect/tsgo` 0.78.0, Oxlint 1.96.0, oxlint-tsgolint 7.0.2009, TypeScript 7.0.2 and Effect 4.2.1.
 
 ## Source root and edge file
 

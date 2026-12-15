@@ -18,7 +18,14 @@ const design = [
 	"scripts/pin.ts",
 	"templates/fixtures/typescript/sample/src/client/links-store/index.ts",
 ];
-const adoption = ["adoption", "templates", "scripts/kit.ts", "scripts/measure.ts", "scripts/python-facts.py"];
+const adoption = [
+	"adoption",
+	"templates",
+	"examples/alchemy",
+	"scripts/kit.ts",
+	"scripts/measure.ts",
+	"scripts/python-facts.py",
+];
 
 export function bundle(skill: "dunst" | "dunstify") {
 	const paths = skill === "dunst" ? design : [...design, ...adoption];

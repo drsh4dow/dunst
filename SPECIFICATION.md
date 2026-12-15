@@ -25,18 +25,20 @@
 
 Put each target’s code in a runtime directory named for it. Import only within that runtime or from `shared/`, never across runtimes. For one runtime, use `src/` without `shared/`.
 
+If a framework constructs its API from a pure domain model, map that package as a shared contract. Clients may import only the API and value schemas, not the model directly. Everything reachable from the API must be safe to ship to clients. Keep credentials, live adapters and persistence in the owning runtime.
+
 **Cross boundaries only through edge files.** Nested concepts have their own edges. All rules apply at every depth, even for types.
 
-| From                                                  | Allowed imports                                                |
-| ----------------------------------------------------- | -------------------------------------------------------------- |
-| Contract (`shared/`, types and schemas only)          | `shared/` only                                                 |
-| Entry file (runtime root)                             | Registry, features, `client/`, `primitives/`, `shared/`        |
-| Registry                                              | Feature edge files only                                        |
-| Feature (`features/<name>/`), including reserved file | Own files, other features, `client/`, `primitives/`, `shared/` |
-| Client (`client/<name>/`)                             | Own files, other clients, `primitives/`, `shared/`             |
-| Primitives (`primitives/`)                            | Own files only                                                 |
-| Edge file (`index.ts`, `__init__.py`, `mod.rs`, etc.) | Same as its folder                                             |
-| Inner module                                          | Own files and what its parent may import                       |
+| From                                                      | Allowed imports                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| Contract (`shared/`, types, schemas and API declarations) | `shared/` only                                                 |
+| Entry file (runtime root)                                 | Registry, features, `client/`, `primitives/`, `shared/`        |
+| Registry                                                  | Feature edge files only                                        |
+| Feature (`features/<name>/`), including reserved file     | Own files, other features, `client/`, `primitives/`, `shared/` |
+| Client (`client/<name>/`)                                 | Own files, other clients, `primitives/`, `shared/`             |
+| Primitives (`primitives/`)                                | Own files only                                                 |
+| Edge file (`index.ts`, `__init__.py`, `mod.rs`, etc.)     | Same as its folder                                             |
+| Inner module                                              | Own files and what its parent may import                       |
 
 No cycles. Features, clients and primitives cannot import the registry or entry file.
 
