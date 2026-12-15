@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { analyze, type Row } from "./analysis/index.ts";
+import { analyze, architecture, describe, type Row } from "./analysis/index.ts";
 import { evolution, type Step } from "./evolution/index.ts";
 import { journal } from "./journal.ts";
-import { assignments, digest, minimumEffect, taskFor, type Study } from "./protocol.ts";
+import { assignments, minimumEffect, studies, taskFor, type Study } from "./protocol.ts";
 import { row } from "./run.ts";
 import type { trial } from "./trial.ts";
 
@@ -43,9 +43,6 @@ async function exportStudy(out: string, heldout?: string) {
 	}
 
 	return {
-		study,
-		revision: protocol.revision,
-		protocol: digest(raw),
 		rows,
 		roadmaps: rows.some((r) => r.failure === "incomplete")
 			? null
@@ -53,16 +50,39 @@ async function exportStudy(out: string, heldout?: string) {
 	};
 }
 
+export function report(study: Study, rows: Row[]) {
+	const expected = assignments(study);
+	if (
+		rows.length !== expected.length ||
+		expected.some((run, i) => {
+			const actual = rows[i]!;
+			return (
+				run.id !== actual.id ||
+				run.pair !== actual.pair ||
+				run.task !== actual.task ||
+				run.model.id !== actual.model ||
+				run.variant !== actual.variant ||
+				run.language !== actual.language ||
+				run.arm !== actual.arm
+			);
+		})
+	)
+		throw Error("rows do not match frozen assignment order");
+	if (study === "policy") return analyze(rows, minimumEffect);
+	return study === "architecture" ? architecture(rows) : describe(rows);
+}
+
 if (import.meta.main) {
 	const [mode, path, heldout] = process.argv.slice(2);
 	if (!path || !["rows", "roadmaps", "analyze"].includes(mode!))
-		throw Error("usage: bun lab/export.ts rows|roadmaps OUT [SEALED_MODULE] or analyze ROWS.jsonl");
+		throw Error("usage: bun lab/export.ts rows|roadmaps OUT [SEALED_MODULE] or analyze ROWS.jsonl STUDY");
 	if (mode === "analyze") {
 		const rows: Row[] = readFileSync(path, "utf8")
 			.trim()
 			.split("\n")
 			.map((line) => JSON.parse(line));
-		console.log(JSON.stringify(analyze(rows, minimumEffect), null, 2));
+		if (!heldout || !Object.hasOwn(studies, heldout)) throw Error("name the study to analyze");
+		console.log(JSON.stringify(report(heldout as Study, rows), null, 2));
 	} else {
 		const result = await exportStudy(path, heldout);
 		if (mode === "rows") for (const r of result.rows) console.log(JSON.stringify(r));

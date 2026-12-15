@@ -15,16 +15,27 @@ export function journal(out: string, manifest: object) {
 	mkdirSync(out, { recursive: true, mode: 0o700 });
 	const protocol = JSON.stringify(manifest);
 	immutable(join(out, "protocol.json"), protocol);
+	if ("runs" in manifest && Array.isArray(manifest.runs)) {
+		let gap = false;
+		for (const { id } of manifest.runs) {
+			const claimed = existsSync(join(out, id)) || existsSync(join(out, `${id}.claim`));
+			if (gap && claimed) throw Error(`missing earlier receipt before ${id}`);
+			if (!existsSync(join(out, id, "result.json"))) gap = true;
+		}
+		if (gap && existsSync(join(out, "rows.json"))) throw Error("completed study is missing receipts");
+	}
 	let parent = digest(protocol);
 	return function once<T>(id: string, run?: () => T, abandon?: () => T): T {
 		if (!/^[a-z0-9-]+$/.test(id)) throw Error("invalid run id");
 		const dir = join(out, id);
 		const record = join(dir, "result.json");
 		if (!existsSync(record)) {
-			const claimed = existsSync(dir);
+			const claim = join(out, `${id}.claim`);
+			const claimed = existsSync(dir) || existsSync(claim);
 			if (claimed && !abandon) throw Error(`ambiguous attempt ${id}; do not automatically retry`);
 			if (!claimed && !run) throw Error(`unstarted assignment: ${id}`);
-			if (!claimed) mkdirSync(dir);
+			if (!claimed) writeFileSync(claim, parent, { flag: "wx", mode: 0o600 });
+			if (!existsSync(dir)) mkdirSync(dir);
 			const value = claimed ? abandon!() : run!();
 			const body = JSON.stringify({ id, parent, value });
 			const path = join(dir, claimed ? "abandoned.tmp" : "result.tmp");
