@@ -4,12 +4,12 @@ An agent-first software engineering framework with executable architecture rules
 
 ## Framework documents
 
-| Document                          | Purpose                                                                                                   |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Philosophy](PHILOSOPHY.md)       | Why Dunst is agent-first, its ordered commitments, its five-layer taxonomy, and its intellectual credits. |
-| [Glossary](GLOSSARY.md)           | Canonical definitions for every architectural noun, gate term, and experimental concept.                  |
-| [Specification](SPECIFICATION.md) | Standalone normative rules, shipped kit comparison, and porting checklist for any language.               |
-| [Experiments](EXPERIMENTS.md)     | Empirical protocol, paired pilot usage, security limits, and implemented versus open research.            |
+| Document                          | Purpose                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Philosophy](PHILOSOPHY.md)       | How to resolve design trade-offs and distinguish principles from testable policies.            |
+| [Glossary](GLOSSARY.md)           | Canonical definitions for every architectural noun, gate term, and experimental concept.       |
+| [Specification](SPECIFICATION.md) | Standalone normative rules, shipped kit comparison, and porting checklist for any language.    |
+| [Experiments](EXPERIMENTS.md)     | Empirical protocol, paired pilot usage, security limits, and implemented versus open research. |
 
 ## Install a specific version
 
@@ -17,7 +17,7 @@ An agent-first software engineering framework with executable architecture rules
 
 ## Agent skills
 
-- [dunst](skills/dunst/SKILL.md) is model-invocable. Use it in any project, including one that has never adopted Dunst. It turns Dune’s contributor model, TigerStyle’s discipline and Ousterhout’s deep modules into concrete design decisions for the work at hand.
+- [dunst](skills/dunst/SKILL.md) guides everyday design, implementation and review in any project. The agent can invoke it without starting a migration.
 - [dunstify](skills/dunstify/SKILL.md) is an explicit command. Use it to create a repository or migrate an existing one, with a design review before implementation.
 
 Install either skill independently with [skills.sh](https://skills.sh). Each contains everything it needs from Dunst. No separate checkout, companion skill or Pi setup is required.
@@ -116,6 +116,12 @@ To implement Dunst in another language, follow [the porting and conformance chec
 | `scripts/`   | Portable shell gates (`file-size.sh`, `width.sh`, `expiry.sh`, `markdown.sh`), `kit.ts`, `pin.ts`, and `measure.ts`. |
 | `pilot/`     | Paired clean-room evaluation runner (`run.ts`), integrity checks, fixture agents, and pilot tests.                   |
 | `tools/`     | Test wrapper (`tools/test.sh`) used by `package.json` scripts.                                                       |
+
+## Influences
+
+- **Lauren Tan, [“All Code Is Slop (Except Mine)”](https://ai.engineer/code/2026/talks/lauren-tan).** Dune’s five rules, contributor model and trust pyramid: make the right change easy to copy and enforce boundaries before relying on instructions.
+- **TigerBeetle, [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md).** Order priorities, bound work, assert invariants and revise for simplicity.
+- **John Ousterhout, _A Philosophy of Software Design_.** Hide complex decisions behind small interfaces and judge modules by how much callers no longer need to know.
 
 ## Status
 
