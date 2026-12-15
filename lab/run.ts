@@ -83,7 +83,9 @@ async function execute(study: Study, out: string, heldout?: string) {
 		const task = await taskFor(run, heldout);
 		if (task.id !== run.task) throw Error("task identity mismatch");
 		const previous =
-			study === "evolution" ? entries.filter((e) => e.run.variant === run.variant && e.result?.success) : [];
+			study === "evolution" || study === "replication"
+				? entries.filter((e) => e.run.variant === run.variant && e.result?.success)
+				: [];
 		const start = previous.at(-1)?.result?.files;
 		const prior = previous.map((e) => e.task).filter((t) => !(task.id === "retire-show" && t.id === "show"));
 		const result = once(
@@ -130,6 +132,6 @@ async function execute(study: Study, out: string, heldout?: string) {
 if (import.meta.main) {
 	const [name, out, heldout, ...extra] = process.argv.slice(2);
 	if (!name || !Object.hasOwn(studies, name) || !out || extra.length)
-		throw Error("usage: bun lab/run.ts architecture|policy|evolution OUT [SEALED_MODULE]");
+		throw Error("usage: bun lab/run.ts architecture|policy|evolution|replication OUT [SEALED_MODULE]");
 	await execute(name as Study, resolve(out), heldout ? resolve(heldout) : undefined);
 }
