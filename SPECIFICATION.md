@@ -1,42 +1,45 @@
 # Specification
 
-Normative specification for implementing Dunst in any programming language and stack. Terms follow [the glossary](GLOSSARY.md). Rationale lives in [the philosophy](PHILOSOPHY.md).
+These rules define Dunst across languages and stacks. See the [glossary](GLOSSARY.md) for terms and the [philosophy](PHILOSOPHY.md) for rationale. To implement the rules, use the [kit mapping](#shipped-kit-mapping) or [porting checklist](#porting-and-conformance-checklist).
 
 ## Conformance levels
 
-Every requirement sits in one of four layers:
-
-- **Portable invariant (MUST).** Required for any conforming Dunst repository.
-- **Current testable policy (SHOULD).** Default strict rule, changeable by architecture decision or paired trial ([Experiments](EXPERIMENTS.md)).
-- **Implementation binding.** Stack-specific tools shown in the shipped kits.
-- **Adoption practice.** Optional migration tools for existing repositories.
+- **Portable invariant (MUST).** Every conforming repository enforces it.
+- **Current testable policy (SHOULD).** Apply this default unless an architecture decision or [paired trial](EXPERIMENTS.md) changes it.
+- **Implementation binding.** The tools a particular stack uses to enforce the rules.
+- **Adoption practice.** Optional techniques for migrating an existing repository.
 
 ## Five rules
 
-1. **"The conventional path requires fewer decisions than a shortcut."** Provide one owned wrapper per nuanced API and one layout map per repository. Enforced by Bans, Boundaries, and Lint ceiling.
-2. **"Forbidden dependencies fail mechanically."** Reject invalid runtime, layer, cycle, and past-edge imports with tools. Enforced by Boundaries and Types.
-3. **"Every durable value has one obvious writer."** Assign each durable value to one client owner that serializes non-atomic writes. Enforced by Bans and Boundaries.
-4. **"New product work adds isolated files rather than branches in shared roots."** Register features through reserved files or generated registries. Enforced by Reserved files and Boundaries.
-5. **"Exceptions are narrow, explicit, and reviewed as architecture changes."** Scope every override to one file or folder with a reason, approval, and expiry date. Enforced by Expiry, Ledger, and Comments.
+1. **The conventional path requires fewer decisions than a shortcut.** Publish one layout map and provide one wrapper per nuanced API. Gates: Bans, Boundaries, Lint ceiling.
+2. **Forbidden dependencies fail mechanically.** Enforce the [import rules](#layout-map-and-allowed-imports). Gates: Boundaries, Types.
+3. **Every durable value has one obvious writer.** One client [serializes non-atomic writes](#ownership-and-write-serialization). Gates: Bans, Boundaries.
+4. **New product work adds isolated files rather than branches in shared roots.** [Discover features](#discovery-and-registries) by reserved filename. Gates: Reserved files, Boundaries.
+5. **Exceptions are narrow, explicit, and reviewed as architecture changes.** [Scope and date each override](#exceptions-and-suppressions). Enforce through Expiry, Ledger and Comments.
 
 ## Architecture, ownership, and dependencies
 
 ### Layout map and allowed imports
 
-**Portable invariant.** Every Dunst repository publishes a layout map in `CODING_STANDARDS.md` and enforces these import rules mechanically:
+**Portable invariant.** Publish a layout map in `CODING_STANDARDS.md` showing paths, writers and allowed imports. Enforce the import rules mechanically.
 
-- **Runtime directory** (named for execution target, or `src/` if one runtime). Holds all code running there. Imports own files and `shared/`, never another runtime, not even types.
-- **Contract** (`shared/`, omitted for one runtime). Types and schemas only. Imports `shared/` only.
-- **Entry file** (runtime root). Wires registry and clients. Imports registry and edge files of features, `client/`, `primitives/`, and `shared/`.
-- **Registry** (generated file). Lists features from reserved files. Imports feature edge files only.
-- **Feature** (`features/<name>/`). One owned unit of product work. Imports own files and edge files of features, `client/`, `primitives/`, and `shared/`.
-- **Reserved file** (inside `features/<name>/`). Feature discovery point. Imports match its feature.
-- **Client** (`client/<name>/`). Single writer of a durable value or external adapter behind named functions. Imports own files and edge files of clients, `primitives/`, and `shared/`.
-- **Primitives** (`primitives/`). Stateless code knowing no feature or external system. Imports own files only.
-- **Edge file** (`index.ts`, `__init__.py`, `mod.rs`, or equivalent). Sole file outside code imports at any depth, type-only included. Imports match its folder.
-- **Inner module** (file or subfolder inside a feature, client, or `primitives/`). Private part or nested concept with its own edge file. Imports own files and what its parent may import.
+Put all code for each execution target in a runtime directory named for that target. A runtime can import its own code and the `shared/` contract, never another runtime, even for types. With one runtime, use `src/` and omit `shared/`.
 
-Three extra invariants MUST hold: no import cycles, no outside import past an edge file at any depth (type-only included), and no feature, client, or primitive importing the registry or entry file.
+**Cross module boundaries only through edge files.** This applies to every import in the table, at every depth, even for types. Nested concepts have their own edge files.
+
+| From                                                          | Allowed imports                                                |
+| ------------------------------------------------------------- | -------------------------------------------------------------- |
+| Contract (`shared/`, types and schemas only)                  | `shared/` only                                                 |
+| Entry file (runtime root, wires registry and clients)         | Registry, features, `client/`, `primitives/`, `shared/`        |
+| Registry (generated from reserved files)                      | Feature edge files only                                        |
+| Feature (`features/<name>/`)                                  | Own files, other features, `client/`, `primitives/`, `shared/` |
+| Reserved file (feature discovery point)                       | Same as its feature                                            |
+| Client (`client/<name>/`)                                     | Own files, other clients, `primitives/`, `shared/`             |
+| Primitives (`primitives/`)                                    | Own files only                                                 |
+| Edge file (`index.ts`, `__init__.py`, `mod.rs` or equivalent) | Same as its folder                                             |
+| Inner module (inside a feature, client or `primitives/`)      | Own files and what its parent may import                       |
+
+Features, clients and primitives MUST NOT import the registry or entry file. Import cycles are forbidden.
 
 Example: isolate the renderer and main process in separate runtime directories.
 
@@ -54,144 +57,199 @@ shared/
 
 ### Placement order
 
-**Portable invariant.** Place new or moved code by the first question that fits:
+**Portable invariant.** For new or moved code, take the first match:
 
-1. Does it know no feature and no external system, and own no state? Place it in `primitives/`.
-2. Does it write a durable value or talk to an external system? Place it in `client/`, inside the client that already owns that value or system.
-3. Is it a concept with its own interface? Make it a module folder with an edge file and co-located tests.
+1. **Stateless, knows no feature or external system:** put it in `primitives/`.
+2. **Writes a durable value or talks to an external system:** use the client in `client/` that already owns that value or system.
+3. **Concept with its own interface:** create a module folder with an edge file and co-located tests.
 
-Other product code stays in its feature, exporting caller-facing symbols from its edge file.
+Keep other product code in its feature. Export caller-facing symbols from the feature's edge file.
 
 ### Ownership and write serialization
 
-**Portable invariant.** Every durable value (file, stored row, setting, or external record) has one writer in `client/<name>/` exposed through named functions in its edge file. Parse external input with a schema at the program boundary and trust the typed value inside.
+**Portable invariant.** Give each durable value (file, stored row, setting or external record) one writer in `client/<name>/`. Expose writers and external adapters through named functions in the client's edge file. Parse external input with a schema at the program boundary and trust the typed value inside.
 
-When writes are not atomic, such as rewriting a file in place, the owning client MUST run all reads and writes through one in-order queue so no read observes a partial write. See [`templates/fixtures/typescript/sample/src/client/links-store/index.ts`](templates/fixtures/typescript/sample/src/client/links-store/index.ts).
+For non-atomic writes, such as rewriting a file in place, the owner MUST run **all reads and writes** through one in-order queue. No read may observe a partial write. See the [links store](templates/fixtures/typescript/sample/src/client/links-store/index.ts).
 
 ### Deep modules, locality, and the deletion test
 
-**Portable invariant.** Prefer deep modules behind small edge files over shallow layers split by technical kind.
+**Portable invariant.** Prefer deep modules with small edge files over shallow layers split by technical kind. Keep code, tests and domain rules that change together in one owned folder.
 
-- **Deletion test.** Imagine deleting a module and inlining it. If its complexity vanishes, merge it into its callers. If its complexity reappears across callers, keep it.
-- **Locality.** Keep code, tests, and domain rules that change together inside one owned folder.
-- **Shallow signals.** Nominate merges and folder splits with four signals, then decide by reading the code and running the deletion test:
-   - **Single importer.** One non-edge importer nominates moving the file behind that importer's interface.
-   - **Name-stem sibling.** A sibling named `x-y` beside `x` belongs folded into `x` or inside a concept folder `x/`.
-   - **Hub.** A file imported by over one-third of its folder's production files stays shared vocabulary rather than forming a subgroup.
-   - **Concept count.** Count a file with its test, fixture, and scenario siblings as one concept when splitting a wide folder.
-- **Copy scan.** Scan across modules for duplicate top-level definitions or repeated blocks (30 tokens or more via `jscpd`) and consolidate real copies into one owner by the placement order.
+Use these signals to find candidates for merges and folder splits:
+
+- **Single importer.** If only one non-edge file imports a file, consider moving it behind that importer's interface.
+- **Name-stem sibling.** If `x-y` sits beside `x`, consider folding it into `x` or a concept folder `x/`.
+- **Hub.** A file imported by more than one-third of its folder's production files stays shared rather than forming a subgroup.
+- **Concept count.** When splitting a wide folder, count a file and its test, fixture and scenario siblings as one concept.
+
+Read the code and apply the **deletion test** before deciding. Imagine inlining the module. If its complexity vanishes, merge it into its callers. If it resurfaces across callers, keep it.
+
+**Copy scan.** Check across modules for duplicate top-level definitions or repeated blocks of at least 30 tokens (`jscpd`). Consolidate real copies under one owner using the placement order.
 
 ## Discovery and registries
 
-**Portable invariant.** Adding or removing a feature MUST NOT require handwritten edits to a shared registry or root router. Generated edits to a shared registry are allowed. Handwritten edits to that registry are forbidden.
+**Portable invariant.** Adding or removing a feature MUST NOT require hand edits to a shared registry or root router. Never edit a generated registry by hand. Choose one mechanism:
 
-Use one of two mechanisms:
-
-1. **Static typed discovery.** The compiler or bundler imports reserved files directly with full static typing and no registry file, such as Vite's `import.meta.glob`. Untyped runtime loaders such as Python's `importlib` do not qualify because they hide types and import edges from static tools.
-2. **Generated registry with `--check`.** A deterministic generator scans `features/*/<reserved-file>`, sorts entries, formats output through the repo formatter, and writes the registry. Running it with `--check` MUST exit non-zero on drift and identify the out-of-date registry. Naming the reserved file and write command is a testable remediation policy ([Gate diagnostics and self-tests](#gate-diagnostics-and-self-tests)).
+1. **Static typed discovery.** The compiler or bundler imports reserved files directly with full static typing and no registry file, as with Vite's `import.meta.glob`. Untyped runtime loaders such as Python's `importlib` hide types and import edges from static tools and do not qualify.
+2. **Generated registry.** A deterministic generator scans `features/*/<reserved-file>`, sorts entries, formats the output with the repository formatter and writes the registry. On drift, `--check` MUST exit non-zero and identify the stale registry. Naming the reserved file and write command is a [diagnostic policy](#gate-diagnostics-and-self-tests).
 
 ## Bounded context
 
-**Portable invariant.** Bound file read size and directory listing width mechanically, and split by concept.
+**Portable invariant.** Mechanically bound file size and directory width. Split by concept.
 
-**Current testable policy.**
+**Current testable policy.** Both gates read `size-limits.txt` at the repository root. Use `<path> <limit> <reason...>` with spaces between fields and none in paths.
 
-- **File size.** At most 5,000 tokens per file (`ceil(bytes / 4)`). Skip binary files, lockfiles (`package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`), and files with git attribute `linguist-generated`.
-- **Folder width.** At most 20 direct entries per folder under source roots, skipping gitignored paths.
-- **Folder rule.** A file over its cap becomes a folder named for its concept, exporting caller-facing symbols from its edge file and placing parts by the placement order, never a suffixed sibling such as `report-utils.ts`. A wide folder groups concepts into concept folders with edge files.
-
-Both gates read `size-limits.txt` at the repo root (`<path> <limit> <reason...>`, space-separated, no spaces in paths).
+- **File size.** At most 5,000 tokens per file (`ceil(bytes / 4)`). Skip binaries, files with the `linguist-generated` Git attribute and lockfiles (`package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
+- **Width.** At most 20 direct entries per folder under source roots, skipping gitignored paths.
+- **Folder rule.** Turn an oversized file into a folder named for its concept. Export caller-facing symbols from the edge file and distribute parts by [placement order](#placement-order), never into suffixed siblings such as `report-utils.ts`. Group a wide folder's contents into concept folders with edge files.
 
 ## Subtraction
 
-**Portable invariant.** Remove dead code, pass-through layers, stray markdown, and workaround comments. Put intent into names, types, assertions, tests, issues, and commit bodies.
+**Portable invariant.** Remove dead code, pass-through layers, stray Markdown and workaround comments. Express intent in names, types, assertions, tests, issues and commit bodies.
 
 **Current testable policy.**
 
-- **Comments gate.** Reject all comments in scanned source files, including doc comments and inline suppression directives. Exempt only a top-of-file license header (`Copyright` or `SPDX-License-Identifier`), a line-1 `#!` shebang, language-required references (`/// <reference` in TypeScript), and linter config files.
-- **Markdown gate.** Reject tracked or untracked non-ignored `.md` files outside `markdown-paths.txt`. Run `markdown.sh` from the repo root so `git ls-files` matches paths.
-- **Dead code gate.** Enable in `gates` when the language has a tool guaranteeing zero false positives at a documented strict flag (such as `vulture --min-confidence 100` or `cargo machete` with `rustc`).
+- **Comments.** Reject all comments in scanned source, including doc comments and inline suppression directives. Exempt only top-of-file license headers (`Copyright` or `SPDX-License-Identifier`), line-1 `#!` shebangs, language-required references (`/// <reference` in TypeScript) and linter config files.
+- **Markdown.** Reject tracked and untracked non-ignored `.md` files outside `markdown-paths.txt`. Run `markdown.sh` from the repository root so `git ls-files` matches paths.
+- **Dead code.** Enable in `gates` when a tool guarantees zero false positives at a documented strict flag (such as `vulture --min-confidence 100` or `cargo machete` with `rustc`).
 
 ## Gates, ceiling, bans, and exceptions
 
 ### Core and optional gates
 
-Every repository exposes `check` (local gates cheapest first, then tests) and `gates` (local gates without tests).
+Every repository exposes `gates` (local gates cheapest first, without tests) and `check` (`gates` followed by the test suite).
 
-- **Local portable invariants:** Format (matches formatter), Types (strictest checker mode passes), Boundaries (valid runtime, layer, cycle, and edge-file imports), Bans (no banned API spelling outside its owner), Reserved files (generated registry matches reserved files), and Tests (suite passes).
-- **Local testable policies:** Lint ceiling (all enabled stable lints pass), Comments (no disallowed source comments or directives), File size (within 5,000 tokens or cap), Width (within 20 entries or cap), Expiry (no expired exceptions or dates over 90 days ahead), and Markdown (only paths in `markdown-paths.txt`).
-- **Optional gates:** Dead code (local, when a strict flag guarantees zero false positives), Test value (CI only, new PR tests kill missed mutants), and UI properties (CI only, generated web UI property runs).
+**Local portable invariants:**
 
-Four portable shell scripts ship in `scripts/`: [`file-size.sh`](scripts/file-size.sh), [`width.sh`](scripts/width.sh), [`expiry.sh`](scripts/expiry.sh), and [`markdown.sh`](scripts/markdown.sh).
+- **Format:** source matches the formatter's output.
+- **Types:** the strictest checker mode passes.
+- **Boundaries:** imports obey runtime, layer, cycle and edge-file rules.
+- **Bans:** no banned API spelling appears outside its owner.
+- **Reserved files:** the generated registry matches the reserved files.
+- **Tests:** the suite passes (`check` only).
+
+**Local testable policies:**
+
+- **[Lint ceiling](#lint-ceiling-and-ledger):** all enabled stable lints pass.
+- **[Comments and Markdown](#subtraction):** no disallowed source comments, directives or Markdown paths.
+- **[File size and Width](#bounded-context):** files and directories fit their caps.
+- **[Expiry](#exceptions-and-suppressions):** no expired dates or dates over 90 days ahead.
+
+**Optional gates:**
+
+- **[Dead code](#subtraction)** (local): only with a strict flag guaranteeing zero false positives.
+- **[Test value](#testing)** (CI only): new PR tests kill previously missed mutants.
+- **UI properties** (CI only): generated web UI property checks pass.
+
+The four portable scripts in `scripts/` are [`file-size.sh`](scripts/file-size.sh), [`width.sh`](scripts/width.sh), [`expiry.sh`](scripts/expiry.sh) and [`markdown.sh`](scripts/markdown.sh).
 
 ### Lint ceiling and ledger
 
-**Current testable policy.** Turn on every stable lint group and relevant plugin at error, including restriction groups. Leave unstable groups (nursery, preview) off.
+**Current testable policy.** Enable every stable lint group and relevant plugin at error, including restriction groups. Leave unstable groups (nursery, preview) off.
 
-The linter config is the **ledger**. Every disabled or narrowed rule carries a one-line reason in one of three classes:
+The linter config is the **ledger**. Give every disabled or narrowed rule a one-line reason in one of three classes:
 
-- **Collision.** Two rules, or a rule and the formatter or compiler, fail every valid spelling of a construct. Prove collisions with minimal fixtures (`templates/fixtures/<lang>/collisions/`).
-- **Standing choice.** Line-count, function-length, and statement-count lints stay off because the 5,000-token cap owns size. Complexity, nesting depth, and parameter count stay on.
-- **Explicit approval.** A repo-wide maintainer decision, such as disabling per-file copyright rules when `LICENSE` holds the notice.
+- **Collision.** No valid spelling satisfies two rules, or a rule and the formatter or compiler. Prove it with minimal fixtures in `templates/fixtures/<lang>/collisions/`.
+- **Standing choice.** Keep line-count, function-length and statement-count lints off because the 5,000-token cap owns size. Keep complexity, nesting depth and parameter count on.
+- **Explicit approval.** A repository-wide maintainer decision, such as disabling per-file copyright rules when `LICENSE` holds the notice.
 
 ### Bans
 
-**Portable invariant.** Every nuanced API (network transport, filesystem writes, environment variables, subprocesses, timers, clocks, locks, effect hooks) gets one owner in `client/` or `primitives/`. Ban every spelling outside that owner inside its runtime directory and fail mechanically with a diagnostic identifying the ban rule and site.
+**Portable invariant.** Give each nuanced API one owner in `client/` or `primitives/`. Cover network transport, filesystem writes, environment variables, subprocesses, timers, clocks, locks and effect hooks. Mechanically reject every spelling outside the owner in that runtime. Identify the ban rule and site.
 
-**Current testable policy.** Name the replacement function in each ban diagnostic ([Gate diagnostics and self-tests](#gate-diagnostics-and-self-tests)).
+**Current testable policy.** Name the replacement function in each [ban diagnostic](#gate-diagnostics-and-self-tests).
 
 ### Exceptions and suppressions
 
-**Portable invariant.** Scope each exception to one file or folder in `size-limits.txt` or the ledger with a concrete reason, maintainer approval, and `until YYYY-MM-DD`.
+**Portable invariant.** Scope each exception to one file or folder. Record it in `size-limits.txt` or the ledger with a concrete reason, maintainer approval and `until YYYY-MM-DD`.
 
-**Current testable policy.** Exceptions last at most 90 days. [`scripts/expiry.sh`](scripts/expiry.sh) fails expired dates and dates more than 90 days ahead. Inline suppression directives fail the Comments gate. Disguised spellings such as `const oneNote = 1` or `Bun.env` for a banned `process.env` are suppressions and MUST be rejected.
+**Current testable policy.** Exceptions last at most 90 days. [`scripts/expiry.sh`](scripts/expiry.sh) rejects expired dates and dates more than 90 days ahead. Inline suppression directives fail the Comments gate. Disguised spellings such as `const oneNote = 1` or `Bun.env` for a banned `process.env` are suppressions and MUST be rejected.
 
 ### Gate diagnostics and self-tests
 
-**Portable invariant.** Each gate fails mechanically with a non-zero exit status and prints a diagnostic identifying the violated rule and site. Every repository tests each gate against negative fixtures kept outside scanned paths.
+**Portable invariant.** On failure each gate exits non-zero and names the violated rule and site. Test each gate against negative fixtures outside scanned paths.
 
-**Current testable policy.** Each gate diagnostic names the remediation: owner, edge file, folder rule, command, or replacement function. Where a compiler emits fixed codes such as rustc's `E0603`, `CODING_STANDARDS.md` maps each code to its remediation. This default is tested against terse rejections in the paired pilot ([Experiments](EXPERIMENTS.md#what-the-pilot-compares)).
+**Current testable policy.** Name the remedy in each diagnostic: owner, edge file, folder rule, command or replacement function. For fixed compiler codes such as rustc's `E0603`, map each code to its remedy in `CODING_STANDARDS.md`. The [paired pilot](EXPERIMENTS.md#what-the-pilot-compares) compares this default with terse rejections.
 
 ## Testing
 
-**Portable invariant.**
+**Portable invariant.** Assert observable behavior through entry or edge files, never internal helpers. Delete tests of absorbed shallow modules once interface tests cover the deepened module.
 
-- Assert observable behavior through the entry file or module edge files, never internal helpers.
-- Delete tests of absorbed shallow modules once interface tests cover the deepened module.
-- Match test doubles to dependency kind: test in-process code through the merged interface, test local stand-ins (such as an embedded database) directly with no public port, and add a port in the interface for your own remote services or third-party services once two adapters exist (production in `client/`, in-memory or fake in tests).
-- **Test value (optional CI).** Run mutation testing on changed files in CI and fail when a newly added test kills no mutant missed by existing tests.
+Choose the test boundary by dependency:
+
+- **In-process code:** test through the merged interface.
+- **Local stand-in** (such as an embedded database): test directly, without a public port.
+- **Remote service you own or third-party service:** add an interface port once two adapters exist (production in `client/`, in-memory or fake in tests).
+
+**Test value (optional CI).** Run mutation testing on changed files. Fail if a newly added test kills no mutant missed by existing tests.
 
 ## Adoption mechanisms
 
-Adoption tools stay outside runtime code and carry no dependency on any agent orchestrator:
+Keep adoption tools outside runtime code and independent of any agent orchestrator.
 
-- **Exemplar first.** Build one clean exemplar per repeated noun before migrating other files.
-- **Behavior pinning.** Record CLI, HTTP, and file outputs with [`scripts/pin.ts`](scripts/pin.ts) (`record` and `compare` on `.scenario` files) before refactoring.
-- **Monotonic baselines.** Legacy repos use native baselines or a budget script (`tools/budget.ts`, `tools/budget.py`, or `xtask/src/bin/budget.rs`) with `record` (lowers counts only), `check` (fails if counts rise or fall without recording), and `finish` (deletes baselines and restores raw gates at zero). Size and width baselines use `baseline` lines in `size-limits.txt`.
-- **Cold-agent probes.** Give a cold agent a one-sentence or two-sentence product prompt naming no files or rules. Judge its diff on five points: valid mapped paths under the reserved filename, exemplar match with an interface test, no handwritten shared-file edits, all gates and new tests pass without suppressions or exceptions, and every gate failure fixed at its cause without workarounds.
+- **Exemplar first.** Build one clean example per repeated noun before migrating other files.
+- **Behavior pinning.** Use [`scripts/pin.ts`](scripts/pin.ts) with `.scenario` files to `record` CLI, HTTP and file outputs before refactoring and `compare` afterward.
+- **Monotonic baselines.** Use native baselines or a budget script (`tools/budget.ts`, `tools/budget.py` or `xtask/src/bin/budget.rs`). `record` only lowers counts. `check` fails on increases and unrecorded decreases. At zero, `finish` deletes baselines and restores raw gates. Use `baseline` lines in `size-limits.txt` for size and width.
+
+**Cold-agent probes.** Give an agent with no prior context a one- or two-sentence product request naming no files or rules. Check its diff against all five criteria:
+
+1. Paths match the layout map and the feature uses the reserved filename.
+2. The change matches the exemplar and includes an interface test.
+3. No shared file changed by hand.
+4. All gates and new tests pass without suppressions or exceptions.
+5. Every gate failure was fixed at its cause, without workarounds.
 
 ## Shipped kit mapping
 
-The Dunst repository ships three reference kits under `templates/`, each tested on a sample app under `templates/fixtures/`. The migration skill bundles the kits; the design skill uses this mapping as a reference.
+Each reference kit uses the four portable scripts in `tools/` and is tested against a sample app in `templates/fixtures/<language>/sample/`.
 
-- **TypeScript (`templates/typescript`, sample `links-api` HTTP server).** Source root `src/`, entry `src/index.ts`, edge file `index.ts`, reserved file `src/features/<name>/route.ts`, generated registry `src/registry.ts` (`bun tools/registry.ts`), sample client `src/client/links-store/index.ts`. Enforced by `oxfmt --check`, `oxlint` (`oxlint.config.ts` with `typeAware`, `typeCheck`, and `anti-slop` plugins), `depcruise src --output-type err-long` (`.dependency-cruiser.json` including `edge-file` and `no-circular`), `tools/bans.ts` plus `rules/no-import-meta-env.yml`, `ast-grep` `rules/no-comments.yml` (`src`), unused locals and parameters in `tsconfig.json`, the four shell scripts in `tools/`, and `tools/gates.test.ts`. Run `bun run check` or `bun run gates`.
-- **Python (`templates/python`, sample `tallies` CLI).** Source root `src/app/`, entry `src/app/__main__.py`, edge file `__init__.py` with `__all__`, inner module prefix `_`, reserved file `src/app/features/<name>/_command.py`, generated registry `src/app/registry.py` (`uv run python tools/registry.py`), sample client `src/app/client/tallies/_store.py`. Enforced by `uv run ruff format --check .`, `uv run ruff check .` (`ALL` in `pyproject.toml`, bans via `TID251` and `per-file-ignores`), `uv run basedpyright` (`typeCheckingMode = "all"`), `uv run lint-imports` (`.importlinter`) plus the Makefile naming check, `ast-grep` `rules/no-comments.yml` (`src tests tools`), `uv run vulture src --min-confidence 100`, the four shell scripts in `tools/`, and `tests/test_gates.py`. Run `make check` or `make gates`.
-- **Rust (`templates/rust`, sample `notes` CLI).** Source root `src/`, entry `src/main.rs`, edge file `mod.rs` with `pub(crate) use`, inner privacy via plain `mod` and `rustc` `E0603`, reserved file `src/features/<name>/mod.rs`, generated registry `src/features/mod.rs` (`cargo run --quiet --package xtask --bin registry`), sample client `src/client/notes_file/store.rs`. Enforced by `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (`[workspace.lints]` in `Cargo.toml` and `clippy.toml` bans with allowlisted file `#![expect(...)]`), `ast-grep` `boundaries.yml` and `no-comments.yml` (`src xtask`), `cargo machete`, `cargo deny --offline check`, the four shell scripts in `tools/`, and `xtask/tests/gates/`. Run `just check` or `just gates`.
+### TypeScript
+
+`templates/typescript` · `links-api` HTTP server · `bun run gates` or `bun run check`
+
+- **Layout:** root `src/`, entry `src/index.ts`, edge `index.ts`, sample client `src/client/links-store/index.ts`.
+- **Discovery:** `bun tools/registry.ts` maps `src/features/<name>/route.ts` to `src/registry.ts`.
+- **Format, lint and types:** `oxfmt --check`, `oxlint` (`oxlint.config.ts`: `typeAware` and `typeCheck` options, `anti-slop` plugins). `tsconfig.json` checks unused locals and parameters.
+- **Boundaries:** `depcruise src --output-type err-long` (`.dependency-cruiser.json`: `edge-file`, `no-circular`).
+- **Bans and comments:** `tools/bans.ts` plus `rules/no-import-meta-env.yml`; `ast-grep` checks `rules/no-comments.yml` on `src`.
+- **Gate tests:** `tools/gates.test.ts`.
+
+### Python
+
+`templates/python` · `tallies` CLI · `make gates` or `make check`
+
+- **Layout:** root `src/app/`, entry `src/app/__main__.py`, edge `__init__.py` with `__all__`, sample client `src/app/client/tallies/_store.py`.
+- **Discovery:** `uv run python tools/registry.py` maps `src/app/features/<name>/_command.py` to `src/app/registry.py`.
+- **Format, lint and types:** `uv run ruff format --check .`, `uv run ruff check .` (`ALL` in `pyproject.toml`), `uv run basedpyright` (`typeCheckingMode = "all"`).
+- **Boundaries:** `uv run lint-imports` (`.importlinter`) and the Makefile check for the `_` prefix on inner modules.
+- **Bans and comments:** Ruff `TID251` and `per-file-ignores`; `ast-grep` checks `rules/no-comments.yml` on `src tests tools`.
+- **Dead code:** `uv run vulture src --min-confidence 100`.
+- **Gate tests:** `tests/test_gates.py`.
+
+### Rust
+
+`templates/rust` · `notes` CLI · `just gates` or `just check`
+
+- **Layout:** root `src/`, entry `src/main.rs`, edge `mod.rs` with `pub(crate) use`, sample client `src/client/notes_file/store.rs`.
+- **Discovery:** `cargo run --quiet --package xtask --bin registry` maps `src/features/<name>/mod.rs` to `src/features/mod.rs`.
+- **Format and lint:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (`[workspace.lints]` in `Cargo.toml`).
+- **Boundaries:** plain `mod` keeps inner modules private (`rustc` `E0603`). `ast-grep` checks `boundaries.yml` on `src xtask`.
+- **Bans and comments:** `clippy.toml` with allowlisted file `#![expect(...)]`; `ast-grep` checks `no-comments.yml` on `src xtask`.
+- **Dependencies:** `cargo machete`, `cargo deny --offline check`.
+- **Gate tests:** `xtask/tests/gates/`.
 
 ## Porting and conformance checklist
 
-Follow these steps to implement Dunst in any other language:
-
-1. **Map source root and edge file.** Identify the build source root and unit import file (or module public exports). Write `CODING_STANDARDS.md` with the layout map and `AGENTS.md` naming `check` and `gates`.
-2. **Implement feature discovery.** Use typed static discovery when the build supports it, or write a formatted deterministic registry generator with `--check`.
-3. **Pin formatter and strictest type checker.** When two type checkers exist, run both in strictest mode on a sample and choose the stricter one.
-4. **Build the lint ceiling and ledger.** Enable all stable lint groups and inner plugin switches at error. Mark line-count, function-length, and statement-count lints as standing choices off while keeping complexity, nesting depth, and parameter count on. Prove collisions with minimal fixtures.
-5. **Enforce boundaries at every depth.** Prefer a resolved import-graph checker, or pair compiler visibility with `ast-grep` import rules. Prove with a fixture three folders deep that importing past an edge file fails.
-6. **Ban nuanced APIs across all spellings.** Cover network transport, filesystem writes, environment variables, subprocesses, timers, clocks, and locks, each with one owner. Name the replacement function in each ban diagnostic under the default testable policy.
-7. **Add the comment check.** Inspect comment and docstring tree-sitter kinds with `ast-grep run --pattern '// x' --lang <language> --debug-query=cst .` and reject all comments except top-of-file license headers and line-1 shebangs.
-8. **Install the four portable shell gates.** Copy `file-size.sh`, `width.sh`, `expiry.sh`, and `markdown.sh` into `tools/`. Add `size-limits.txt` and `markdown-paths.txt`. Run `expiry.sh` on `size-limits.txt` and every exception config. Run `markdown.sh` from the repo root.
-9. **Add dead-code checking if zero-false-positive.** Enable it only when the tool documents guaranteed unused reporting at a strict flag.
-10.   **Write negative-fixture gate tests.** Verify every gate fails on its fixture with the expected message.
-11.   **Expose `gates` and `check`.** Run mechanical gates cheapest first in `gates`, followed by tests in `check`.
-12.   **Add monotonic baselines for legacy repos.** Use native baselines or implement `record`, `check`, and `finish` in a budget script.
-13.   **Validate with cold-agent probes.** Run one cold probe per repeated noun and fix gate, message, or exemplar faults revealed by the five-point rubric.
+1. **Map the layout.** Identify the build source root and edge file or public module exports. Write the map in `CODING_STANDARDS.md` and name `check` and `gates` in `AGENTS.md`.
+2. **Implement [discovery](#discovery-and-registries).** Use typed static discovery when supported, otherwise a deterministic, formatted generator with `--check`.
+3. **Pin the formatter and strictest type checker.** If two checkers exist, run both in strictest mode on a sample and choose the stricter one.
+4. **Build the [lint ceiling and ledger](#lint-ceiling-and-ledger).** Include inner plugin switches at error. Record standing choices and prove collisions with minimal fixtures.
+5. **Enforce [boundaries](#layout-map-and-allowed-imports) at every depth.** Prefer a resolved import graph checker, or pair compiler visibility with `ast-grep` import rules. Prove with a fixture three folders deep that importing past an edge fails.
+6. **Implement [bans](#bans).** Cover every spelling outside each owner and name the replacement in diagnostics under the default policy.
+7. **Check [comments](#subtraction).** Inspect comment and docstring tree-sitter kinds with `ast-grep run --pattern '// x' --lang <language> --debug-query=cst .`. Reject all comments except top-of-file license headers and line-1 shebangs.
+8. **Install the [four portable scripts](#core-and-optional-gates)** in `tools/`. Add `size-limits.txt` and `markdown-paths.txt`. Run `expiry.sh` on `size-limits.txt` and every exception config. Run `markdown.sh` from the repository root.
+9. **Check dead code** only with a documented strict flag guaranteeing zero false positives.
+10.   **Test each gate** with a negative fixture. Verify it fails with the expected message.
+11.   **Expose `gates` and `check`.** Run mechanical gates cheapest first, then tests in `check` only.
+12.   **Add [monotonic baselines](#adoption-mechanisms) for legacy repositories.** Use native baselines or implement `record`, `check` and `finish`.
+13.   **Run one cold-agent probe per repeated noun.** Fix gate, message or exemplar faults exposed by the [five criteria](#adoption-mechanisms).
