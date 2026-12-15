@@ -7,6 +7,10 @@ SPECIFICATION.md
 EXPERIMENTS.md
 lab/PROTOCOL.md
 lab/analysis/README.md
+lab/evolution/README.md
+lab/README.md
+lab/RESULTS.md
+lab/DECISIONS.md
 .pi/skills/verify-dunst/SKILL.md
 .pi/skills/verify-dunst/features/*
 templates/*
