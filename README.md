@@ -11,6 +11,10 @@ An agent-first software engineering framework with executable architecture rules
 | [Specification](SPECIFICATION.md) | Standalone normative rules, shipped kit comparison, and porting checklist for any language.               |
 | [Experiments](EXPERIMENTS.md)     | Empirical protocol, paired pilot usage, security limits, and implemented versus open research.            |
 
+## Install a specific version
+
+[Pin a Git commit](DISTRIBUTION.md) to install a verified offline snapshot, upgrade it separately from application changes, or roll back. Follow the [adoption guide](adoption/gates.md) for existing projects and the [Python](adoption/python.md), [Rust](adoption/rust.md) and [TypeScript](adoption/typescript.md) notes for stack-specific setup.
+
 ## Quickstart
 
 Install dependencies with Bun (requires `bun`, `uv`, `make`, and `git` on `PATH` for the full check and pilot):
@@ -68,7 +72,7 @@ mkdir my-service && cd my-service && git init
 bun /path/to/dunst/scripts/kit.ts <typescript|python|rust> /path/to/my-service
 ```
 
-`kit.ts` copies missing template files, merges `package.json` and `tsconfig.json`, keeps generated registries intact, and leaves existing repository files untouched while printing each file to fold in by hand. If you do not have Bun installed, copy `templates/<language>/` into your repository root and copy `scripts/file-size.sh`, `scripts/width.sh`, `scripts/expiry.sh`, and `scripts/markdown.sh` into `tools/`.
+`kit.ts` copies missing template files, adds compatible missing JSON keys on first adoption, keeps generated registries intact, and leaves existing repository files untouched while printing each file to fold in by hand. If you do not have Bun installed, copy `templates/<language>/` into your repository root and copy `scripts/file-size.sh`, `scripts/width.sh`, `scripts/expiry.sh`, and `scripts/markdown.sh` into `tools/`.
 
 3. Find every `<fill-...>` placeholder and replace it with your repository's name, features, and client owners:
 
