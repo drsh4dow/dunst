@@ -1,4 +1,4 @@
-# Pins
+# Pin observable behavior
 
 Use [behavior pins](../SPECIFICATION.md#adoption-mechanisms) to catch changes in what a program stores, sends or prints. [`scripts/pin.ts`](../scripts/pin.ts) runs scenarios with Bun against programs in any language. It checks only the steps you include. Cover failures and previously stored data as well as successful requests.
 
@@ -6,11 +6,13 @@ Use [behavior pins](../SPECIFICATION.md#adoption-mechanisms) to catch changes in
 
 ## The two commands
 
-Write a [scenario](#the-scenario) such as `pins/links.scenario`. From the repository root, before your first edit:
+Set `DUNST` to the absolute path of a [Dunst checkout](../DISTRIBUTION.md#get-the-files), a verified snapshot or the installed `dunstify` skill’s `framework/` directory. You don’t need to install a kit.
+
+Write a [scenario](#the-scenario) such as `pins/links.scenario`. From your project root, before your first edit:
 
 ```sh
-bun /path/to/dunst/scripts/pin.ts record pins/links.scenario
-bun /path/to/dunst/scripts/pin.ts compare pins/links.scenario
+bun "$DUNST/scripts/pin.ts" record pins/links.scenario
+bun "$DUNST/scripts/pin.ts" compare pins/links.scenario
 ```
 
 `record` writes `pins/links.pin`, replacing the required `.scenario` suffix with `.pin`. Compare immediately on unchanged code to catch nondeterminism. Commit the scenario and pin together. Run `compare` again after combining changes.

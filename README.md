@@ -47,7 +47,7 @@ npx skills add drsh4dow/dunst --skill dunst --gitignore
 
 - **Existing project:** [Capture current behavior](adoption/pins.md), then [introduce checks](adoption/gates.md) that prevent new violations while you remove old ones.
 - **New project:** [Start from a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
-- **Agent-led setup or migration:** Install [dunstify](skills/dunstify/SKILL.md) separately. It requires [isolated worktrees and independent workers](DISTRIBUTION.md#use-the-agent-skills). Ask for it explicitly. It stops for design approval before implementation.
+- **Agent-led setup or migration:** Install [dunstify](skills/dunstify/SKILL.md) separately. Ask for it explicitly. It stops for design approval before implementation. If your agent lacks [worktree or worker support](DISTRIBUTION.md#use-the-agent-skills), follow the guides above instead.
 
 ```sh
 npx skills add drsh4dow/dunst --skill dunstify --gitignore
@@ -57,7 +57,9 @@ npx skills add drsh4dow/dunst --skill dunstify --gitignore
 
 [Philosophy](PHILOSOPHY.md) · [Specification](SPECIFICATION.md) · [Glossary](GLOSSARY.md) · [Installation and upgrades](DISTRIBUTION.md) · [Contributing](CONTRIBUTING.md)
 
-In the [first study](lab/RESULTS.md), agents passed the common product checks in 10 of 12 attempts with a conventional layout and 10 of 12 with Dunst. A short guide improved some conformance counts but didn’t meet the criteria for adoption. The [experiments](EXPERIMENTS.md) don’t establish a performance gain on large systems.
+## Evidence
+
+In the [first study](lab/RESULTS.md), agents passed the same set of product checks in 10 of 12 attempts with a conventional layout and 10 of 12 with Dunst. In a separate comparison, more changes followed the rules with a short layout guide, but the guide didn’t meet the criteria for adoption. The [experiments](EXPERIMENTS.md) don’t establish a performance gain on large systems.
 
 ## Influences
 
