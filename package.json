@@ -11,7 +11,7 @@
 		"typecheck": "tsc --noEmit",
 		"expiry": "sh scripts/expiry.sh size-limits.txt",
 		"file-size": "sh scripts/file-size.sh size-limits.txt",
-		"width": "sh scripts/width.sh size-limits.txt pilot scripts lab",
+		"width": "sh scripts/width.sh size-limits.txt pilot scripts lab skills",
 		"markdown": "sh scripts/markdown.sh markdown-paths.txt",
 		"test:scripts": "sh tools/test.sh ./scripts",
 		"test:pilot": "sh tools/test.sh ./pilot",

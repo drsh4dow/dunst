@@ -21,13 +21,13 @@ Use a private, trusted cache outside your application. Do not install dependenci
 Install from [skills.sh](https://skills.sh) using the commands in the [README](README.md#agent-skills). For a specific version, use a full Git commit in the source:
 
 ```sh
-npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunst
-npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify
+npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunst --gitignore
+npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify --gitignore
 ```
 
-Choose the agent and scope at the prompt. Neither skill requires a Dunst checkout at runtime. Each reads only its own bundle for framework material. A project install can be pinned with the CLI's `skills-lock.json`; use `npx skills install --frozen-lockfile` for a clean restore. To switch or roll back, select the other reviewed revision. Updating skills never updates adopted application files.
+Choose the agent and scope at the prompt. For a project install, commit the lock and ignore entries, not the skill files. `--gitignore` keeps installed assets out of application gates and source scans. Neither skill requires a Dunst checkout at runtime. Each reads only its own bundle for framework material. A project install can be pinned with the CLI's `skills-lock.json`; use `npx skills install --frozen-lockfile` for a clean restore. To switch or roll back, select the other reviewed revision. Updating skills never updates adopted application files.
 
-The agent can select [dunst](skills/dunst/SKILL.md) for a design question or code change. For example, ask “In this Dunst service, where should retry state for the new import live?” The agent should trace ownership and point to the project's conventions, without starting a migration.
+The agent can select [dunst](skills/dunst/SKILL.md) for a design question or code change. For example, ask “Where should retry state for the new import live?” Even in an ordinary application, expect one clear owner, a bound on retries and an operation that hides the retry protocol from callers, without a repository migration.
 
 Choose [dunstify](skills/dunstify/SKILL.md) yourself. In Pi, use `/skill:dunstify Create a new Python CLI for …` or `/skill:dunstify Migrate this repository to Dunst`. The workflow needs a host that can isolate worktrees and run fresh contributors for independent probes. Review its design choices before approving changes. On hosts without invocation controls, register only `dunst` for automatic use and open `dunstify/SKILL.md` manually for adoption.
 

@@ -1,5 +1,7 @@
 ---
 name: verify-dunst
+metadata:
+   internal: true
 description: "Verify Dunst CLI workflows end to end: run the paired pilot CLI, test hidden ordering and tamper negatives, or install and check the TypeScript, Python, and Rust kits."
 ---
 
