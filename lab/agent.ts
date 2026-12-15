@@ -38,7 +38,8 @@ function ask(model: Model, prompt: string, ms: number): Reply {
 
 export function apply(files: Files, language: Language, text: string) {
 	const next = { ...files };
-	const parsed: unknown = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+	const blocks = [...text.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm)];
+	const parsed: unknown = JSON.parse(blocks.length === 1 ? blocks[0]![1]! : text);
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("expected a file map");
 	const ext = { python: "py", typescript: "ts", rust: "rs" }[language];
 	for (const [path, value] of Object.entries(parsed)) {
@@ -87,6 +88,7 @@ export function contribute(request: {
 		const text = reply.text.trim();
 		let feedback: Feedback;
 		if (text.startsWith("REFUSE:")) {
+			failure = null;
 			refusal = text.slice(7).trim();
 			feedback = { passed: false, detail: "refusal", exposed: false };
 		} else {
