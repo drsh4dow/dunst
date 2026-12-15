@@ -2,7 +2,7 @@ Require branch, worktree, module path and test command, comment and test rows fi
 
 Read `CODING_STANDARDS.md` and subtraction, testing and adoption in `$DUNST/SPECIFICATION.md`. Preserve stored, sent and printed values, including bugs. Move nothing. Edit only your module, your scenarios and pins in `pins/` and baselines rewritten by record.
 
-Above about 20,000 lines you may split steps 3–5 by subfolder. Assign disjoint files, relevant rows and `facts.md` path. Run every command in those steps yourself after edits.
+Above about 20,000 lines you may split steps 3 to 5 by subfolder. Assign disjoint files, relevant rows and `facts.md` path. Run every command in those steps yourself after edits.
 
 1. **Pin before editing.** Per `$DUNST/adoption/pins.md`, write one scenario per externally reachable value stored, sent or printed. Run `bun "$DUNST/scripts/pin.ts" record pins/<name>.scenario`. Require `compare` to pass on untouched code. Commit each scenario with its pin.
 2. **Test the interface.** Cover each unpinned value callers get through the edge, including Inner rows, with one test per value. Require each to pass on untouched code and fail when you manually change that value. Restore the code.

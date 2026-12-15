@@ -26,7 +26,7 @@ Give callers an operation, not a protocol. Inline layers whose complexity disapp
 
 Validate external input. Assert internal invariants. Bound work and define what happens at the limit. Test observable outcomes through the interface, including interrupted writes, concurrency and cancellation where relevant.
 
-For example, replace two endpoints' stock checks and writes with one atomic `inventory.reserve(item, quantity)`. Race two requests for the last unit: one succeeds, one gets “out of stock” and zero remain.
+For example, replace two endpoints' stock checks and writes with one atomic `inventory.reserve(item, quantity)`. Race two requests for the last unit: one succeeds, one gets "out of stock" and zero remain.
 
 In review, show the failing case and where to fix it. In implementation, run checks and show which test catches the shortcut.
 

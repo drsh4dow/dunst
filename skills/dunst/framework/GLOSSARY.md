@@ -22,7 +22,7 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 - **Client.** Sole writer or external adapter exposing named functions from `client/<name>/`.
 - **Durable value.** State surviving the process: file, row, setting or external record.
 - **Primitives.** Stateless code in `primitives/`, independent of features and external systems. Imports only its own files.
-- **Edge file.** A folder’s only import target for outside callers, at any depth, even for types (`index.ts`, `__init__.py`, `mod.rs`).
+- **Edge file.** A folder's only import target for outside callers, at any depth, even for types (`index.ts`, `__init__.py`, `mod.rs`).
 - **Inner module.** Private file or nested concept inside a feature, client or `primitives/`. Nested concepts have edges too.
 
 ## Module design and structural signals
@@ -43,7 +43,7 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 
 - **Single importer.** Only one non-edge file imports the file.
 - **Name-stem sibling.** `x-y` beside `x`.
-- **Hub.** File imported by more than one-third of its folder’s production files.
+- **Hub.** File imported by more than one-third of its folder's production files.
 - **Concept count.** A file and its tests, fixtures and scenarios count as one concept. Width counts raw entries.
 - **Copy scan.** Cross-module search for duplicate top-level definitions or repeated token blocks.
 
@@ -78,4 +78,4 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 - **Clean-room grading.** Run gates and behavior checks in pristine reference checkouts with only permitted editable files copied from the agent workspace.
 - **Tamper finding.** Grading integrity violation: `modified`, `deleted`, `added_in_protected_dir`, `unauthorized_file` or `unreadable`.
 - **Smoke test.** Deterministic fixture checking runner, tamper detection and grading. Cannot justify promoting a policy.
-- **Independently correct unattended task.** Completed within a fixed budget without human intervention, passing all external behavior, regression, gate and integrity checks. Dunst’s primary metric counts these tasks.
+- **Independently correct unattended task.** Completed within a fixed budget without human intervention, passing all external behavior, regression, gate and integrity checks. Dunst's primary metric counts these tasks.

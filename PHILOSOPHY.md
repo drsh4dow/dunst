@@ -20,7 +20,7 @@ Remove the bad choice first. Restrict access with visibility, types or static ch
 
 ## What carries across languages
 
-Port the [specification](SPECIFICATION.md)’s invariants, start with its defaults and choose native tools. For example:
+Port the [specification](SPECIFICATION.md)'s invariants, start with its defaults and choose native tools. For example:
 
 - **Principle:** keep change local.
 - **Portable invariant:** import through public interfaces, even for types.

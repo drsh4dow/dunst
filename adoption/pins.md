@@ -6,7 +6,7 @@
 
 ## The two commands
 
-Set `DUNST` to the absolute path of a [Dunst checkout](../DISTRIBUTION.md#get-the-files), verified snapshot or installed `dunstify` skill’s `framework/`. No kit required.
+Set `DUNST` to the absolute path of a [Dunst checkout](../DISTRIBUTION.md#get-the-files), verified snapshot or installed `dunstify` skill's `framework/`. No kit required.
 
 Write a [scenario](#the-scenario) such as `pins/links.scenario`. From the project root **before editing**:
 

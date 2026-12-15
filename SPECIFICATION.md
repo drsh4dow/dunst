@@ -23,7 +23,7 @@
 
 **MUST.** Map paths, writers and allowed imports in `CODING_STANDARDS.md`. Enforce imports mechanically.
 
-Put each target’s code in a runtime directory named for it. Import only within that runtime or from `shared/`, never across runtimes. For one runtime, use `src/` without `shared/`.
+Put each target's code in a runtime directory named for it. Import only within that runtime or from `shared/`, never across runtimes. For one runtime, use `src/` without `shared/`.
 
 If a framework constructs its API from a pure domain model, map that package as a shared contract. Clients may import only the API and value schemas, not the model directly. Everything reachable from the API must be safe to ship to clients. Keep credentials, live adapters and persistence in the owning runtime.
 
@@ -77,7 +77,7 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 
 - **Single importer:** consider hiding a file behind its sole non-edge importer.
 - **Name-stem sibling:** consider folding `x-y` into adjacent `x` or `x/`.
-- **Hub:** keep a file shared if more than one-third of its folder’s production files import it.
+- **Hub:** keep a file shared if more than one-third of its folder's production files import it.
 - **Concept count:** when splitting, count a file with its tests, fixtures and scenarios as one concept.
 
 **Deletion test.** Read the code. Would inlining make complexity disappear? Merge. Would it spread across callers? Keep the module.
@@ -88,7 +88,7 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 
 **MUST.** Add or remove features without hand-editing a shared registry or root router. Never hand-edit generated registries. Choose one:
 
-1. **Static typed discovery.** Compiler or bundler imports reserved files directly with full static typing, no registry file (e.g. Vite’s `import.meta.glob`). Untyped runtime loaders such as Python’s `importlib` hide import edges and don’t qualify.
+1. **Static typed discovery.** Compiler or bundler imports reserved files directly with full static typing, no registry file (e.g. Vite's `import.meta.glob`). Untyped runtime loaders such as Python's `importlib` hide import edges and don't qualify.
 2. **Generated registry.** Deterministically scan `features/*/<reserved-file>`, sort, format with the repository formatter and write. On drift, `--check` exits non-zero and names the stale registry. The [diagnostic policy](#gate-diagnostics-and-self-tests) adds the reserved filename and write command.
 
 ## Bounded context
@@ -99,7 +99,7 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 
 - **File size.** At most 5,000 tokens per file (`ceil(bytes / 4)`). Skip binaries, files with the `linguist-generated` Git attribute and lockfiles (`package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
 - **Width.** At most 20 direct entries per folder under source roots, skipping gitignored paths.
-- **Folder rule.** Turn an oversized file into a folder named for its concept. Group wide folders’ contents by concept. Export public symbols through edges. Split by [placement order](#placement-order), never into suffixed siblings like `report-utils.ts`.
+- **Folder rule.** Turn an oversized file into a folder named for its concept. Group wide folders' contents by concept. Export public symbols through edges. Split by [placement order](#placement-order), never into suffixed siblings like `report-utils.ts`.
 
 ## Subtraction
 
