@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { digest } from "./protocol.ts";
 
@@ -16,19 +16,22 @@ export function journal(out: string, manifest: object) {
 	const protocol = JSON.stringify(manifest);
 	immutable(join(out, "protocol.json"), protocol);
 	let parent = digest(protocol);
-	return function once<T>(id: string, run?: () => T): T {
+	return function once<T>(id: string, run?: () => T, abandon?: () => T): T {
 		if (!/^[a-z0-9-]+$/.test(id)) throw Error("invalid run id");
 		const dir = join(out, id);
 		const record = join(dir, "result.json");
 		if (!existsSync(record)) {
-			if (existsSync(dir)) throw Error(`ambiguous attempt ${id}; do not automatically retry`);
-			if (!run) throw Error(`unstarted assignment: ${id}`);
-			mkdirSync(dir);
-			const value = run();
+			const claimed = existsSync(dir);
+			if (claimed && !abandon) throw Error(`ambiguous attempt ${id}; do not automatically retry`);
+			if (!claimed && !run) throw Error(`unstarted assignment: ${id}`);
+			if (!claimed) mkdirSync(dir);
+			const value = claimed ? abandon!() : run!();
 			const body = JSON.stringify({ id, parent, value });
-			immutable(join(dir, "result.tmp"), body);
+			const path = join(dir, claimed ? "abandoned.tmp" : "result.tmp");
+			immutable(path, body);
 			immutable(join(dir, "sha256"), digest(body));
-			renameSync(join(dir, "result.tmp"), record);
+			linkSync(path, record);
+			unlinkSync(path);
 		}
 		const body = readFileSync(record, "utf8");
 		const data = JSON.parse(body);

@@ -21,12 +21,12 @@ async function exportStudy(out: string, heldout?: string) {
 	const saved = JSON.parse(readFileSync(join(out, "rows.json"), "utf8"));
 	if (saved.length !== runs.length) throw Error("incomplete summary");
 	for (const run of runs) {
-		const result = read<Result>(run.id);
+		const result = read<Result | null>(run.id);
 		const task = await taskFor(run, heldout);
 		const summary = row(run, task, result);
 		if (!isDeepStrictEqual(summary, saved[rows.length])) throw Error(`summary mismatch ${run.id}`);
 		rows.push({ ...summary, receipt: readFileSync(join(out, run.id, "sha256"), "utf8") });
-		if (study !== "evolution") continue;
+		if (study !== "evolution" || !result) continue;
 		const steps = roadmaps.get(run.variant) ?? [];
 		const prior = steps.filter((s) => s.success && !(task.id === "retire-show" && s.task === "show"));
 		let probeCount = task.checks.length + task.regressions.length;
@@ -47,7 +47,9 @@ async function exportStudy(out: string, heldout?: string) {
 		revision: protocol.revision,
 		protocol: digest(raw),
 		rows,
-		roadmaps: Object.fromEntries(Array.from(roadmaps, ([variant, steps]) => [variant, evolution(steps)])),
+		roadmaps: rows.some((r) => r.failure === "incomplete")
+			? null
+			: Object.fromEntries(Array.from(roadmaps, ([variant, steps]) => [variant, evolution(steps)])),
 	};
 }
 
