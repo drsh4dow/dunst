@@ -16,13 +16,18 @@ export function journal(out: string, manifest: object) {
 	const protocol = JSON.stringify(manifest);
 	immutable(join(out, "protocol.json"), protocol);
 	if ("runs" in manifest && Array.isArray(manifest.runs)) {
+		const developed = existsSync(join(out, "development.json"));
 		let gap = false;
-		for (const { id } of manifest.runs) {
+		for (const { id, task } of manifest.runs) {
 			const claimed = existsSync(join(out, id)) || existsSync(join(out, `${id}.claim`));
 			if (gap && claimed) throw Error(`missing earlier receipt before ${id}`);
-			if (!existsSync(join(out, id, "result.json"))) gap = true;
+			if (!existsSync(join(out, id, "result.json"))) {
+				if (developed && task !== "sealed") throw Error(`missing development receipt: ${id}`);
+				gap = true;
+			}
 		}
-		if (gap && existsSync(join(out, "rows.json"))) throw Error("completed study is missing receipts");
+		if (gap && ["rows.json", "analysis.json", "selection.json"].some((name) => existsSync(join(out, name))))
+			throw Error("completed study is missing receipts");
 	}
 	let parent = digest(protocol);
 	return function once<T>(id: string, run?: () => T, abandon?: () => T): T {

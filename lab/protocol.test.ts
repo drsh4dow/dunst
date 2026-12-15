@@ -54,6 +54,24 @@ test("a lost receipt cannot silently bill a second request", () => {
 	}
 });
 
+test("the development summary protects the last paid attempt before unsealing", () => {
+	const root = mkdtempSync(join(tmpdir(), "unseal-"));
+	try {
+		const runs = assignments("policy");
+		const development = runs.filter((run) => run.task !== "sealed");
+		const once = journal(root, { runs });
+		for (const run of development) once(run.id, () => run.id);
+		writeFileSync(join(root, "development.json"), JSON.stringify(development));
+		expect(() => journal(root, { runs })).not.toThrow();
+		const last = development.at(-1)!.id;
+		rmSync(join(root, last), { recursive: true });
+		rmSync(join(root, `${last}.claim`));
+		expect(() => journal(root, { runs })).toThrow("missing development receipt");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("counterbalance a complete fixed assignment list; keep validation sealed", async () => {
 	for (const study of ["architecture", "policy", "evolution", "replication"] as const) {
 		const runs = assignments(study);
