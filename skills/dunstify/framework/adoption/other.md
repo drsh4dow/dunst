@@ -1,48 +1,48 @@
 # Adopting Dunst in another language
 
-Use the [porting and conformance checklist](../SPECIFICATION.md#porting-and-conformance-checklist) on a small real project. Test the installed tools, not just their documented options.
+Apply the [porting and conformance checklist](../SPECIFICATION.md#porting-and-conformance-checklist) to a small real project. Test installed tools, not just documented options.
 
 ## Source root and edge file
 
-- **Map build units to the [layout](../SPECIFICATION.md#layout-map-and-allowed-imports).** If each build module has a source root, a runtime directory can group modules. A feature can be one module with its public declarations as the edge.
-- **Try a move.** Identify the file that makes a folder importable. If imports name packages, rename the package in its importers and check package dependencies rather than filenames.
-- **Add an undeclared file.** Did the compiler, formatter and linter read it? An undeclared Rust module can pass formatting and lint checks unseen. A list of module declarations is itself a registry.
-- **Check discovery.** Verify the compiler or bundler types every matching file and inspect the resulting import graph. A dynamic loader may expose only the parent package. For a [generated registry](../SPECIFICATION.md#discovery-and-registries), format via stdin before comparing with the checked-in file.
+- **[Map build units](../SPECIFICATION.md#layout-map-and-allowed-imports).** If each module has a source root, group modules by runtime. A feature can be one module with public declarations as its edge.
+- **Move a folder.** Which file makes it importable? For package imports, rename the package in importers and check package dependencies, not filenames.
+- **Add an undeclared file.** Verify compiler, formatter and linter see it. Rust can silently skip undeclared modules; module lists are registries.
+- **Check discovery.** Verify compiler or bundler typing for every match. Inspect the graph: dynamic loaders may expose only the parent package. Format [generated registries](../SPECIFICATION.md#discovery-and-registries) via stdin before comparing with committed files.
 
 ## Ceiling
 
-Find the all-rules switch, list installed rules and print effective settings for a source file. Check internal plugin switches too. Compare strict type checkers on the same source. Match line, statement, parameter, complexity and nesting rules separately to the [ledger](../SPECIFICATION.md#lint-ceiling-and-ledger).
+Find the all-rules switch, list installed rules and print effective source settings. Check internal plugin switches. Compare strict type checkers on identical source. Match line, statement, parameter, complexity and nesting rules separately to the [ledger](../SPECIFICATION.md#lint-ceiling-and-ledger).
 
 ## Known collisions
 
-Use the linter's list of formatter conflicts and opposing rules as candidates. [Test each spelling](gates.md#the-ceiling) with the pinned tools.
+Treat listed formatter conflicts and opposing rules as candidates. [Test each spelling](gates.md#the-ceiling) with pinned tools.
 
 ## Boundaries
 
-Prefer a resolved import graph. Otherwise try one package per runtime, compiler visibility and ast-grep for the remaining restrictions. Test a private import three folders deep, an allowed import through the edge file, a cycle and a cross-runtime type import. Verify the tools scanned each fixture.
+Prefer a resolved import graph. Otherwise combine per-runtime packages, compiler visibility and ast-grep. Test private access three folders deep, allowed edge access, a cycle and a cross-runtime type import. Confirm fixture coverage.
 
 ## Bans
 
-Try the linter's banned-API setting with a custom message. If it can't express the scope, use one ast-grep rule per API excluding only its owner. Test aliases and re-exports before relying on name matches. See [ban coverage](../SPECIFICATION.md#bans) and [fixture design](gates.md#messages-and-fixtures).
+Try native API bans with custom messages. If scope is insufficient, use one ast-grep rule per API excluding only its owner. Test aliases and re-exports before trusting name matches. See [ban coverage](../SPECIFICATION.md#bans) and [fixtures](gates.md#messages-and-fixtures).
 
 ## Comment check
 
-Inspect line, block and documentation forms separately. Substitute the language and its syntax:
+Inspect line, block and documentation forms separately. Substitute language and syntax:
 
 ```sh
 ast-grep run --pattern '// x' --lang <language> --debug-query=cst .
 ```
 
-Look for multiple comment node kinds, bare string statements and documentation attributes. Adapt a [kit rule](gates.md#the-comment-check) and test required tool lines as well as violations.
+Check for multiple node kinds, bare strings and documentation attributes. Adapt a [kit rule](gates.md#the-comment-check); test required tool lines and violations.
 
 ## Baseline
 
-Try native baselines for both the linter and type checker. Add a violation outside the diff, then fix an old one. Verify both the new finding and the stale allowance fail. For uncovered tools, implement the [budget workflow](gates.md#the-baseline) in the project's language using machine-readable output. Distinguish a failed tool from an empty report.
+Try native lint and type baselines. Verify a new violation outside the diff fails, then fix an old one and verify its stale allowance fails. For uncovered tools, implement the [budget workflow](gates.md#the-baseline) in the project language with machine-readable reports. Distinguish tool failure from empty output.
 
 ## Dead code
 
-Link to the exact scope of the tool's guarantee, as in the [Vulture example](python.md#dead-code). A confidence score alone doesn't meet the [dead code criterion](../SPECIFICATION.md#subtraction).
+Link to the tool's precise guarantee, as for [Vulture](python.md#dead-code). Confidence alone fails the [dead code criterion](../SPECIFICATION.md#subtraction).
 
 ## Check command
 
-Use the project's task runner or a common one for the language. Run the [portable scripts](gates.md#portable-scripts) at the repository root. Verify that intermediate failures reach the caller and that the tests include the gate self-tests.
+Use the project or language task runner. Run [portable scripts](gates.md#portable-scripts) at the repository root. Verify intermediate failures propagate and gate self-tests run.
