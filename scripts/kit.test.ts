@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -32,4 +32,55 @@ test("a registry the repo already has is kept with the command that writes it", 
 		code: 0,
 		kept: ["kept src/features/mod.rs: cargo run --quiet --package xtask --bin registry writes it"],
 	});
+});
+
+test("initial adoption fills missing keys, keeps conflicting values and JSONC, and never recreates deleted settings on reapplication", () => {
+	const repo = mkdtempSync(join(tmpdir(), "kit-"));
+	try {
+		Bun.spawnSync(["git", "init", "-q"], { cwd: repo });
+		const apply = () => {
+			const result = Bun.spawnSync(["bun", kit, "typescript", repo]);
+			expect(result.exitCode).toBe(0);
+			return result.stdout.toString();
+		};
+		const manifest = join(repo, "package.json");
+		const config = join(repo, "tsconfig.json");
+		const settings = '{\n // keep this comment\n "compilerOptions": {"types": ["node"]}\n}\n';
+		writeFileSync(manifest, '{"name":"demo", "scripts":{"local":"echo ok"}}');
+		writeFileSync(config, settings);
+		expect(apply()).toContain("merged package.json");
+		expect(JSON.parse(readFileSync(manifest, "utf8")).scripts).toMatchObject({ local: "echo ok", check: "bun run gates && bun test" });
+		expect(readFileSync(config, "utf8")).toBe(settings);
+		const reduced = '{"name":"demo"}\n';
+		writeFileSync(manifest, reduced);
+		rmSync(join(repo, "tools"), { recursive: true });
+		expect(apply()).toContain("kept package.json");
+		expect(readFileSync(manifest, "utf8")).toBe(reduced);
+		const fresh = join(repo, "fresh");
+		Bun.spawnSync(["git", "init", "-q", fresh]);
+		const conflicting = '{"scripts":{"check":"npm test"}, "trustedDependencies":[]}';
+		writeFileSync(join(fresh, "package.json"), conflicting);
+		const result = Bun.spawnSync(["bun", kit, "typescript", fresh]);
+		expect(result.exitCode).toBe(0);
+		expect(result.stdout.toString()).toContain("kept package.json");
+		expect(readFileSync(join(fresh, "package.json"), "utf8")).toBe(conflicting);
+	} finally {
+		rmSync(repo, { force: true, recursive: true });
+	}
+});
+
+test("unsupported template paths and symlinked destinations are rejected before copying anything", () => {
+	const root = mkdtempSync(join(tmpdir(), "kit-"));
+	try {
+		const repo = join(root, "repo");
+		Bun.spawnSync(["git", "init", "-q", repo]);
+		const apply = (language: string) => Bun.spawnSync(["bun", kit, language, repo]);
+		expect(apply("../scripts").exitCode).toBe(2);
+		symlinkSync(root, join(repo, "tools"));
+		expect(apply("typescript").exitCode).toBe(2);
+		expect(existsSync(join(root, "width.sh"))).toBe(false);
+		expect(existsSync(join(repo, "package.json"))).toBe(false);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
 });
