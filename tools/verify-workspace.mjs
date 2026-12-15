@@ -24,6 +24,8 @@ export function verify({ files, graph }, { manifests, projects }) {
 			const tag = `${name}:${id}`;
 			const target = project.targets[id];
 			ok(target, `${tag} is missing`);
+			for (const dependency of after)
+				ok(Object.hasOwn(targets, dependency), `${tag}: unknown prerequisite ${dependency}`);
 			deepStrictEqual(target.dependsOn ?? [], after, `${tag}: prerequisites`);
 			equal(target.cache ?? false, false, `${tag}: must run uncached`);
 			deepStrictEqual(target.configurations ?? {}, {}, `${tag}: unexpected overrides`);
