@@ -1,4 +1,6 @@
-import { workspace } from "./verify-workspace.mjs";
+import { equal } from "node:assert/strict";
+import manifest from "../package.json" with { type: "json" };
+import { workspace } from "./verify-workspace.ts";
 
 const samples = [
 	"examples/alchemy/package.json",
@@ -23,21 +25,28 @@ const gates = {
 };
 const test = (suite) => ({ script: `sh tools/test.sh ./${suite}`, after: ["gates"] });
 
-workspace({
+const targets = {
+	...gates,
+	gates: { after: Object.keys(gates) },
+	"test:scripts": test("scripts"),
+	"test:pilot": test("pilot"),
+	"test:lab": test("lab"),
+	"test:kits": test("templates"),
+	check: { after: ["test:scripts", "test:pilot", "test:lab"] },
+};
+
+for (const [name, { script }] of Object.entries(targets)) {
+	if (script) equal(manifest.scripts[name], script, `dunst:${name}: package.json script`);
+}
+
+await workspace({
 	name: "dunst",
 	manifests: ["package.json", "nx.json", ...samples, ...samples.map((path) => `skills/dunstify/framework/${path}`)],
 	projects: {
 		dunst: {
 			root: ".",
-			targets: {
-				...gates,
-				gates: { after: Object.keys(gates) },
-				"test:scripts": test("scripts"),
-				"test:pilot": test("pilot"),
-				"test:lab": test("lab"),
-				"test:kits": test("templates"),
-				check: { after: ["test:scripts", "test:pilot", "test:lab"] },
-			},
+			separate: ["test:kits"],
+			targets,
 		},
 	},
 });
