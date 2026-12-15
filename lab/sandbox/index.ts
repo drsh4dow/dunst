@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { cleanupTree } from "../pilot/integrity.ts";
+import { cleanupTree } from "../../pilot/integrity.ts";
 
 export type Files = Readonly<Record<string, string>>;
 export type Language = "python" | "typescript" | "rust";

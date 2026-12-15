@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { preflight } from "./sandbox/index.ts";
 import { corpus, trial } from "./trial.ts";
 
 const directory = process.argv[2];
@@ -10,7 +11,7 @@ if (git("status", "--porcelain")) throw Error("need clean revision");
 const model = {
 	id: "ultra-a/claude-haiku-4-5",
 	thinking: "off",
-	command: [process.execPath, join(import.meta.dir, "pi.ts")],
+	command: [process.execPath, join(import.meta.dir, "contributor/pi.ts")],
 };
 const protocol = {
 	revision: git("rev-parse", "HEAD"),
@@ -21,6 +22,7 @@ const protocol = {
 	budget: { ms: 120000, turns: 3 },
 	arms: ["actionable", "generic"] as const,
 };
+preflight(["python"]);
 const out = resolve(directory);
 mkdirSync(out, { mode: 0o700 });
 const record = (name: string, data: unknown) =>

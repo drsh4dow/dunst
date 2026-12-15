@@ -1,4 +1,4 @@
-import type { Files } from "../box.ts";
+import type { Files } from "../sandbox/index.ts";
 
 export type Step = {
 	task: string;

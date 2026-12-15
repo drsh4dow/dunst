@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { Files, Language } from "./box.ts";
+import type { Files, Language } from "../sandbox/index.ts";
 
 export type Model = { id: string; thinking: string; command: readonly string[] };
 export type Usage = { input: number | null; output: number | null; cached: number | null; cost: number | null };

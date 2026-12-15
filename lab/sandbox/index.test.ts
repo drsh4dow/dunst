@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import childProcess from "node:child_process";
-import { boxed, preflight, probe } from "./box.ts";
+import { boxed, preflight, probe } from "./index.ts";
 
 const spawn = childProcess.spawnSync;
 afterEach(() => mock.restore());
