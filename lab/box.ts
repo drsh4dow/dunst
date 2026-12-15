@@ -1,8 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import childProcess from "node:child_process";
 import {
 	closeSync,
 	constants,
 	fstatSync,
+	mkdirSync,
 	mkdtempSync,
 	openSync,
 	readdirSync,
@@ -10,6 +11,7 @@ import {
 	statfsSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { cleanupTree } from "../pilot/integrity.ts";
 
@@ -25,7 +27,9 @@ export type Probe = {
 	after?: Readonly<Record<string, string | null>>;
 };
 
-const rustRoot = () => dirname(dirname(execFileSync("rustup", ["which", "rustc"], { encoding: "utf8" }).trim()));
+const rustRoot = () =>
+	dirname(dirname(childProcess.execFileSync("rustup", ["which", "rustc"], { encoding: "utf8" }).trim()));
+const ready = "sandbox ready\n";
 
 export function boxed(
 	repo: string,
@@ -42,6 +46,16 @@ export function boxed(
 			: language === "typescript"
 				? ["--ro-bind", process.execPath, "/bin-tools/bun"]
 				: [];
+	const tools = language === "rust" ? "/rust/bin/rustc cc" : data ? "" : "uv";
+	const launch = `
+for tool in "$1" ${tools}; do
+	if ! command -v "$tool" >/dev/null; then
+		echo "missing executable: $tool" >&2
+		exit 127
+	fi
+done
+printf '%s' '${ready}' >&2
+exec "$@"`;
 	const args = [
 		"--user",
 		"--scope",
@@ -123,19 +137,27 @@ export function boxed(
 				]
 			: ["--overlay-src", repo, "--tmp-overlay", "/work", "--symlink", "/work", repo, "--chdir", "/work"]),
 		"--",
+		"/usr/bin/sh",
+		"-ec",
+		launch,
+		"sandbox",
 		...command,
 	];
-	const result = spawnSync("/usr/bin/systemd-run", args, {
+	const result = childProcess.spawnSync("/usr/bin/systemd-run", args, {
 		encoding: "utf8",
 		timeout,
 		killSignal: "SIGKILL",
 		maxBuffer: 262144,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
+	if (!result.stderr?.startsWith(ready)) {
+		const reason = result.error?.message ?? result.signal ?? `exit ${result.status}`;
+		throw Error(`${language} sandbox setup failed (${reason}): ${result.stderr?.trim() ?? ""}`);
+	}
 	return {
 		code: result.status,
 		out: result.stdout ?? "",
-		err: result.stderr ?? "",
+		err: result.stderr.slice(ready.length),
 		error: result.error?.message ?? result.signal,
 	};
 }
@@ -191,5 +213,21 @@ export function probe(repo: string, language: Language, test: Probe) {
 			: { args: test.args, ...result, state };
 	} finally {
 		cleanupTree(data);
+	}
+}
+
+export function preflight(languages: readonly Language[] = ["python", "typescript", "rust"]) {
+	const repo = mkdtempSync(join(tmpdir(), "preflight-"));
+	try {
+		mkdirSync(join(repo, "src"));
+		writeFileSync(join(repo, "src/app.py"), 'print("ok")');
+		writeFileSync(join(repo, "src/index.ts"), 'console.log("ok")');
+		writeFileSync(join(repo, "src/main.rs"), 'fn main() { println!("ok"); }');
+		for (const language of languages) {
+			const failure = probe(repo, language, { args: [], code: 0, out: "ok\n" });
+			if (failure) throw Error(`${language} preflight failed: ${JSON.stringify(failure)}`);
+		}
+	} finally {
+		cleanupTree(repo);
 	}
 }
