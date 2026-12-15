@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { apply, contribute } from "./agent.ts";
+import { apply, contribute } from "./index.ts";
 
 const base = { "src/app.py": "x=1" };
 test("only bounded relative source text reaches disk", () => {

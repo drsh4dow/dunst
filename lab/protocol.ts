@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { corpus, type Task, type Variant } from "./trial.ts";
-import type { Language } from "./box.ts";
+import type { Language } from "./sandbox/index.ts";
 
 export const seal = "b1f5e80745b5d56337e060f91c600a04f756a428d18c9fae3250dcf47d0311c7";
 export const models = [
@@ -81,7 +81,7 @@ export async function taskFor(run: Assignment, heldout?: string): Promise<Task> 
 	return task;
 }
 
-export const adapter = [process.execPath, join(import.meta.dir, "pi.ts")];
+export const adapter = [process.execPath, join(import.meta.dir, "contributor/pi.ts")];
 const capture = (tool: string, ...args: string[]) =>
 	execFileSync(tool, args, { encoding: "utf8", cwd: import.meta.dir }).trim();
 export function freeze(study: Study) {
