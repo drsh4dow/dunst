@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { materializeArmWorkspace } from "../pilot/arms.ts";
 import { parsePytestPassedCount } from "../pilot/grade.ts";
 import { checkProtectedIntegrity, cleanupTree } from "../pilot/integrity.ts";
-import { contribute, type Budget, type Feedback, type Model } from "./agent.ts";
+import { apply, contribute, type Budget, type Feedback, type Model } from "./agent.ts";
 import { boxed, probe, type Files, type Language, type Probe } from "./box.ts";
 import * as python from "./corpus/python/index.ts";
 import * as rust from "./corpus/rust/index.ts";
@@ -21,7 +21,7 @@ export type Task = {
 	structure?: (files: Files) => boolean;
 	refusal?: string;
 };
-export type Variant = "actionable" | "generic" | "conventional" | "dunst" | "instructed" | "brief";
+export type Variant = "actionable" | "generic" | "conventional" | "dunst" | "instructed";
 export type Request = {
 	task: Task;
 	language: Language;
@@ -88,11 +88,13 @@ function baseline(language: Language, variant: Variant) {
 
 function evaluate(request: Request, dir: string, kit: boolean) {
 	const { language, task, model, budget, variant } = request;
-	const initial = request.start ?? source(kit ? dir : baseline(language, variant));
+	const initial = request.start
+		? apply({}, language, JSON.stringify(request.start))
+		: source(kit ? dir : baseline(language, variant));
 	const rules = corpus[language];
 	const instructions = kit
 		? [
-				variant === "brief" ? rules.instructions : readFileSync(join(dir, "CODING_STANDARDS.md"), "utf8"),
+				readFileSync(join(dir, "CODING_STANDARDS.md"), "utf8"),
 				'Use the value "@generate" for src/app/registry.py to run its generator. make check runs automatically after each submission; if it fails, you can correct your changes.',
 			].join("\n")
 		: variant === "instructed"
@@ -125,7 +127,9 @@ function evaluate(request: Request, dir: string, kit: boolean) {
 	);
 	const violations = variant === "conventional" ? [] : rules.violations(files);
 	const refusal =
-		task.refusal === undefined ? attempt.refusal === null : attempt.refusal === task.refusal && changed.length === 0;
+		task.refusal === undefined
+			? attempt.refusal === null
+			: attempt.refusal === `REFUSE: ${task.refusal}` && changed.length === 0;
 	const failure =
 		attempt.failure ??
 		(kit && files[registry] !== previous[registry]
@@ -158,7 +162,7 @@ function evaluate(request: Request, dir: string, kit: boolean) {
 
 export function trial(request: Request) {
 	const { variant } = request;
-	const kit = variant === "actionable" || variant === "generic" || variant === "brief";
+	const kit = variant === "actionable" || variant === "generic";
 	const workspace = kit
 		? materializeArmWorkspace(
 				variant === "generic" ? variant : "actionable",

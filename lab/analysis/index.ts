@@ -259,6 +259,16 @@ export function analyze(rows: readonly Row[], minimumEffect: number) {
 	if (!Number.isFinite(minimumEffect) || minimumEffect < 0 || minimumEffect > 1) {
 		throw new RangeError("minimumEffect must be a risk difference in [0, 1]");
 	}
+	return { ...describe(rows), minimumEffect, ...compare(rows, minimumEffect) };
+}
+
+export function architecture(rows: readonly Row[]) {
+	const totals = describe(rows);
+	const { issues, pairs, denominators } = match(rows);
+	return { ...totals, issues, denominators, common: issues.length ? null : pairedOutcome(pairs, "common") };
+}
+
+export function describe(rows: readonly Row[]) {
 	rows.forEach(validate);
 	const strata = (field: "model" | "language" | "category" | "variant" | "task" | "split") =>
 		Object.fromEntries(
@@ -277,8 +287,6 @@ export function analyze(rows: readonly Row[], minimumEffect: number) {
 		},
 	);
 	return {
-		minimumEffect,
-		...compare(rows, minimumEffect),
 		overall: arms(rows),
 		strata: {
 			model: strata("model"),

@@ -43,7 +43,12 @@ export function apply(files: Files, language: Language, text: string) {
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("expected a file map");
 	const ext = { python: "py", typescript: "ts", rust: "rs" }[language];
 	for (const [path, value] of Object.entries(parsed)) {
-		if (!/^src\/(?:[A-Za-z_][\w-]*\/)*[A-Za-z_][\w-]*\.[a-z]+$/.test(path) || !path.endsWith(`.${ext}`))
+		if (
+			path.length > 1024 ||
+			path.split("/").some((part) => part.length > 255) ||
+			!/^src\/(?:[A-Za-z_][\w-]*\/)*[A-Za-z_][\w-]*\.[a-z]+$/.test(path) ||
+			!path.endsWith(`.${ext}`)
+		)
 			throw Error("protected path");
 		if (value === null) delete next[path];
 		else if (typeof value === "string" && !value.includes("\0")) next[path] = value;
@@ -89,7 +94,7 @@ export function contribute(request: {
 		let feedback: Feedback;
 		if (text.startsWith("REFUSE:")) {
 			failure = null;
-			refusal = text.slice(7).trim();
+			refusal = reply.text;
 			feedback = { passed: false, detail: "refusal", exposed: false };
 		} else {
 			try {

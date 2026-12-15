@@ -13,6 +13,8 @@ test("only bounded relative source text reaches disk", () => {
 		"src/evil.ts",
 		"src/./app.py",
 		"src/app.py\n",
+		`src/${"x".repeat(253)}.py`,
+		`src/${"a/".repeat(510)}app.py`,
 	]) {
 		expect(() => apply(base, "python", JSON.stringify({ [path]: "x" }))).toThrow("protected");
 	}
