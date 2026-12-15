@@ -11,7 +11,7 @@ Read the bundled [philosophy](framework/PHILOSOPHY.md), [glossary](framework/GLO
 
 ## Make all three influences visible in the work
 
-### Lauren Tan's Dune — design for the next contributor
+### Lauren Tan's Dune: design for the next contributor
 
 Imagine an agent given only a narrow task and the nearest two files. It will copy the adjacent pattern, edit the file already open, take the shortest path that compiles and leave behind code whose callers it cannot see. Predict the wrong edit that would still pass a local check. Change the design so the right edit takes fewer decisions.
 
@@ -19,7 +19,7 @@ Imagine an agent given only a narrow task and the nearest two files. It will cop
 - Identify the owner of every durable value. Route every writer through that owner. Put external systems behind named client operations. Place stateless, domain-independent logic in primitives. Keep runtime boundaries intact and expose only the public edge of each module.
 - Remove a bad choice through the interface first. If it must remain possible, make a type or gate reject it at the wrong site. A note asking future contributors to remember a rule is the last resort.
 
-### TigerBeetle's TigerStyle — make failure and limits explicit
+### TigerBeetle's TigerStyle: make failure and limits explicit
 
 Order decisions by correctness and safety, simplicity, changeability, agent efficiency, then feedback speed. Never trade a higher priority for a lower one. Revise the first working design until unnecessary states, branches and dependencies are gone.
 
@@ -27,7 +27,7 @@ Order decisions by correctness and safety, simplicity, changeability, agent effi
 - Bound the work the change introduces: bytes, queue depth, concurrency, retries, elapsed time or memory. Derive the limit from a real constraint, decide what happens at exhaustion and test the boundary. A timeout without cancellation still leaves work running.
 - Trace failure halfway through a write and two callers acting at once. Keep non-atomic reads and writes in one ordered path. Show that failed work cannot silently corrupt the next operation.
 
-### John Ousterhout's A Philosophy of Software Design — hide the hard decision
+### John Ousterhout's A Philosophy of Software Design: hide the hard decision
 
 Read the change from the caller's side. The interface includes everything callers must know: ordering, error cases, invariants, resource lifetime and configuration, not just the signature.
 
@@ -43,4 +43,4 @@ For example, suppose a second endpoint must reserve inventory in a conventional 
 
 For a review, point to the concrete failure or change that leaks across a boundary and show where it should live instead. For implementation, run the relevant checks and demonstrate the invariant with a test that would catch the tempting shortcut. Explain the consequential choice through what the caller no longer has to know or what can no longer go wrong. Let the code, tests and reasoning express the three influences; no ritual attribution or checklist in the answer.
 
-Keep the work within the requested change. A design question is not permission to convert the repository, install gates globally or rewrite unrelated modules. Whole-repository creation and migration require an explicit request for `dunstify`.
+Keep the work within the requested change. A design question is not permission to convert the repository, install gates globally or rewrite unrelated modules. Whole-repository creation and migration require an explicit user request.

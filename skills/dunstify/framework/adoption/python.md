@@ -66,7 +66,7 @@ forbidden_modules =
 ```
 
 - Parentheses in `layers` mark a layer optional. Scope the contract to the containers using those layers. In a uv workspace, use `root_packages` with all members instead of `root_package` and run `uv run lint-imports` at the workspace root.
-- `private_modules` restricts underscore-prefixed modules to the parent package and its descendants. It does not require that prefix. The [Makefile's naming check](../templates/python/Makefile) catches plain filenames and folder names below a feature, client or primitive.
+- `private_modules` restricts modules beginning with `_` to the parent package and its descendants. It does not require that prefix. The [Makefile's naming check](../templates/python/Makefile) catches plain filenames and folder names below a feature, client or primitive.
 - Include `if TYPE_CHECKING:` imports in negative fixtures: import-linter sees them. Check for an actual contract violation, not just exit 1 from a bad package or config.
 
 ## Bans
