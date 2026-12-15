@@ -31,7 +31,7 @@ Both public commands run `node tools/workspace.ts` with `gates` or `check`. It v
 
 **Opt in one deterministic task at a time.** Split compilation, type checking, linting or hermetic tests into a separate native target only if you can account for every input. Keep it in the prerequisite chain. Set `cache: true`, `inputs` and `outputs` on the Nx target. In `tools/workspace.ts`, add `cache: { inputs, outputs }` beside its `command` or `script`. Write the reviewed values independently; the verifier rejects drift. Use `outputs: []` for a check that writes nothing.
 
-Declare at least one direct input object, e.g. `inputs: [{ fileset: "{projectRoot}/source" }, { runtime: "node --version" }]`. String inputs (even paths) and `{ input: ... }` can refer to named inputs whose definitions can change without changing the target. The verifier rejects both.
+Declare at least one direct input object, e.g. `inputs: [{ fileset: "{projectRoot}/source" }, { runtime: "node --version" }]`. The verifier rejects string inputs (even paths) and `{ input: ... }` because named inputs can change without changing the target. It also rejects `dependentTasksOutputFiles`, which relies on other tasks' output declarations.
 
 **Git worktrees:** Nx 24.1.1 shares local results across worktrees and clones automatically when it can identify the same workspace and write to a private `~/.nx` outside the shared temporary directory. Leave cache and workspace-data paths unset. No symlinks, daemon or Nx Cloud needed. If sharing is unavailable, expect a cold run. Trust every checkout that can write to that cache.
 

@@ -67,18 +67,13 @@ const compare = (actual: Names, expected: Names, label: string): void => {
 	deepStrictEqual(actual.toSorted(), expected.toSorted(), label);
 };
 
-const directKeys = [
-	"fileset",
-	"env",
-	"runtime",
-	"externalDependencies",
-	"dependentTasksOutputFiles",
-	"workingDirectory",
-	"json",
-];
+const kinds = ["fileset", "env", "runtime", "externalDependencies", "workingDirectory", "json"];
 
-const directInput = (item: Input): boolean =>
-	!Object.hasOwn(item, "input") && directKeys.some((key) => Object.hasOwn(item, key));
+const directInput = (item: Input | null): boolean =>
+	item !== null &&
+	!Object.hasOwn(item, "input") &&
+	!Object.hasOwn(item, "dependentTasksOutputFiles") &&
+	kinds.some((key) => Object.hasOwn(item, key));
 
 const verifyCache = (
 	{ id, tag }: { readonly id: string; readonly tag: string },
