@@ -25,8 +25,8 @@ async function exportStudy(out: string, heldout?: string) {
 		const task = await taskFor(run, heldout);
 		const summary = row(run, task, result);
 		if (!isDeepStrictEqual(summary, saved[rows.length])) throw Error(`summary mismatch ${run.id}`);
-		rows.push({ ...summary, receipt: readFileSync(join(out, run.id, "sha256"), "utf8") });
-		if (study !== "evolution" || !result) continue;
+		rows.push({ ...summary, sha: readFileSync(join(out, run.id, "sha256"), "utf8") });
+		if ((study !== "evolution" && study !== "replication") || !result) continue;
 		const steps = roadmaps.get(run.variant) ?? [];
 		const prior = steps.filter((s) => s.success && !(task.id === "retire-show" && s.task === "show"));
 		let probeCount = task.checks.length + task.regressions.length;
