@@ -1,4 +1,5 @@
 README.md
+CONTRIBUTING.md
 DISTRIBUTION.md
 adoption/*
 skills/dunst/SKILL.md

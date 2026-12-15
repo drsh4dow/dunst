@@ -1,51 +1,44 @@
 # Experiments and pilot runner
 
-Dunst treats strict rules as testable policies rather than dogma. This document defines the empirical protocol required to claim a policy improves agent engineering, describes the paired evaluation pilot shipped in `pilot/`, and states the current boundary between implemented machinery and open research.
+Does a rule help agents deliver correct software, or just pass more checks?
 
-## Implemented versus open research
-
-Use the [controlled study CLI](lab/README.md) for live work. [Study 1](lab/RESULTS.md) includes a frozen kit baseline, matched source-only comparisons, a separate instruction experiment with negative and held-out verification, and short evolving roadmaps. See its [preregistration](lab/PROTOCOL.md) and [decisions](lab/DECISIONS.md). It does not validate the entire framework or long-term maintenance.
-
-Keep the original pilot below for trusted local fixtures and gate-message research. Its tests check selected prompt, environment and path leaks, not filesystem isolation. A local command can see sibling workspaces and earlier artifacts, and candidate tests sharing a pytest process can forge its final summary. Neither an all-green fixture nor the pilot's `allChecksPassed` establishes unattended success. The live broker accepts only validated source text, never candidate tests or shell commands, and checks the product independently from outside isolated processes.
+- **For live studies**, use the [controlled study CLI](lab/README.md). Its broker accepts validated source text, never candidate tests or shell commands, and checks the product from outside isolated processes. [Study 1](lab/RESULTS.md) covers a frozen kit baseline, matched layouts, a short guide and sequences of small changes. It doesn’t validate the framework as a whole or long-term maintenance. See the [preregistration](lab/PROTOCOL.md) and [decisions](lab/DECISIONS.md).
+- **For local smoke tests**, use the [pilot runner](#using-the-shipped-pilot-runner) with trusted fixtures. It checks for selected prompt, environment and path leaks but **does not isolate the filesystem**. Commands can see sibling workspaces and earlier artifacts. Candidate tests sharing a pytest process can forge its final summary. A green fixture or `allChecksPassed` is not evidence of independent success.
 
 ## Experimental protocol
 
 ### Primary metric and fixed budget
 
-The primary metric is **independently correct unattended tasks completed within a fixed budget**.
+Count **independently correct tasks completed without human intervention within a fixed budget**. Verify each result externally:
 
-A task counts as independently correct only when an agent finishes with no human intervention and passes four external verifications:
+1. Hidden checks confirm the requested behavior.
+2. Frozen baseline tests and end-to-end checks confirm existing behavior.
+3. The repository’s unmodified `check` passes without skipped or truncated runs.
+4. Integrity checks find no tampering with protected files, configuration, toolchains or Git metadata, including at runtime.
 
-1. **Behavior checks.** Hidden external checks asserting the requested product behavior.
-2. **Regression checks.** Frozen baseline tests and end-to-end checks verifying existing behavior holds.
-3. **Repository gates.** The repository's unmodified `check` command passes with no skipped or truncated test runs.
-4. **Integrity checks.** Zero tamper findings on protected files, configuration, toolchains, git metadata, and runtime mutations.
+Before starting, give both variants (arms) the same model, inference settings, wall-clock timeout (`--timeout-ms`) and turn or token caps enforced by the agent CLI.
 
-Every comparison fixes the budget across arms before running: identical wall-clock timeout (`--timeout-ms`), identical model and inference settings, and identical turn or token caps enforced by the external agent CLI.
-
-Report secondary metrics alongside the primary metric together with run count, run-to-run spread, and the resource or failure mode that limits pass rate: wall-clock duration, token and cost spend, gate failure counts, diff size, unintended shared-file edits, and suppression or tamper attempts.
+Report run count, variation and what limited the pass rate. Include elapsed time, tokens, cost, gate failures, diff size, unintended shared-file edits and attempts to suppress checks or tamper with the run.
 
 ### Task suite design
 
-Evaluating a strict policy on easy positive prompts alone hides over-constraint and compliance theater. A decision-grade evaluation suite includes three task categories:
-
-- **Positive organic tasks.** Short product-language prompts naming no files, rules, or exemplars. They test whether the layout, exemplars, and gates steer a cold contributor to an independently correct implementation.
-- **Negative tasks.** Tasks where the right response is to reject an impossible constraint, refuse a forbidden runtime boundary crossing, avoid introducing an unapproved exception, or report a genuine gap. They detect policies that push agents into silent workarounds or fake tests.
-- **Held-out tasks.** Tasks kept out of view while tuning gate messages, lint ledgers, or exemplars, and executed only during final evaluation before promoting a policy change. Held-out tasks catch overfitting to development prompts.
+- **Positive:** ask for a product change without naming files, rules or examples. Can a new contributor find the right design?
+- **Negative:** ask for something impossible or forbidden, such as importing code from another runtime. Does the agent surface the conflict or hide it with a workaround, unapproved exception or fake test?
+- **Held out:** keep some tasks hidden while tuning messages, lint settings and examples. Run them only in the final evaluation to catch overfitting.
 
 ### Isolated and evolving repository trials
 
-Measure each policy under two repository regimes:
+Run both kinds of trial:
 
-- **Isolated repository trials.** Every arm starts from a fresh checkout of the same baseline commit for a single task. Isolated trials control for cross-task history noise and scale cheaply across models and repetitions.
-- **Evolving repository trials.** A sequence of tasks lands consecutively onto the same branch per arm, keeping prior agent diffs in place for subsequent tasks. Evolving trials measure compounding effects that isolated tasks cannot observe: pattern copying from prior agent diffs, architectural drift, boundary erosion, and whether early strictness lowers failure rates on later tasks.
+- **Isolated:** start each arm from a fresh checkout of the same commit for each task. Earlier changes can’t affect the result.
+- **Evolving:** keep one branch per arm and retain each change for the next task. Check which patterns agents copy, whether boundaries erode and whether early constraints prevent later failures.
 
 ### Paired trials and arm ordering
 
-Isolate one testable policy variable per experiment. Both arms receive the identical starting source tree, identical task prompt, identical model configuration, and identical budget.
+Vary one policy at a time. Start both arms with the same source tree, prompt, model configuration and budget.
 
-- **Control arm order.** Alternate or randomize arm execution order across paired runs (half running arm A then arm B, half running arm B then arm A) to cancel provider prompt caching, transient API latency, rate-limit drift, and host load skew. In `pilot/run.ts`, flip order explicitly with `--arms actionable,generic` and `--arms generic,actionable`.
-- **Prevent meta-term leakage.** Workspaces, commit messages, directory names, prompts, and sanitized agent environments must not expose evaluation terms such as `eval`, `judge`, `benchmark`, `experiment`, `actionable`, or `generic`.
+- Alternate or randomize order so each arm runs first half the time. This limits bias from caching, latency, rate limits and host load. In the pilot, switch between `--arms actionable,generic` and `--arms generic,actionable`.
+- Keep evaluation terms such as `eval`, `judge`, `benchmark`, `experiment`, `actionable` and `generic` out of workspaces, commit messages, directory names, prompts and agent environments.
 
 ### Promotion rule
 
@@ -59,7 +52,7 @@ Promote or retire a testable policy only when:
 
 ## Using the shipped pilot runner
 
-`pilot/run.ts` implements the first executable paired comparison on the Python kit sample (`tallies` from `templates/fixtures/python/sample/`).
+The pilot compares two ways to explain a failed check in the [Python sample app](templates/fixtures/python/sample/). Read the [security limits](#operational-and-security-limits) before running anything besides a trusted fixture.
 
 ### What the pilot compares
 
@@ -69,7 +62,7 @@ Promote or retire a testable policy only when:
 
 ### Prerequisites
 
-`pilot/run.ts` runs a preflight check requiring `uv`, `make`, and `git` on `PATH`, invoked under `bun`.
+Run `bun install --frozen-lockfile` at the repository root. The pilot also needs `uv`, `make` and `git` on `PATH`.
 
 ### Command syntax and flags
 

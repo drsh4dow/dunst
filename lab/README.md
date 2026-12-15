@@ -41,7 +41,11 @@ The broker starts a fresh trusted process in an empty directory, appending `prov
 
 `input` includes cache reads and writes; `cached` is read tokens; `cost` is nominal USD. Unknown fields use null, not zero. `text` contains one file map (null deletes a file), or the requested refusal line. No executable command, file path outside `src`, hidden probes or candidate test channel. A fresh reply may repair a malformed map; it receives current files and feedback, not the prior conversation. Only kit trials have an iterative `make check` and `@generate` tool. No retries on transport failure.
 
-The supplied [Pi adapter](contributor/pi.ts) uses Pi 1.10.0 with tool, MCP, skills, context, session and discovery disabled. It approves only its own empty temporary project to install one-request settings. Use authorized subscriptions. For the recorded second family the environment used `MODEL_PROVIDER_EXTENSION=$HOME/.pi/agent/extensions/claude-accounts/index.ts` (a trusted provider registration module, not a skill). Do not pass arbitrary extensions. Never put keys in args, prompts, results or commits. The adapter relies on the provider respecting the request hook and retry settings. A Linux supervisor reaps its descendants. To use another trusted transport replace the adapter command, identity/version capture and models in [protocol.ts](protocol.ts), review the boundary, and freeze a new revision. The framework itself does not load Pi.
+To use a different trusted transport, replace the adapter command, identity/version capture and models in [protocol.ts](protocol.ts). Review the boundary and freeze a new revision.
+
+**Study 1 transport.** The [study adapter](contributor/pi.ts) uses Pi 1.10.0 with tools, MCP, skills, context, sessions and discovery disabled. It approves only its own empty temporary project for one-request settings. It relies on the provider respecting the request hook and retry settings. A Linux supervisor reaps its descendants.
+
+Use authorized subscriptions. The second model family used the trusted provider registration module in `MODEL_PROVIDER_EXTENSION` below. Don’t pass arbitrary extensions or put keys in arguments, prompts, results or commits.
 
 ## Execute and resume
 

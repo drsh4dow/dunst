@@ -187,8 +187,8 @@ Choose the test boundary by dependency:
 
 Keep adoption tools outside runtime code and independent of any agent orchestrator.
 
-- **Exemplar first.** Build one clean example per repeated noun before migrating other files.
-- **Behavior pinning.** Use [`scripts/pin.ts`](scripts/pin.ts) with `.scenario` files to `record` CLI, HTTP and file outputs before refactoring and `compare` afterward.
+- **Exemplar first.** Build one example for each recurring part of the layout, such as a feature or client, before migrating other files.
+- **Behavior pinning.** Review `.scenario` files first: they can execute shell commands and read files. Use [`scripts/pin.ts`](scripts/pin.ts) to `record` CLI, HTTP and file outputs before refactoring and `compare` afterward.
 - **Monotonic baselines.** Use native baselines or a budget script (`tools/budget.ts`, `tools/budget.py` or `xtask/src/bin/budget.rs`). `record` only lowers counts. `check` fails on increases and unrecorded decreases. At zero, `finish` deletes baselines and restores raw gates. Use `baseline` lines in `size-limits.txt` for size and width.
 
 **Cold-agent probes.** Give an agent with no prior context a one- or two-sentence product request naming no files or rules. Check its diff against all five criteria:
@@ -252,4 +252,4 @@ Each reference kit uses the four portable scripts in `tools/` and is tested agai
 10.   **Test each gate** with a negative fixture. Verify it fails with the expected message.
 11.   **Expose `gates` and `check`.** Run mechanical gates cheapest first, then tests in `check` only.
 12.   **Add [monotonic baselines](#adoption-mechanisms) for legacy repositories.** Use native baselines or implement `record`, `check` and `finish`.
-13.   **Run one cold-agent probe per repeated noun.** Fix gate, message or exemplar faults exposed by the [five criteria](#adoption-mechanisms).
+13.   **Run one cold-agent probe per recurring part of the layout.** Fix gate, message or exemplar faults exposed by the [five criteria](#adoption-mechanisms).

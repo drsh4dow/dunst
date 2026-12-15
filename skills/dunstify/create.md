@@ -1,6 +1,6 @@
 # Create
 
-If the prompt omits the language, ask for it and end your turn. This missing input is not the design stop.
+If the prompt omits the language, ask for it and wait for the answer. You still need design approval in step 2.
 
 ## 1. Scout
 
@@ -11,9 +11,9 @@ In `facts.md`, record the language, purpose in the user's words, specified stack
 
 Rerun each gate scout's tool on its breaking files yourself. Read the messages and check compatibility with the stack picks.
 
-**Done when** every open choice has a versioned pick and every stack-dependent gate rejects its breaking files or has a named gap for the stop.
+**Done when** every open choice has a versioned pick and every stack-dependent gate rejects its breaking files or has a named gap for review.
 
-## 2. The stop
+## 2. Get design approval
 
 Draft `design.md` in the state folder from the purpose, scout reports and the language reference's `Source root and edge file`. With a kit, include its `Kit` guidance and ledger. Recommend a pick for each decision:
 
@@ -26,7 +26,7 @@ Draft `design.md` in the state folder from the purpose, scout reports and the la
 
 For web UI, add the properties from `$DUNST/adoption/ui.md`. Match each of the five rules in `$DUNST/SPECIFICATION.md` to a map row or gate. List unmatched rules as gaps.
 
-Send the design in one message so a single yes approves every pick. End your turn. Nothing runs through this stop.
+Present the whole design for one approval. Stop all work and wait for the user’s decision.
 
 **Done when** the user approves every item, `design.md` reflects that approval and `facts.md` includes its path and the approved stack.
 
