@@ -1,16 +1,16 @@
 # Shallow signals
 
-To review a module or split a wide folder, get the resolved import graph. With the TypeScript kit, run the local binary:
+Before merging modules or splitting a wide folder, check that the resolved import graph covers the files in question. For the TypeScript kit, run local `dependency-cruiser`:
 
 ```sh
 node_modules/.bin/depcruise src --output-type json
 ```
 
-The package is `dependency-cruiser`. Running `npx depcruise` without it installed can fetch an unrelated package. Check that the graph includes the files you intend to group.
+Without it installed, `npx depcruise` can fetch an unrelated package.
 
-- **Single importer:** reverse the edges and count distinct importing files, not import statements. Skip a file whose only importer is its folder's edge file: a re-export tells you little about the concept. Otherwise, inspect whether the importer can hide the part behind its interface.
-- **Hub:** if more than a third of the folder's production files import a file, treat it as shared vocabulary. Grouping around it can pull unrelated concepts together.
-- **Name-stem sibling:** compare file stems, then read both sides. Was `report-format` cut out of `report` just to fit the cap? Consider folding it back or making `report/` the module.
-- **Concept count:** keep tests, fixtures and scenarios with the source they describe when sketching groups. Check the result with the [width gate](../scripts/width.sh), which still counts physical entries.
+- **Single importer:** reverse edges and count distinct importing files, not statements. Skip files imported only by their folder's edge (often a re-export). Otherwise, could the sole importer hide the part behind its interface?
+- **Hub:** if more than a third of the folder's production files import it, keep it shared. Grouping around it can join unrelated concepts.
+- **Name-stem sibling:** read both files. If `report-format` left `report` just to fit the cap, consider merging or making `report/` the module.
+- **Concept count:** group tests, fixtures and scenarios with their source. The [width gate](../scripts/width.sh) still counts physical entries.
 
-Read the code and apply the [deletion test](../SPECIFICATION.md#deep-modules-locality-and-the-deletion-test) before moving anything. Graph algorithms group links, not necessarily concepts that change together. If two groups repeat a rule, run a [copy scan](COPY-SCAN.md).
+Before moving code, read it and apply the [deletion test](../SPECIFICATION.md#deep-modules-locality-and-the-deletion-test). Links alone don't show what changes together. For repeated rules, run a [copy scan](COPY-SCAN.md).

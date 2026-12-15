@@ -2,42 +2,40 @@
 
 **Make the right change the easiest one to copy.**
 
-Dunst is a software engineering framework for humans and coding agents. It gives each change a place to go, an example to follow and a check that catches the wrong shortcut. You can use it in any codebase, with any agent, one change at a time.
+Dunst is a software engineering framework for people and coding agents. Give each change a home, an example to copy and a check that catches the shortcut.
 
 ## What that looks like
 
-Suppose checkout and a new bulk order feature both need to reserve stock. The agent building bulk orders finds this in checkout and copies it:
+An agent adding bulk orders copies this stock check from checkout:
 
 ```text
 if stock.available(item) >= quantity:
     stock.deduct(item, quantity)
 ```
 
-Both requests can see the last item before either deducts it. Instead, give inventory one operation that checks and reserves stock atomically. Both features call it:
+Both features can see the last item before either deducts it. Give inventory one atomic operation instead:
 
 ```text
 result = inventory.reserve(item, quantity)
 ```
 
-Now make that the only path. Keep the storage code private to inventory. Reject imports that bypass it. Test two simultaneous orders for the last item: one succeeds, one gets “out of stock” and zero remain.
-
-The next feature can copy either caller without knowing how inventory handles concurrency.
+Switch both callers. Keep storage private and reject imports that bypass inventory. Race two orders for the last item: one succeeds, one gets “out of stock” and zero remain. Either caller is now safe to copy.
 
 ## How it works
 
-1. **Make the usual path the simplest.** Show where code belongs and give contributors a working example.
-2. **Check dependencies automatically.** Fail the build when a caller reaches past a module’s public interface.
-3. **Give each stored value one writer.** Let that owner handle ordering, failures and recovery.
-4. **Add features locally.** Discover features from their files instead of editing a shared router every time.
-5. **Make exceptions temporary.** Record the scope, reason, approval and expiry date.
+1. Make the working example simpler than the shortcut.
+2. Fail the build on forbidden imports.
+3. Give each stored value one writer responsible for ordering and recovery.
+4. Discover features by filename instead of editing a shared router.
+5. Give exceptions a scope, reason, approval and expiry date.
 
 ## Try it on your next change
 
-Give your agent the [design guide](skills/dunst/SKILL.md) and a request like this:
+Give any agent the [design guide](skills/dunst/SKILL.md) and a request like this. No installation or migration required.
 
-> Review the checkout change. Trace it from the request to the database. What mistake could another feature copy and still pass our tests? Show me the smallest fix and a test that would catch it.
+> Review the checkout change from request to database. What mistake could another feature copy and still pass our tests? Show me the smallest fix and a test that catches it.
 
-No installation or repository migration is required. If your agent supports [skills](https://skills.sh), install `dunst` for everyday design, implementation and review:
+If your agent supports [skills](https://skills.sh), install `dunst` for everyday design, implementation and review:
 
 ```sh
 npx skills add drsh4dow/dunst --skill dunst --gitignore
@@ -45,9 +43,9 @@ npx skills add drsh4dow/dunst --skill dunst --gitignore
 
 ## Adopt Dunst across a project
 
-- **Existing project:** [Capture current behavior](adoption/pins.md), then [introduce checks](adoption/gates.md) that prevent new violations while you remove old ones.
-- **New project:** [Start from a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
-- **Agent-led setup or migration:** Install [dunstify](skills/dunstify/SKILL.md) separately. Ask for it explicitly. It stops for design approval before implementation. If your agent lacks [worktree or worker support](DISTRIBUTION.md#use-the-agent-skills), follow the guides above instead.
+- **Existing project:** [Capture behavior](adoption/pins.md), then [block new violations](adoption/gates.md) while removing old ones.
+- **New project:** [Apply a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
+- **Agent-led setup or migration:** Install [dunstify](skills/dunstify/SKILL.md) separately and ask for it explicitly. It waits for design approval before implementation. If your agent lacks [worktree or worker support](DISTRIBUTION.md#use-the-agent-skills), follow the guides above instead.
 
 ```sh
 npx skills add drsh4dow/dunst --skill dunstify --gitignore
@@ -59,7 +57,7 @@ npx skills add drsh4dow/dunst --skill dunstify --gitignore
 
 ## Evidence
 
-In the [first study](lab/RESULTS.md), agents passed the same set of product checks in 10 of 12 attempts with a conventional layout and 10 of 12 with Dunst. In a separate comparison, more changes followed the rules with a short layout guide, but the guide didn’t meet the criteria for adoption. The [experiments](EXPERIMENTS.md) don’t establish a performance gain on large systems.
+In the [first study](lab/RESULTS.md), agents passed the same product checks in 10 of 12 attempts per layout (conventional and Dunst). In a separate trial, more changes followed the rules with a short layout guide, but it missed adoption criteria. The [experiments](EXPERIMENTS.md) don’t establish a performance gain on large systems.
 
 ## Influences
 
