@@ -1,36 +1,37 @@
 # Python
 
-Start with the [kit mapping](../SPECIFICATION.md#shipped-kit-mapping), [Python template](../templates/python/) and [tallies CLI](../templates/fixtures/python/sample/). The examples use Python 3.14, uv 0.13.9, the [pinned dev group](../templates/python/pyproject.toml) and mutmut 3.10.0.
-
 ## Kit
 
-Follow the [installation and migration sequence](gates.md#the-gates). For a migration, format separately with `uvx ruff@0.17.6 format .`. Run `bun /path/to/dunst/scripts/kit.ts python /path/to/repo`, then review the files reported as kept. The installer does not merge a Python project's existing `pyproject.toml` or `Makefile`.
+The [Python template](../templates/python/) and [tallies CLI](../templates/fixtures/python/sample/) use the [single-runtime layout](../SPECIFICATION.md#shipped-kit-mapping). Examples use Python 3.14, uv 0.13.9 and the [pinned dev group](../templates/python/pyproject.toml).
 
-- Use the [sample fills](../templates/fixtures/python/sample-fills.json) to distinguish distribution name, minimum Python version, owner paths and callable names. The import package is `app` independently of the distribution name. If you keep another name, update `src/app/`, `module-name`, `.importlinter`, `tools/registry.py`, `tests/test_gates.py`, `gate_fixtures/` and the layout map together.
-- Keep the empty `__init__.py` files in the package, layer folders, `tests/` and `tools/`; Ruff's `INP001` checks for implicit namespaces.
-- Review each `approval:` in the ledger with maintainers. In particular, distinguish pytest's use of `assert` (`S101`) from the subprocess and banned-API permissions (`S603`, `TID251`) of the tools and gate harness. The per-file copyright check `CPY001` wants a copyright notice even in empty `__init__.py` files. An SPDX line alone does not satisfy it.
-- After filling the project metadata, run `uv sync`. In a new repository without a baseline, omit `tools/budget.py`. In a migration, run `uv run ruff check --fix <path>` for safe fixes before tackling the remaining diagnostics.
+1. **Follow the [installation steps](gates.md#the-gates)** for `python`. For a migration, format separately with `uvx ruff@0.17.6 format .` before installing. Merge any existing `pyproject.toml` and `Makefile` by hand.
+2. **Fill the metadata and bans.** The [sample fills](../templates/fixtures/python/sample-fills.json) distinguish distribution name, minimum Python version, owner paths and callable names. The import package is `app` regardless of distribution name. To rename it, update `src/app/`, `module-name`, `.importlinter`, `tools/registry.py`, `tests/test_gates.py`, `gate_fixtures/` and the layout map together.
+3. **Keep empty `__init__.py` files** in the package, layer folders, `tests/` and `tools/`. Ruff's `INP001` checks for implicit namespaces.
+4. **Run `uv sync`.** For a migration, apply safe fixes with `uv run ruff check --fix <path>` and review remaining findings. In a new repository without a baseline, omit `tools/budget.py`.
 
 ## Source root and edge file
 
-Use `__all__` for re-exports from `__init__.py`. Keep private modules and subpackages distinct from public value names: `from app.server.features.billing import total` can register an import of `billing.total` if `total` is also a module. A private `_total.py` avoids the ambiguity. See the [tally edge](../templates/fixtures/python/sample/src/app/features/tally/__init__.py).
+**Public names:** re-export through `__all__` in `__init__.py`, as in the [tally edge](../templates/fixtures/python/sample/src/app/features/tally/__init__.py). Give private modules and subpackages distinct names. If `total` is also a module, `from app.server.features.billing import total` can register an import of `billing.total`. Use `_total.py` instead.
 
-`pkgutil.iter_modules` plus `importlib.import_module` can leave basedpyright reporting `reportAny` and import-linter seeing only the parent package. Instead adapt the [generator constants](../templates/python/tools/registry.py) for the filename, export and registry name. Regenerate with `uv run python tools/registry.py`. The generated imports go through feature packages, not `_command.py`. A missing re-export can surface as `reportAttributeAccessIssue`.
+**Discovery:** set the filename, export and registry name in the [generator](../templates/python/tools/registry.py). Run `uv run python tools/registry.py`. Generated imports go through feature packages, not `_command.py`. For `reportAttributeAccessIssue`, check for a missing re-export. Avoid `pkgutil.iter_modules` with `importlib.import_module`: basedpyright can flag `reportAny` while import-linter sees only the parent package.
 
-For two runtimes in one installation, use subpackages such as `src/app/server/` and `src/app/worker/`. For separately deployed runtimes, consider uv workspace members at `packages/<runtime>/src/<runtime>/` and a separate contract member.
+**Multiple runtimes:** use subpackages such as `src/app/server/` and `src/app/worker/` for one installation. For separate deployments, consider uv workspace members at `packages/<runtime>/src/<runtime>/` plus a separate contract member.
 
 ## Ceiling
 
-On upgrades, inspect Ruff's installed rules and resolved settings:
+Review each `approval:` in the [ledger](../SPECIFICATION.md#lint-ceiling-and-ledger) with maintainers. Separate pytest's `assert` permission (`S101`) from subprocess and banned-API permissions for tools and gate tests (`S603`, `TID251`). `CPY001` requires a copyright notice even in empty `__init__.py` files. An SPDX line alone doesn't count.
+
+On upgrades, compare Ruff's installed rules with resolved settings:
 
 ```sh
 uv run ruff rule --all --output-format json
 uv run ruff check --show-settings
 ```
 
-Filter the JSON by `status == "Stable"`. A `preview` value of `false` also matches removed rules. Compare with `linter.rules.enabled` for representative source and tests. `ALL` gains new rules on upgrades, including framework groups such as `DJ`, `FAST` and `PD`. Check plugin-specific options as well. For basedpyright, use the diagnostic settings table for `all` rather than assuming it includes discouraged rules.
-
-At the kit versions, `PLR0915` counts statements; there is no separate line-count lint for files or functions. Check `C901`, `PLR0912`, `PLR0913`, `PLR0917` and `PLR0911` separately when auditing the [ledger](../SPECIFICATION.md#lint-ceiling-and-ledger). `PLR1702` for nesting is preview.
+- Filter by `status == "Stable"`. `preview: false` also matches removed rules. Compare with `linter.rules.enabled` for representative source and tests.
+- Check plugin options and newly enabled rules under `ALL`, including framework groups such as `DJ`, `FAST` and `PD`.
+- `PLR0915` counts statements. The kit version has no separate file or function line-count lint. Check `C901`, `PLR0912`, `PLR0913`, `PLR0917` and `PLR0911` separately. `PLR1702` for nesting is preview.
+- Check basedpyright's diagnostic settings table: don't assume `all` includes discouraged rules.
 
 ## Known collisions
 
@@ -71,9 +72,15 @@ forbidden_modules =
 
 ## Bans
 
-Ruff's `TID251` behaves differently for module and attribute names. `os.environ` catches `os.environ.get(...)`; `datetime.datetime.now` catches `datetime.now()` after `from datetime import datetime`. A module key such as `subprocess` rejects the import, not every later `subprocess.run(...)` expression.
+Keep each `banned-api` message, the owner's `per-file-ignores` entry and its [fixture](../templates/python/gate_fixtures/bans/) together. The [gate tests](../templates/python/tests/test_gates.py) use `gate_fixtures/bans/<key>.py`.
 
-Keep each `banned-api` message, the owner's `per-file-ignores` entry and the corresponding [fixture](../templates/python/gate_fixtures/bans/) together. The [gate tests](../templates/python/tests/test_gates.py) use `gate_fixtures/bans/<key>.py`. Ignoring `TID251` exempts the file from **every** such ban. Use one narrow owner file and add a separate check if an owner could cross another owner's boundary.
+Test the key you chose for Ruff's `TID251`:
+
+- `os.environ` catches `os.environ.get(...)`.
+- `datetime.datetime.now` catches `datetime.now()` after `from datetime import datetime`.
+- `subprocess` rejects the module import, not every later `subprocess.run(...)` expression.
+
+Ignoring `TID251` exempts the file from **every** such ban. Isolate the owner in one small file and add a separate check if it could use another owner's API.
 
 ## Comment check
 
@@ -87,12 +94,16 @@ Each `#` line is a separate node, including `# noqa` and `# type: ignore`. Docst
 
 ## Baseline
 
-Run `uv run python tools/budget.py record`, `uv run python tools/budget.py` to check, and `uv run python tools/budget.py finish` at zero. Read the [budget script](../templates/python/tools/budget.py) and [cleanup precautions](gates.md#the-baseline). Stage what `record` writes before checking: the script compares basedpyright's baseline with the Git index.
+1. Record with `uv run python tools/budget.py record`. **Stage the result**: the [budget script](../templates/python/tools/budget.py) compares basedpyright's baseline with the Git index.
+2. Check with `uv run python tools/budget.py`.
+3. At zero, review the [cleanup precautions](gates.md#the-baseline). `uv run python tools/budget.py finish` also removes the entire `.basedpyright/` directory.
 
-- `.basedpyright/baseline.json` comes from `--writebaseline`. `finish` removes the entire `.basedpyright/` directory.
-- `.importlinter` records `ignore_imports` under the affected contract. Updating paths during a move means renaming **dotted module names** here, not filesystem paths.
-- `budget.txt` counts Ruff codes, comment matches and Vulture findings. The script uses Ruff's `concise` and ast-grep's `short` output to avoid the `Any` returned by `json.loads` under `reportAny`.
-- Rename filesystem paths in the type baseline, `budget.txt` and `size-limits.txt` when moving files.
+When moving files:
+
+- Rename **dotted module names** in `.importlinter` under the affected contract's `ignore_imports`.
+- Rename filesystem paths in `.basedpyright/baseline.json` (from `--writebaseline`), `budget.txt` and `size-limits.txt`.
+
+`budget.txt` counts Ruff codes, comment matches and Vulture findings. The script uses Ruff's `concise` and ast-grep's `short` output to avoid the `Any` returned by `json.loads` under `reportAny`.
 
 ## Dead code
 
@@ -100,7 +111,7 @@ Run `uv run python tools/budget.py record`, `uv run python tools/budget.py` to c
 
 ## Mutation tool
 
-For [Test value](gates.md#the-check-command), pin mutmut in the `dev` group and configure it in `pyproject.toml`:
+For [Test value](gates.md#the-check-command), pin mutmut in the `dev` group and configure it in `pyproject.toml` (example: 3.10.0):
 
 ```toml
 [tool.mutmut]

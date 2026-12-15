@@ -8,7 +8,7 @@ Choose what you want to use:
 
 ## Use the agent skills
 
-Use the [README commands](README.md#try-it-on-your-next-change) for the latest version. To pin a release, set `DUNST_SHA` to a reviewed commit’s full 40-character lowercase SHA and run the command for the skill you want:
+For the latest version, see the install commands for [dunst](README.md#try-it-on-your-next-change) and [dunstify](README.md#adopt-dunst-across-a-project). To pin a release, set `DUNST_SHA` to a reviewed commit’s full 40-character lowercase SHA and run the command for the skill you want:
 
 ```sh
 npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunst --gitignore
@@ -25,18 +25,20 @@ If your agent can’t restrict automatic invocation, register only `dunst` for a
 
 ## Apply a kit
 
-For an **existing project**, [record current behavior](adoption/pins.md) and [compare your checks with the kit](adoption/gates.md) before copying anything. Review scenario files before running them: they can execute shell commands and read files. Work in a clean Git worktree because the installer can leave a partial copy if interrupted.
+### Get the files
 
-### 1. Copy the files
-
-From the directory where you want the new project, point `DUNST` at a local checkout or [verified snapshot](#install-or-verify-a-snapshot). If you don’t have either, start with:
+Set `DUNST` to the absolute path of a local checkout or [verified snapshot](#install-or-verify-a-snapshot). If you don’t have either, run this outside your project:
 
 ```sh
 git clone https://github.com/drsh4dow/dunst.git
 DUNST="$PWD/dunst"
 ```
 
-For a new project, run:
+### 1. Copy the kit
+
+For an **existing project**, [record current behavior](adoption/pins.md) and [compare your checks with the kit](adoption/gates.md) before copying anything. Review scenario files before running them: they can execute shell commands and read files. Work in a clean Git worktree because the installer can leave a partial copy if interrupted.
+
+For a **new project**, run:
 
 ```sh
 app="$PWD/my-service"
