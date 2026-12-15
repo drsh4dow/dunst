@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { Files, Language } from "./box.ts";
 
 export type Model = { id: string; thinking: string; command: readonly string[] };
@@ -12,15 +12,21 @@ export type Turn = { reply: Reply; feedback: Feedback; elapsedMs: number };
 export type Budget = { turns: number; ms: number };
 
 function ask(model: Model, prompt: string, ms: number): Reply {
+	if (ms <= 0) throw Error("assignment deadline reached");
+	if (!model.command[0]) throw Error("missing adapter command");
 	const cwd = mkdtempSync(join(tmpdir(), "session-"));
 	try {
-		const [tool, ...args] = model.command;
-		const result = spawnSync(tool!, [...args, model.id, model.thinking], {
+		const supervisor = join(import.meta.dir, "transport.py");
+		const extension = process.env["MODEL_PROVIDER_EXTENSION"];
+		const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: cwd };
+		if (extension) env["MODEL_PROVIDER_EXTENSION"] = resolve(extension);
+		const result = spawnSync("/usr/bin/python3", ["-IS", supervisor, ...model.command, model.id, model.thinking], {
 			cwd,
+			env,
 			input: prompt,
 			encoding: "utf8",
 			timeout: ms,
-			killSignal: "SIGKILL",
+			killSignal: "SIGTERM",
 			maxBuffer: 1048576,
 		});
 		if (result.status !== 0)
