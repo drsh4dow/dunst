@@ -1,13 +1,23 @@
 # Python roadmap measurements
 
-Call `evolution(steps)` once per variant, in roadmap order, including failures. Supply the trial’s source maps and grades, task ID, whole-attempt usage and `probeCount`: the number of frozen external probes run (task checks, baseline regressions and prior accepted checks, including reruns). The caller owns the frozen baseline, identical roadmap, fresh contexts and independent grading. Run `bun test ./lab/evolution` for synthetic checks.
+Call `evolution(steps)` once per variant in roadmap order, **including failures**. Supply source maps, grades, task ID, whole-attempt usage and `probeCount`. Count frozen external probe executions (task, baseline and prior accepted checks, including reruns), not coverage. Use a frozen baseline, identical roadmap, fresh contexts and independent grading. Synthetic checks: `bun test ./lab/evolution`.
 
-`baseline` measures the first `initial`. Each later `initial` must exactly match the last successful `files`, or the baseline if none succeeded. The evaluator rejects drift, inaccurate change lists, edits outside Python source, contradictory successes and invalid resource values. It does not execute the submitted application.
+`baseline` measures the first `initial`. Each subsequent `initial` must equal the last successful `files` or, before any success, the baseline. The evaluator rejects drift, inaccurate change lists, edits outside Python source, contradictory successes and invalid resource values without executing the app.
 
-- `steps` shows each attempt’s grade, changed paths, findings, usage and times, plus the **accepted** source after that attempt. `cumulative` covers the prefix through that step; `totals` covers the entire sequence. Success rate uses all attempts. Cost and input/output tokens per success charge failures too. No successes makes ratios null; missing usage makes that resource’s sum and ratio null. Agent and final verification milliseconds are separate.
-- `violations` totals reported findings, not unique defects; only the caller’s applicable rules are measured. `regressions` counts failed regression probes; `regressionRate` is the fraction of attempts with any. Probe counts are executions, not coverage. Frozen tests and exception ledgers cannot be edited, so their growth and edits are zero by design. `obsoleteRemoval` records the full retirement grade only if `show` previously landed. Without an opportunity to remove it the measure is null, even if the repository meets the final requirement. Deleting files is not proof of removal.
-- Source growth is net files and physical lines from baseline, including generated files. `retouched` lists paths changed by this and an earlier accepted step. `sharedFiles` maps each such path to its accepted touch count, including creation and deletion. This measures overlap, not actual merge conflicts.
-- `duplicateTriples` counts occurrences after the first of each overlapping three-line window within a file, comparing across the whole snapshot after trimming lines and dropping blanks and lines starting with `#`. `thinForwarders` counts undecorated synchronous functions with only required positional parameters whose sole statement returns a call to a name or dotted name with exactly those arguments unchanged and in order, including zero arguments.
-- `suppressionComments` counts Python comments starting with `noqa`, `nosec`, `type: ignore`, `pyright: ignore`, `ruff: noqa`, `pylint: disable`, `fmt: off/skip` or `pragma: no cover`, case-insensitively. The parser uses `python -IS`; if a file cannot be parsed or tokenized, `unparsed` lists it and both syntax-based counts are null.
+## Attempts and accepted changes
 
-These signals nominate code for review. Repetition can be intentional, forwarding can enforce a boundary, and a directive need not evade a gate. A short, dependent sequence cannot establish maintainability or policy superiority.
+- `steps` reports grades, changed paths, findings, usage, separate agent and final verification milliseconds, and **accepted** source metrics after each attempt. `cumulative` covers all steps so far; `totals` covers the sequence.
+- Success rate and cost/input/output per success include failed attempts. Per-success ratios are null without successes. Missing usage makes that resource’s sum and ratio null.
+- `violations` counts findings under applicable rules, not unique defects. `regressions` counts failed regression probes; `regressionRate` is the fraction of attempts with any.
+- `obsoleteRemoval` reports the full retirement grade only if `show` previously landed; otherwise null, even if the final requirement holds. File deletion doesn’t prove removal.
+- Growth counts net files and physical lines since baseline, including generated files. Frozen test growth and exception ledger edits are zero by design. `retouched` lists paths changed by this and earlier accepted steps. `sharedFiles` counts accepted touches per repeated path, including creation and deletion. Overlap doesn’t imply merge conflicts.
+
+## Source signals
+
+- `duplicateTriples`: repeated occurrences after the first across the snapshot. Form overlapping three-line windows within files after trimming lines and dropping blanks and lines starting with `#`.
+- `thinForwarders`: undecorated synchronous functions with only required positional parameters (including none). Their sole statement returns a call to a name or dotted name with exactly those arguments unchanged and in order.
+- `suppressionComments`: Python comments starting with `noqa`, `nosec`, `type: ignore`, `pyright: ignore`, `ruff: noqa`, `pylint: disable`, `fmt: off/skip` or `pragma: no cover`, case-insensitive.
+
+If `python -IS` fails to parse or tokenize even one file, `unparsed` lists affected paths and both syntax-based counts are null.
+
+Review matches: repetition can be intentional, forwarding can enforce boundaries and directives needn’t evade gates. Short dependent sequences can’t establish maintainability or policy superiority.
