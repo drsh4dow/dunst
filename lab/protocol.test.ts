@@ -37,8 +37,25 @@ test("an interrupted study replays finished outcomes, not paid attempts", () => 
 	}
 });
 
+test("a lost receipt cannot silently bill a second request", () => {
+	const root = mkdtempSync(join(tmpdir(), "lost-"));
+	try {
+		const manifest = { runs: [{ id: "a" }, { id: "b" }] };
+		const once = journal(root, manifest);
+		once("a", () => 1);
+		once("b", () => 2);
+		rmSync(join(root, "a"), { recursive: true });
+		expect(() => journal(root, manifest)).toThrow("missing earlier receipt");
+		rmSync(join(root, "b"), { recursive: true });
+		rmSync(join(root, "b.claim"));
+		expect(() => journal(root, manifest)("a", () => 3)).toThrow("ambiguous");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("counterbalance a complete fixed assignment list; keep validation sealed", async () => {
-	for (const study of ["architecture", "policy", "evolution"] as const) {
+	for (const study of ["architecture", "policy", "evolution", "replication"] as const) {
 		const runs = assignments(study);
 		expect(new Set(runs.map((r) => r.id)).size).toBe(runs.length);
 		const pairs = Array.from(Map.groupBy(runs, (r) => r.pair).values());

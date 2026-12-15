@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Usage } from "./agent.ts";
-import { analyze, type Row } from "./analysis/index.ts";
+import { analyze, architecture, describe, type Row } from "./analysis/index.ts";
 import { journal } from "./journal.ts";
 import { adapter, freeze, studies, taskFor, type Assignment, type Study } from "./protocol.ts";
 import { trial, type Task } from "./trial.ts";
@@ -120,13 +120,13 @@ async function execute(study: Study, out: string, heldout?: string) {
 		return;
 	}
 	save("rows", rows);
-	const report = analyze(rows, manifest.minimumEffect);
-	save("analysis", report);
 	if (study === "policy") {
+		const report = analyze(rows, manifest.minimumEffect);
+		save("analysis", report);
 		const selected = studies.policy.arms[report.decision === "accept" ? 1 : 0];
 		save("selection", { revision: manifest.revision, decision: report.decision, selected, issues: report.issues });
 		console.log(report.decision, selected, report.issues);
-	}
+	} else save("analysis", study === "architecture" ? architecture(rows) : describe(rows));
 }
 
 if (import.meta.main) {
