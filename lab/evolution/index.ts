@@ -120,6 +120,8 @@ export function evolution(steps: readonly Step[]) {
 	let current = baseline;
 	const touches = new Map<string, number>();
 	let successes = 0;
+	let showLanded = false;
+	let obsoleteRemoval: boolean | null = null;
 	const findings = { violations: 0, regressions: 0, stepsWithRegression: 0 };
 	const work = { durationMs: 0, verificationMs: 0, probeCount: 0 };
 	const usage: Pick<Step, "cost" | "input" | "output"> = { cost: 0, input: 0, output: 0 };
@@ -127,6 +129,8 @@ export function evolution(steps: readonly Step[]) {
 	const history = steps.map((step, index) => {
 		validate(step, accepted);
 		const retouched: string[] = [];
+		if (step.task === "show" && step.success) showLanded = true;
+		if (step.task === "retire-show" && showLanded) obsoleteRemoval = step.success;
 		if (step.success) {
 			successes++;
 			accepted = step.files;
@@ -175,7 +179,7 @@ export function evolution(steps: readonly Step[]) {
 				lineGrowth: current.lines - baseline.lines,
 				testLineGrowth: 0,
 				exceptionEdits: 0,
-				obsoleteRemoval: null,
+				obsoleteRemoval,
 			},
 		};
 	});

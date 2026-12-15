@@ -73,6 +73,14 @@ test("failed submissions spend budget and incur findings but never land", () => 
 	expect(JSON.parse(JSON.stringify(result))).toEqual(result);
 });
 
+test("retirement measures an actual opportunity, not an absent feature", () => {
+	const show = { ...first, task: "show" };
+	const retire = { ...last, task: "retire-show" };
+	expect(evolution([show, retire]).totals.obsoleteRemoval).toBe(true);
+	expect(evolution([show, { ...retire, success: false }]).totals.obsoleteRemoval).toBe(false);
+	expect(evolution([first, retire]).totals.obsoleteRemoval).toBeNull();
+});
+
 test("a successful refusal counts without touching the source", () => {
 	const refusal = { ...first, task: "conflict", initial: first.files, changed: [] };
 	const result = evolution([first, refusal]);
