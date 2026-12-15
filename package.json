@@ -22,13 +22,72 @@
 		"test:kits:python": "sh tools/test.sh ./templates/python.test.ts ./templates/python-collisions.test.ts",
 		"test:kits:rust": "sh tools/test.sh ./templates/rust.test.ts ./templates/rust-collisions.test.ts",
 		"pilot": "bun pilot/run.ts",
-		"gates": "bun run --parallel expiry file-size width markdown fmt:check lint typecheck",
-		"check": "bun run --parallel expiry file-size width markdown fmt:check lint typecheck test"
+		"verify-workspace": "node tools/workspace.mjs",
+		"gates": "node tools/workspace.mjs gates",
+		"check": "node tools/workspace.mjs check"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.5",
+		"nx": "24.1.1",
 		"oxfmt": "0.82.0",
 		"oxlint": "1.96.0",
 		"typescript": "7.0.2"
+	},
+	"nx": {
+		"includedScripts": [
+			"expiry",
+			"file-size",
+			"width",
+			"markdown",
+			"fmt:check",
+			"lint",
+			"typecheck",
+			"test:scripts",
+			"test:pilot",
+			"test:lab",
+			"test:kits"
+		],
+		"targets": {
+			"gates": {
+				"executor": "nx:noop",
+				"dependsOn": [
+					"expiry",
+					"file-size",
+					"width",
+					"markdown",
+					"fmt:check",
+					"lint",
+					"typecheck"
+				]
+			},
+			"test:scripts": {
+				"dependsOn": [
+					"gates"
+				]
+			},
+			"test:pilot": {
+				"dependsOn": [
+					"gates"
+				]
+			},
+			"test:lab": {
+				"dependsOn": [
+					"gates"
+				]
+			},
+			"test:kits": {
+				"dependsOn": [
+					"gates"
+				]
+			},
+			"check": {
+				"executor": "nx:noop",
+				"dependsOn": [
+					"test:scripts",
+					"test:pilot",
+					"test:lab"
+				]
+			}
+		}
 	}
 }
