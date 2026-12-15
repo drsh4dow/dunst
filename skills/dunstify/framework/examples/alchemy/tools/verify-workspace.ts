@@ -1,4 +1,3 @@
-import type { InputDefinition } from "nx/src/config/workspace-json-project-json.js";
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import process, { env } from "node:process";
@@ -12,9 +11,11 @@ type Named<Value> = Readonly<Record<string, Value>>;
 
 type Names = ReadonlyArray<string>;
 
+type Input = Named<boolean | Names | string> | string;
+
 interface Target {
 	readonly after?: Names;
-	readonly cache?: { readonly inputs: ReadonlyArray<string | InputDefinition>; readonly outputs: Names };
+	readonly cache?: { readonly inputs: ReadonlyArray<Input>; readonly outputs: Names };
 	readonly command?: string;
 	readonly script?: string;
 }
@@ -39,9 +40,9 @@ interface ResolvedTarget {
 	readonly dependsOn?: unknown;
 	readonly executor: string;
 	readonly inputs?: unknown;
-	readonly outputs?: unknown;
 	readonly metadata?: { readonly scriptContent?: string };
 	readonly options: unknown;
+	readonly outputs?: unknown;
 }
 
 interface ResolvedProject {
@@ -60,9 +61,27 @@ interface Inventory {
 }
 
 const manifest = /(?:^|\/)(?:package\.json|Cargo\.toml|pyproject\.toml|project\.json|nx\.json)$/u;
+const none = 0;
 
 const compare = (actual: Names, expected: Names, label: string): void => {
 	deepStrictEqual(actual.toSorted(), expected.toSorted(), label);
+};
+
+const verifyCache = (
+	{ id, tag }: { readonly id: string; readonly tag: string },
+	{ cache, command = "", script = "" }: Target,
+	target: ResolvedTarget,
+): void => {
+	if (cache) {
+		ok(id !== "gates" && id !== "check" && (script || command), `${tag}: must run uncached`);
+		ok(Array.isArray(cache.inputs) && cache.inputs.length > none, `${tag}: missing cache inputs`);
+		ok(Array.isArray(cache.outputs), `${tag}: missing cache outputs`);
+		equal(target.cache, true, `${tag}: expected caching`);
+		deepStrictEqual(target.inputs, cache.inputs, `${tag}: cache inputs`);
+		deepStrictEqual(target.outputs, cache.outputs, `${tag}: cache outputs`);
+	} else {
+		equal(target.cache ?? false, false, `${tag}: must run uncached`);
+	}
 };
 
 const verify = ({ files, graph }: Inventory, { manifests, projects }: Contract): void => {
@@ -86,7 +105,8 @@ const verify = ({ files, graph }: Inventory, { manifests, projects }: Contract):
 			`${name}: dependencies`,
 		);
 
-		for (const [id, { command = "", script = "", after = [], cache }] of Object.entries(targets)) {
+		for (const [id, spec] of Object.entries(targets)) {
+			const { after = [], command = "", script = "" } = spec;
 			const tag = `${name}:${id}`;
 			const target: ResolvedTarget | undefined = project.data.targets[id];
 
@@ -97,16 +117,7 @@ const verify = ({ files, graph }: Inventory, { manifests, projects }: Contract):
 			}
 
 			deepStrictEqual(target.dependsOn ?? [], after, `${tag}: prerequisites`);
-			if (cache) {
-				ok(id !== "gates" && id !== "check" && (script || command), `${tag}: must run uncached`);
-				ok(Array.isArray(cache.inputs) && cache.inputs.length > 0, `${tag}: missing cache inputs`);
-				ok(Array.isArray(cache.outputs), `${tag}: missing cache outputs`);
-				equal(target.cache, true, `${tag}: expected caching`);
-				deepStrictEqual(target.inputs, cache.inputs, `${tag}: cache inputs`);
-				deepStrictEqual(target.outputs, cache.outputs, `${tag}: cache outputs`);
-			} else {
-				equal(target.cache ?? false, false, `${tag}: must run uncached`);
-			}
+			verifyCache({ id, tag }, spec, target);
 			equal(target.continuous ?? false, false, `${tag}: must finish before dependents run`);
 			deepStrictEqual(target.configurations ?? {}, {}, `${tag}: unexpected overrides`);
 
@@ -145,7 +156,6 @@ const maxBuffer = 16_777_216;
 const firstArgument = 2;
 const failure = 1;
 const success = 0;
-const none = 0;
 const one = 1;
 
 const environment = Object.fromEntries([
