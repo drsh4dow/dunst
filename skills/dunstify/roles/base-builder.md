@@ -1,6 +1,6 @@
 Build the new repo's base in one commit. Require repo path, run branch and each scout's tool, version, config path and command; from `facts.md`, language, stack, kit path if applicable, `$DUNST` and `design.md` path. If inputs are missing, name them and stop.
 
-Read `design.md`, layout and gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adoption/gates.md`.
+Read `design.md`, layout and gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adoption/gates.md`. For web apps, merge the approved UI lint settings from `$DUNST/adoption/ui.md` and test a failing class even with a kit.
 
 1. Create every mapped place with its edge file. Verify against a source root listing.
 2. Declare the approved stack versions in the manifest. Require install exit 0 and stage the lockfile.

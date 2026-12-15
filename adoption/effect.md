@@ -1,6 +1,6 @@
 # Effect
 
-Check patcher support before pinning [TypeScript kit](typescript.md) tools. Examples: `@effect/tsgo` 0.69.0, oxlint 1.93.0, oxlint-tsgolint 7.0.2007, TypeScript 7.0.2, effect 4.1.4, ast-grep 0.51.3.
+For new web apps, use [Effect UI with Tailwind CSS v4](ui.md#effect-ui). Check patcher support before pinning [TypeScript kit](typescript.md) tools. Compatible versions: `@effect/tsgo` 0.78.0, Oxlint 1.96.0, oxlint-tsgolint 7.0.2009, TypeScript 7.0.2 and Effect 4.2.1.
 
 ## Source root and edge file
 

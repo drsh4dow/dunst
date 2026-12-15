@@ -2,7 +2,72 @@
 
 ## Recommended stack
 
-**New [TypeScript](typescript.md) app:** consider shadcn/ui on UI SDK, `cn` and [`@shadcn/lint`](#lint-plugin). This React example uses Vite, `cn` 0.5.2 and `@ui-sdk/core` and `@ui-sdk/react` 0.1.0-beta.24:
+For new [TypeScript](typescript.md) web apps without a specified UI:
+
+- **Already using [Effect](effect.md):** [Effect UI](#effect-ui) with Effect UI Kit and Tailwind CSS v4.
+- **Otherwise:** [shadcn/ui on UI SDK](#shadcnui-on-ui-sdk) with React and Tailwind CSS v4.
+
+Keep existing apps on their current stack. [Baseline](gates.md#the-baseline) new lint findings before migration.
+
+## Effect UI
+
+[Effect UI](https://ui.effect.website/) ships in `effect` from 4.2.0. Its APIs are experimental. Flag that at design review and pin the version. For Vite:
+
+```sh
+bun add --exact effect@4.2.1
+bun add -d --exact vite@8.4.1 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 eslint-plugin-better-tailwindcss@4.12.0
+```
+
+Add `tailwindcss()` from `@tailwindcss/vite` to Vite’s plugins. Import `src/index.css` from the browser entry. Define semantic colors instead of exposing the default palette:
+
+```css
+@import "tailwindcss";
+@theme {
+	--color-*: initial;
+	--color-action: #3b2f78;
+	--color-on-action: #fff;
+}
+```
+
+- Mount with `BrowserHost` from `effect/ui/html`. Keep the model, messages, pure `update` and view in the feature. Return commands for effects. Test message order with `Story` and interactions with `HtmlPlay`.
+- Style `effect/ui/kit` parts once. Expose typed variants, not caller-supplied classes. Use complete utilities (`h.button.class("bg-action text-on-action")`) and state variants like `data-checked:bg-action`. See `node_modules/effect/ai-docs/src/90_ui/11_kit/20_styled-wrappers.ts`.
+
+### Effect UI lint
+
+With [patched Oxlint](effect.md#patch-oxlint), review `allowedExperimentalApis: ["effect/ui"]` in the browser’s `@effect/language-service` options. This permits UI use, not leaks from stable exports. Keep UI types out of shared contracts.
+
+`@shadcn/lint` 0.2.5 misses ordinary `.class()` and `.style()` calls. For the browser runtime, merge these [Oxlint settings](../templates/typescript/oxlint.config.ts) and rules instead:
+
+```json
+{
+	"jsPlugins": ["eslint-plugin-better-tailwindcss"],
+	"settings": {
+		"better-tailwindcss": {
+			"entryPoint": "src/index.css",
+			"selectors": [{ "kind": "callee", "name": "^(class|classNames)$", "match": [{ "type": "strings" }] }]
+		}
+	},
+	"rules": {
+		"better-tailwindcss/no-unknown-classes": "error",
+		"better-tailwindcss/no-concatenated-classes": "error",
+		"better-tailwindcss/no-conflicting-classes": "error",
+		"better-tailwindcss/no-restricted-classes": [
+			"error",
+			{
+				"restrict": [
+					{ "pattern": "\\[[^\\[\\]]+\\][^:]*$", "message": "Use a theme token instead of an arbitrary value." }
+				]
+			}
+		]
+	}
+}
+```
+
+Verify `h.button.attr("type", "button").class("bg-red-500")` fails against this theme and `bg-action` passes. Test `p-[13px]` and interpolated names too. These rules don’t enforce component variants or ban inline styles.
+
+## shadcn/ui on UI SDK
+
+This React example uses Vite, `cn` 0.5.2 and `@ui-sdk/core` and `@ui-sdk/react` 0.1.0-beta.24:
 
 ```sh
 npx shadcn@4.24.1 init --base ui-sdk --template vite --name my-app --preset nova --no-monorepo
@@ -10,9 +75,9 @@ npx shadcn@4.24.1 init --base ui-sdk --template vite --name my-app --preset nova
 
 Other templates: `next`, `start`, `react-router`, `laravel`, `astro`. Without `--preset` and `--no-monorepo`, unattended runs can exit 0 without writing files. Verify `components.json`, `src/components/ui/button.tsx` and the `cn` re-export in `src/lib/utils.ts`.
 
-**Existing apps:** keep the component library and base. On Tailwind v3 keep `tailwind-merge`; `cn` requires v4. On v4 [baseline](gates.md#the-baseline) plugin findings. If switching from `clsx` and `tailwind-merge`, run `npx shadcn@4.24.1 migrate cn`, compare merged classes and commit separately.
+On Tailwind v3 keep `tailwind-merge`; `cn` requires v4. If switching from `clsx` and `tailwind-merge`, run `npx shadcn@4.24.1 migrate cn`, compare merged classes and commit separately.
 
-## Lint plugin
+### Lint plugin
 
 `@shadcn/lint` 0.2.5 requires Tailwind v4, Node 20.19+ and Oxlint 1.80+ or ESLint 9.30+. Merge into the [kit config](../templates/typescript/oxlint.config.ts) without replacing plugins, rules or overrides. Review narrowings and overrides under the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger):
 
