@@ -15,8 +15,8 @@ export type Row = {
 	input: number | null;
 	output: number | null;
 	cost: number | null;
-	durationMs: number;
-	verificationMs: number;
+	durationMs: number | null;
+	verificationMs: number | null;
 };
 
 type Pair = { control: Row; treatment: Row };
@@ -41,7 +41,8 @@ function validate(row: Row) {
 		throw new Error(`Invalid assignment or grade: ${row.id}`);
 	for (const key of resources) {
 		const value = row[key];
-		if (value === null && key !== "durationMs" && key !== "verificationMs") continue;
+		if (value === null && (row.failure === "incomplete" || (key !== "durationMs" && key !== "verificationMs")))
+			continue;
 		if (
 			value === null ||
 			!Number.isFinite(value) ||

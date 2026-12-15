@@ -24,6 +24,11 @@ test("an interrupted study replays finished outcomes, not paid attempts", () => 
 			}),
 		).toThrow("lost");
 		expect(() => resume("c", execute)).toThrow("ambiguous");
+		expect(resume("c", execute, () => null)).toBeNull();
+		const replay = create();
+		expect(replay("a")).toBe(1);
+		expect(replay("b")).toBe(2);
+		expect(replay("c", execute)).toBeNull();
 		writeFileSync(join(root, "a/result.json"), "{}");
 		expect(() => create()("a", execute)).toThrow("invalid record");
 		expect(calls).toBe(2);
