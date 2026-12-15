@@ -12,5 +12,6 @@
 		"types": ["bun"],
 		"skipLibCheck": true
 	},
-	"include": ["pilot/**/*.ts", "oxlint.config.ts"]
+	"include": ["pilot/**/*.ts", "lab/**/*.ts", "oxlint.config.ts"],
+	"exclude": ["lab/corpus/*/*/src"]
 }
