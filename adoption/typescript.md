@@ -26,12 +26,20 @@ Use package subpaths with extensions (`#src/client/config/index.ts`); `import/no
 
 ## Ceiling
 
-Review `ignorePaths`, `approvedOffs`, `approvedNarrowings` and `approvedExemptions` with maintainers under [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger). The [oxlint config](../templates/typescript/oxlint.config.ts) builds settings from these entries and reasons.
+Review `ignorePaths`, `approvedOffs`, `approvedNarrowings` and `approvedExemptions` with maintainers under [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger). The [oxlint config](../templates/typescript/oxlint.config.ts) builds settings from these entries and reasons. Kit approvals don't transfer. When keeping a custom config, review each proposed change separately and port only approved entries with their reasons.
 
 - **Presets:** check resolved source and test rules. Cloudflare delegates some `.ts` correctness checks to the compiler. `presetLooseningsUndone` restores relaxed rules including exhaustiveness. The config ignores itself: oxlint requires a default export forbidden by `import/no-default-export`.
 - **Plugins:** `quality` covers much of [anti-slop](../templates/typescript/tools/oxlint/anti-slop/UPSTREAM.md). `no-module-mocking` recognizes `vi` and `jest`, not Bun. Scope `jest` to Bun tests or `vitest` to Vitest tests; global `vitest/require-hook` can flag app code. Consider `react-perf`, `nextjs` or `vue` where relevant. Check `.tsx` coverage when expanding `.ts` globs.
 - **Counts:** compare `scope` and `category` from `node_modules/.bin/oxlint --rules --format=json` with `number_of_rules` from `node_modules/.bin/oxlint --format=json src`. Recount after upgrades, accounting for presets, JS plugins, exclusions and overrides. Original sample: 652 rules, four more with `usesEffect`.
 - **Compiler:** `typeAware` and `typeCheck` use `oxlint-tsgolint`. Verify a type mismatch reports `typescript(TS2322)` before dropping `tsc`.
+
+### Check declarations and constructors
+
+On adoption and every upgrade, run these checks even if you maintain your own config:
+
+1. Run `node_modules/.bin/oxlint --print-config`. Check the base rules and all matching overrides for representative source and test paths. Verify `eslint/one-var: ["error", "never"]` (printed as `"one-var": ["deny", "never"]`). If missing, seek approval for the ledger entry. Merging declarations can move work across a guard.
+2. Lint temporary files in **both** paths before formatting. Two adjacent `const` statements must pass. Joining them with a comma must report `eslint(one-var)`. Check `new URL("https://example.org")` passes and dropping `new` reports `eslint(new-cap)`. Check the rule names, not just the exit code.
+3. Keep the [paired gate tests](../templates/typescript/tools/gates.test.ts) in sync with local globs. For Effect, also [probe direct schema calls](effect.md#schema-calls).
 
 ## Known collisions
 
