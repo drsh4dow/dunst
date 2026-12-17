@@ -69,6 +69,48 @@ test("initial adoption fills missing keys, keeps conflicting values and JSONC, a
 	}
 });
 
+test("the TypeScript kit adds the reference guidance once for a direct Effect dependency, never for tooling alone", () => {
+	const root = mkdtempSync(join(tmpdir(), "kit-"));
+	try {
+		const templates = join(import.meta.dir, "../templates");
+		const plain = readFileSync(join(templates, "typescript/AGENTS.md"), "utf8");
+		const section = readFileSync(join(templates, "effect-agents.md"), "utf8");
+		expect(readFileSync(join(templates, "../examples/alchemy/AGENTS.md"), "utf8")).toContain(section);
+		for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "tooling"]) {
+			const repo = join(root, field);
+			Bun.spawnSync(["git", "init", "-q", repo]);
+			const manifest = field === "tooling" ? { devDependencies: { "@effect/tsgo": "0.78.0" } } : { [field]: { effect: "4.2.1" } };
+			writeFileSync(join(repo, "package.json"), JSON.stringify(manifest));
+			for (const status of ["copied", "same"]) {
+				const result = Bun.spawnSync(["bun", kit, "typescript", repo]);
+				expect(result.exitCode).toBe(0);
+				expect(result.stdout.toString()).toContain(`${status} AGENTS.md`);
+				expect(readFileSync(join(repo, "AGENTS.md"), "utf8")).toBe(field === "tooling" ? plain : `${plain}\n${section}`);
+			}
+		}
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
+
+test("Effect adoption keeps custom instructions and identifies the section to reconcile by hand", () => {
+	const repo = mkdtempSync(join(tmpdir(), "kit-"));
+	try {
+		Bun.spawnSync(["git", "init", "-q", repo]);
+		writeFileSync(join(repo, "package.json"), '{"dependencies":{"effect":"4.2.1"}}');
+		const agents = join(repo, "AGENTS.md");
+		for (const local of ["Run local checks.\n", "## Learning more about Effect\n\nRead our local examples.\n"]) {
+			writeFileSync(agents, local);
+			const result = Bun.spawnSync(["bun", kit, "typescript", repo]);
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout.toString()).toMatch(/^kept AGENTS\.md: .*effect-agents\.md/m);
+			expect(readFileSync(agents, "utf8")).toBe(local);
+		}
+	} finally {
+		rmSync(repo, { force: true, recursive: true });
+	}
+});
+
 test("unsupported template paths and symlinked destinations are rejected before copying anything", () => {
 	const root = mkdtempSync(join(tmpdir(), "kit-"));
 	try {

@@ -2,6 +2,12 @@
 
 Default new Effect applications to [Alchemy Core, Domain and AI](alchemy.md). For web apps, use [Effect UI with Tailwind CSS v4](ui.md#effect-ui). Check patcher support before pinning [TypeScript kit](typescript.md) tools. Compatible versions: `@effect/tsgo` 0.78.0, Oxlint 1.96.0, oxlint-tsgolint 7.0.2009, TypeScript 7.0.2 and Effect 4.2.1.
 
+## Project instructions
+
+For new and existing TypeScript projects using Effect, include [Learning more about Effect](../templates/effect-agents.md) once in the project's `AGENTS.md`, as in the [Alchemy reference](../examples/alchemy/AGENTS.md#learning-more-about-effect). Keep local guidance. If an equivalent section exists, merge missing instructions there rather than appending a second copy.
+
+The TypeScript kit includes the section when creating `AGENTS.md` if the root `package.json` already declares `effect` as a direct dependency. For a kept file, a workspace-only dependency or Effect added later, fold it in by hand. After install, verify both paths against the version each package resolves. Adapt paths for hoisted or nonstandard installs. If a release omits the guide or source, document the gap and a verified version-matched alternative where available.
+
 ## Source root and edge file
 
 Map services to [runtime and client boundaries](../SPECIFICATION.md#layout-map-and-allowed-imports):
