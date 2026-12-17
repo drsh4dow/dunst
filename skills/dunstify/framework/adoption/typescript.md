@@ -2,7 +2,7 @@
 
 ## Kit
 
-[TypeScript template](../templates/typescript/): [one runtime](../SPECIFICATION.md#shipped-kit-mapping), Bun 1.4.5, Node 26 and [pinned dependencies](../templates/typescript/package.json). Apply [Effect checks](effect.md) when using Effect. Choose the [web UI](ui.md#recommended-stack) after the application stack.
+[TypeScript template](../templates/typescript/): [one runtime](../SPECIFICATION.md#shipped-kit-mapping), Bun 1.4.5, Node 26 and [pinned dependencies](../templates/typescript/package.json). For Effect, include the [project instructions](effect.md#project-instructions) and apply the [Effect checks](effect.md#ceiling). Choose the [web UI](ui.md#recommended-stack) after the application stack.
 
 1. Check [tool coverage](gates.md#the-gates) before installing. For migrations, [pin](pins.md) stored and returned JSON bytes before fixes: `eslint/sort-keys` can reorder keys. Format separately with `bunx oxfmt@0.81.0`.
 2. Apply the `typescript` kit and [map the workspace](nx.md#map-the-work). Check `package.json` and `tsconfig.json` against merge rules. Resolve conflicts manually; keep project and gate tests. Run `bun install` and `node_modules/.bin/oxfmt` in the target.

@@ -53,6 +53,8 @@ bun "$DUNST/scripts/kit.ts" typescript "$app"
 
 `kit.ts` copies missing files from `templates/<language>/` (including dotfiles), root `nx.json`, `tools/verify-workspace.ts` and the four portable scripts. It doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other kit destinations exist except `.gitignore` and generated registries.
 
+For TypeScript projects using Effect, declare `effect` in the root `package.json` before copying if it belongs there. Otherwise merge the [Effect project instructions](adoption/effect.md#project-instructions) when adapting the kit.
+
 Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Merge `node_modules/` and `.nx/` into any kept `.gitignore`. Regenerate existing registries with the reported command; never edit them.
 
 **Without Bun (Python or Rust):** copy the template contents to the project root, `nx.json` and `tools/verify-workspace.ts` to the same relative paths, and `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` to `tools/`. Preserve existing files and merge manually.

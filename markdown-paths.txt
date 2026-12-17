@@ -18,3 +18,4 @@ lab/DECISIONS.md
 .pi/skills/verify-dunst/SKILL.md
 .pi/skills/verify-dunst/features/*
 templates/*
+examples/alchemy/AGENTS.md
