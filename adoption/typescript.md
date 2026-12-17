@@ -51,7 +51,7 @@ Try alternatives before claiming a collision:
 - `prefer-readonly-parameter-types` with `Bun.serve`: narrow the `fetch` parameter to `Readonly<Pick<Request, "json" | "url">>` if only those members are used.
 - `no-rest-spread-properties` and `prefer-object-spread`: copy explicitly or, if cloning is correct, use `Object.assign(structuredClone(value), { text })`.
 - `number-literal-case` with oxfmt: try decimal. `no-ternary` with `prefer-ternary`: try early return. Check `sort-imports` with oxfmt import sorting off and `dot-notation` with `noPropertyAccessFromIndexSignature` before relaxing either.
-- `value === globalThis.undefined` can satisfy `no-undefined`, `eqeqeq`, `no-typeof-undefined`, `no-null` and `strict-boolean-expressions` together. An awkward spelling isn't a collision.
+- `value === globalThis.undefined` can satisfy `no-undefined`, `eqeqeq`, `no-typeof-undefined`, `no-null` and `strict-boolean-expressions` together. That's evidence against a collision, not a reason to qualify `undefined` throughout the project. If qualification only serves lint, [review the rule](gates.md#the-ceiling).
 
 Requiring safety comments on assertions while banning comments effectively bans assertions. See the [cast fixture](../templates/typescript/tools/gates.test.ts).
 
