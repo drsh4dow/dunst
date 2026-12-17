@@ -34,7 +34,7 @@ console.log(JSON.stringify({ plugins: ["effecttsgo"], options: { typeAware: true
 ' > oxlint-effect.tmp && mv oxlint-effect.tmp oxlint-effect.json
 ```
 
-Empty `-c` bypasses project rules removed by upgrades. In `oxlint.config.ts`, add `"./oxlint-effect.json"` after the preset in `extends` to enable `effecttsgo` and type-aware mode. Rerun [TypeScript collision proofs](typescript.md#known-collisions).
+Empty `-c` bypasses project rules removed by upgrades. In `oxlint.config.ts`, import the generated config with `import effectRules from "./oxlint-effect.json" with { type: "json" };`. Add `effectRules` after the preset in `extends` to enable `effecttsgo` and type-aware mode. `extends` requires a config object, not a path. Rerun [TypeScript collision proofs](typescript.md#known-collisions).
 
 Set `diagnostics` to `false` in `tsconfig.json` so patched `tsc` doesn't repeat oxlint diagnostics:
 
@@ -59,7 +59,7 @@ const Path = Schema.Array(Point);
 export { Path, Point };
 ```
 
-Expect `eslint(new-cap)` on `Schema.Struct` without approval or with Effect off, but not with both enabled. Verify `S.Struct({})`, `Schema.Widget()`, `Make(1)` and `Factory.Create(2)` still trigger that rule. Check other diagnostics separately. For example, `effecttsgo/schema-number` rejects `Schema.Number` because it accepts non-finite values.
+Expect `eslint(new-cap)` on `Schema.Struct` without approval or with Effect off, but not with both enabled. Verify `S.Struct({})`, `Schema.Widget()`, `Make(1)` and `Factory.Create(2)` still trigger that rule. Check other diagnostics separately. Patched Oxlint flags both `Schema.Number` fields under `effecttsgo/schema-number` because they accept `NaN` and infinities. Use `Schema.Finite` where the domain requires finite numbers.
 
 ## Known collisions
 

@@ -7,7 +7,7 @@ description: Design, implement, refactor or review code in any repository. Use f
 
 Prioritize correctness and safety, then simplicity, changeability, agent efficiency and feedback speed.
 
-Read the project's constraints and nearest example. Trace one request from entry to observable effect. What mistake could the next contributor copy and still pass local checks? Design out the shortcut, then enforce what remains with types or a gate that names the fix.
+Read the project's constraints and nearest example. Trace one request from entry to observable effect. What mistake could pass checks and get copied? Design out the shortcut, then enforce what remains with types or a gate that names the fix.
 
 ## Place the change
 
@@ -28,6 +28,8 @@ Validate external input. Assert internal invariants. Bound work and define what 
 
 For example, replace two endpoints' stock checks and writes with one atomic `inventory.reserve(item, quantity)`. Race two requests for the last unit: one succeeds, one gets "out of stock" and zero remain.
 
-In review, show the failing case and where to fix it. In implementation, run checks and show which test catches the shortcut.
+Show the failure and fix site. Run checks and identify the regression test.
+
+Review lint-only aliases, layers, obscure expressions and reordering. Prefer clear, compliant fixes. Otherwise keep the rule, show the case and seek explicit approval for the narrowest ledger change.
 
 See [architecture and gates](framework/SPECIFICATION.md), [trade-offs](framework/PHILOSOPHY.md) and [terms](framework/GLOSSARY.md). Investigate wrappers with [shallow signals](framework/adoption/SHALLOW-SIGNALS.md) and duplication with the [copy scan](framework/adoption/COPY-SCAN.md).
