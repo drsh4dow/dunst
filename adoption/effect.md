@@ -44,6 +44,23 @@ Set `diagnostics` to `false` in `tsconfig.json` so patched `tsc` doesn't repeat 
 
 Oxlint reads `namespaceImportPackages`, `allowedUnstableApis` and other rule options from this entry.
 
+### Schema calls
+
+Enabling `usesEffect` doesn't grant a narrowing. With explicit maintainer approval, set `approveSchemaStruct` to `true`. The [ledger](../templates/typescript/oxlint.config.ts) then sets `approvedNarrowings["eslint/new-cap"]` to allow only the extra name `Schema.Struct` via `capIsNewExceptions: ["Schema.Struct"]`. Oxlint matches names, not imports. A local `Schema.Struct` also matches.
+
+On adoption and upgrades, including custom configs, run the [declaration and constructor checks](typescript.md#check-declarations-and-constructors). Lint [issue #15](https://github.com/drsh4dow/dunst/issues/15) in both source and test paths:
+
+```ts
+import { Schema } from "effect";
+
+const Point = Schema.Struct({ column: Schema.Number, row: Schema.Number });
+const Path = Schema.Array(Point);
+
+export { Path, Point };
+```
+
+Expect `eslint(new-cap)` on `Schema.Struct` without approval or with Effect off, but not with both enabled. Verify `S.Struct({})`, `Schema.Widget()`, `Make(1)` and `Factory.Create(2)` still trigger that rule. Check other diagnostics separately. For example, `effecttsgo/schema-number` rejects `Schema.Number` because it accepts non-finite values.
+
 ## Known collisions
 
 [Reproduce locally](gates.md#the-ceiling) before editing the ledger. Each spelling fails a different rule:
@@ -55,7 +72,7 @@ Oxlint reads `namespaceImportPackages`, `allowedUnstableApis` and other rule opt
 These are **not collisions**. Review needed idioms under [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger):
 
 - `eslint/no-underscore-dangle`: Effect's `_tag` discriminant.
-- `eslint/new-cap` and `unicorn/throw-new-error`: capitalized calls like `Schema.Struct(...)` and `Schema.TaggedError<X>()(...)`. Offer `{ "capIsNew": false }` for the first.
+- `eslint/new-cap` and `unicorn/throw-new-error`: review other capitalized calls like `Schema.TaggedError<X>()(...)` separately. Don't exempt a namespace.
 - `eslint/max-classes-per-file`: multiple tagged errors and services per module.
 - `eslint/no-redeclare`: schema and type sharing a name (`const Turn`, `type Turn`).
 - `eslint/func-names`: `Effect.gen(function* () {})`.
