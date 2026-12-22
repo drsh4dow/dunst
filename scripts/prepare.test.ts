@@ -3,18 +3,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-const manifest = {
-	name: "fixture",
-	packageManager: "bun@1.5.0",
-	engines: { node: "26.15.1" },
-	devDependencies: { turbo: "2.11.14" },
-};
+import manifest from "../package.json";
 
 function fixture(cwd: string, dir: "scripts" | "tools") {
 	mkdirSync(join(cwd, dir));
 	copyFileSync(join(import.meta.dir, "prepare.sh"), join(cwd, dir, "prepare.sh"));
 	writeFileSync(join(cwd, "package.json"), JSON.stringify(manifest));
+	copyFileSync(join(import.meta.dir, "../bun.lock"), join(cwd, "bun.lock"));
 	return `${dir}/prepare.sh`;
 }
 
