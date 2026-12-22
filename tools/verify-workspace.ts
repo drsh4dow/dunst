@@ -487,7 +487,8 @@ const workspace = async (contract: Contract, inventory?: Names): Promise<void> =
 	process.stdout.write(`${mode}: ${[...gates, ...suites].join(" ")}\n`);
 
 	const execute = async (ids: Names): Promise<number> => {
-		const child = spawn(turbo, ["run", ...ids, ...options], { env: environment, stdio: "inherit" });
+		const args = ["run", ...ids, ...options, "--log-order=stream", "--log-prefix=task"];
+		const child = spawn(turbo, args, { env: environment, stdio: "inherit" });
 		await once(child, "close");
 
 		return child.exitCode ?? failure;
