@@ -155,9 +155,8 @@ const prove = (kind: Language) =>
 		put(other, path, initial);
 		expectCache(other, "hit");
 		const packageFile = JSON.parse(read(other, "package.json"));
-		packageFile.devDependencies["@types/node"] = JSON.parse(
-			read(root, "node_modules/@types/node/package.json"),
-		).version;
+		json(dirname(other), "dependency/package.json", { name: "dependency", version: "1.0.0" });
+		packageFile.devDependencies.dependency = "file:../dependency";
 		json(other, "package.json", packageFile);
 		if (kind === "root" || kind === "typescript") pass(other, "node_modules/.bin/oxfmt", "package.json");
 		const stale = publicRun(other, "gates");
