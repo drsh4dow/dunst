@@ -32,7 +32,7 @@ def parse_test_metrics(text, task):
         if not line.startswith(prefix):
             continue
         body = line[len(prefix):].strip()
-        if header := re.fullmatch(r"(\S+\.test\.ts):", body):
+        if header := re.fullmatch(r"(\S+\.test\.ts):", body.removeprefix("::group::")):
             current = header[1]
             suites[current] = 0
         elif current and body.startswith("(pass) "):
