@@ -64,10 +64,10 @@ beforeEach(() => {
 		git(repo, "config", "user.name", "Dunst");
 		git(repo, "config", "user.email", "dunst@example.invalid");
 	}
-	for (const script of ["install.sh", "install.py", "kit.ts", "expiry.sh", "file-size.sh", "markdown.sh", "width.sh"]) {
+	for (const script of ["install.sh", "install.py", "kit.ts", "expiry.sh", "file-size.sh", "markdown.sh", "width.sh", "prepare.sh", "discovery.sh"]) {
 		cpSync(join(import.meta.dir, script), join(source, "scripts", script));
 	}
-	for (const file of ["nx.json", "tools/verify-workspace.ts", "templates/typescript"]) {
+	for (const file of ["tools/verify-workspace.ts", "templates/typescript"]) {
 		cpSync(join(import.meta.dir, "..", file), join(source, file), { recursive: true });
 	}
 	const gate = join(source, "scripts/markdown.sh");

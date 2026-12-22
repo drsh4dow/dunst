@@ -24,70 +24,23 @@
 		"pilot": "bun pilot/run.ts",
 		"verify-workspace": "node tools/workspace.mjs",
 		"gates": "node tools/workspace.mjs gates",
-		"check": "node tools/workspace.mjs check"
+		"check": "node tools/workspace.mjs check",
+		"dev": "node tools/workspace.mjs dev",
+		"check:cold": "node tools/workspace.mjs check:cold",
+		"env:prepare": "sh scripts/prepare.sh",
+		"test:performance": "python3 tools/performance.py examples/alchemy",
+		"test:cache": "DUNST_PROVE_CACHE=1 bun test ./scripts/workspace.test.ts"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.5",
-		"nx": "24.1.1",
 		"oxfmt": "0.82.0",
 		"oxlint": "1.96.0",
-		"typescript": "7.0.2"
+		"turbo": "2.11.14",
+		"typescript": "7.0.2",
+		"zod": "4.6.7"
 	},
-	"nx": {
-		"includedScripts": [
-			"expiry",
-			"file-size",
-			"width",
-			"markdown",
-			"fmt:check",
-			"lint",
-			"typecheck",
-			"test:scripts",
-			"test:pilot",
-			"test:lab",
-			"test:kits"
-		],
-		"targets": {
-			"gates": {
-				"executor": "nx:noop",
-				"dependsOn": [
-					"expiry",
-					"file-size",
-					"width",
-					"markdown",
-					"fmt:check",
-					"lint",
-					"typecheck"
-				]
-			},
-			"test:scripts": {
-				"dependsOn": [
-					"gates"
-				]
-			},
-			"test:pilot": {
-				"dependsOn": [
-					"gates"
-				]
-			},
-			"test:lab": {
-				"dependsOn": [
-					"gates"
-				]
-			},
-			"test:kits": {
-				"dependsOn": [
-					"gates"
-				]
-			},
-			"check": {
-				"executor": "nx:noop",
-				"dependsOn": [
-					"test:scripts",
-					"test:pilot",
-					"test:lab"
-				]
-			}
-		}
-	}
+	"engines": {
+		"node": "26.15.1"
+	},
+	"packageManager": "bun@1.5.0"
 }

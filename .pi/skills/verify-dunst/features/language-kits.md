@@ -61,5 +61,5 @@ capture conformance-rs 0 bun run test:kits:rust
 ## Gotchas
 
 - Fill `<fill-*>` placeholders before running an installed kit's own check.
-- Never share `$TMPDIR` across concurrent Rust suites. They reuse `$TMPDIR/dunstify-rust-kit`.
-- `bun install`, `uv sync` and `cargo deny fetch` need network access or populated caches. Report blocked suites rather than weakening checks.
+- Use a private `$TMPDIR` per worker. Rust installs ast-grep in the application and builds under its local `target/`.
+- Run `sh tools/prepare.sh` after filling each sample. Prime dependency stores and the advisory database before testing `--offline` in linked worktrees. Report blocked suites rather than weakening checks.

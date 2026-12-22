@@ -19,7 +19,9 @@ const design = [
 	"templates/fixtures/typescript/sample/src/client/links-store/index.ts",
 ];
 const adoption = [
-	"nx.json",
+	"scripts/prepare.sh",
+	"scripts/discovery.sh",
+	...["capacity", "index", "inventory", "repo", "wave"].map((file) => `scripts/survey/${file}.ts`),
 	"tools/verify-workspace.ts",
 	"adoption",
 	"templates",
@@ -41,7 +43,7 @@ export function bundle(skill: "dunst" | "dunstify") {
 				.replace(/\[([^\]]+)\]\((?:\.\.\/)?(?:EXPERIMENTS\.md|DISTRIBUTION\.md|lab\/[^)]+)(?:#[^)]*)?\)/g, "$1");
 			body = Buffer.from(
 				skill === "dunst"
-					? text.replace(/\[([^\]]+)\]\((?:typescript\.md#boundaries|adoption\/nx\.md(?:#[^)]*)?)\)/g, "$1")
+					? text.replace(/\[([^\]]+)\]\((?:typescript\.md#boundaries|adoption\/turbo\.md(?:#[^)]*)?)\)/g, "$1")
 					: text,
 			);
 		}
@@ -64,6 +66,8 @@ export function bundle(skill: "dunst" | "dunstify") {
 }
 
 if (import.meta.main) {
+	copyFileSync(join(root, "scripts/discovery.sh"), join(root, "examples/alchemy/tools/discovery.sh"));
+	copyFileSync(join(root, "scripts/prepare.sh"), join(root, "examples/alchemy/tools/prepare.sh"));
 	copyFileSync(join(root, "tools/verify-workspace.ts"), join(root, "examples/alchemy/tools/verify-workspace.ts"));
 	for (const skill of ["dunst", "dunstify"] as const) {
 		const files = bundle(skill);

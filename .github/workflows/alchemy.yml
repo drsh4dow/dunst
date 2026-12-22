@@ -18,13 +18,16 @@ jobs:
          - uses: actions/checkout@v5
          - uses: oven-sh/setup-bun@v2
            with:
-              bun-version: 1.4.5
+              bun-version: 1.5.0
          - uses: actions/setup-node@v5
            with:
-              node-version: 26
+              node-version: 26.15.1
          - name: Check the standalone copy outside Git
            run: |
               cp -R examples/alchemy "$RUNNER_TEMP/alchemy"
               cd "$RUNNER_TEMP/alchemy"
-              bun install --frozen-lockfile --ignore-scripts
+              sh tools/prepare.sh
               bun run check
+              bun run check:cold
+         - name: Exercise linked worktrees and compare cold results
+           run: python3 tools/performance.py examples/alchemy "$RUNNER_TEMP/observations"

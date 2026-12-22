@@ -57,7 +57,7 @@ Read the [security limits](#operational-and-security-limits) before running `pil
 
 ### Prerequisites
 
-Run `bun install --frozen-lockfile` at the repository root. Put `uv`, `make` and `git` on `PATH`.
+Run `sh scripts/prepare.sh` at the repository root. Put `uv`, `make` and `git` on `PATH`.
 
 ### Command syntax and flags
 

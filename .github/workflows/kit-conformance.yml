@@ -6,7 +6,7 @@ on:
          - "templates/**"
          - "scripts/**"
          - "tools/**"
-         - "nx.json"
+         - "turbo.json"
          - "package.json"
          - "bun.lock"
          - "bunfig.toml"
@@ -17,7 +17,7 @@ on:
          - "templates/**"
          - "scripts/**"
          - "tools/**"
-         - "nx.json"
+         - "turbo.json"
          - "package.json"
          - "bun.lock"
          - "bunfig.toml"
@@ -31,23 +31,21 @@ jobs:
          - uses: actions/checkout@v5
          - uses: oven-sh/setup-bun@v2
            with:
-              bun-version: 1.4.5
+              bun-version: 1.5.0
          - uses: actions/setup-node@v5
            with:
-              node-version: 26
-         - run: bun install --frozen-lockfile
+              node-version: 26.15.1
+         - run: sh scripts/prepare.sh
          - uses: astral-sh/setup-uv@v10.4.2
            with:
-              version: 0.13.9
-              python-version: "3.14"
+              version: 0.13.12
+              python-version: "3.14.10"
          - uses: taiki-e/install-action@v2
            with:
               tool: just@1.59.0,cargo-deny@0.20.2,cargo-machete@0.9.2
          - run: rustup toolchain install
            working-directory: templates/rust
-         - uses: actions/cache@v4
-           with:
-              path: /tmp/dunstify-rust-kit
-              key: dunstify-rust-kit-${{ runner.os }}-${{ hashFiles('templates/rust.test.ts', 'templates/rust/rust-toolchain.toml', 'templates/rust/**/Cargo.toml', 'templates/rust/**/Cargo.lock') }}
-              restore-keys: dunstify-rust-kit-${{ runner.os }}-
          - run: node tools/workspace.mjs test:kits
+         - run: sh tools/prepare.sh
+           working-directory: examples/alchemy
+         - run: bun run test:cache

@@ -66,7 +66,7 @@ test("the standalone dunstify skill installs all three kits from outside the che
 				cwd: app,
 				env: { HOME: root, PATH: process.env.PATH },
 			});
-			for (const target of ["AGENTS.md", "tools/width.sh", "tools/markdown.sh", "nx.json", "tools/workspace.ts", "tools/verify-workspace.ts"])
+			for (const target of ["AGENTS.md", "tools/width.sh", "tools/markdown.sh", "turbo.json", "tools/prepare.sh", "tools/workspace.ts", "tools/verify-workspace.ts"])
 				expect(existsSync(join(app, target))).toBe(true);
 		}
 	} finally {

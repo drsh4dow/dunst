@@ -51,13 +51,13 @@ git init -q "$app"
 bun "$DUNST/scripts/kit.ts" typescript "$app"
 ```
 
-`kit.ts` copies missing files from `templates/<language>/` (including dotfiles), root `nx.json`, `tools/verify-workspace.ts` and the four portable scripts. It doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other kit destinations exist except `.gitignore` and generated registries.
+`kit.ts` copies missing files from `templates/<language>/` (including dotfiles), the kit’s `turbo.json`, `tools/verify-workspace.ts`, preparation and discovery scripts, and the four portable gates. It doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other kit destinations exist except `.gitignore` and generated registries.
 
 For TypeScript projects using Effect, declare `effect` in the root `package.json` before copying if it belongs there. Otherwise merge the [Effect project instructions](adoption/effect.md#project-instructions) when adapting the kit.
 
-Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Merge `node_modules/` and `.nx/` into any kept `.gitignore`. Regenerate existing registries with the reported command; never edit them.
+Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Merge `node_modules/` and `.turbo/` and `.dunst/` into any kept `.gitignore`. Regenerate existing registries with the reported command; never edit them.
 
-**Without Bun (Python or Rust):** copy the template contents to the project root, `nx.json` and `tools/verify-workspace.ts` to the same relative paths, and `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` to `tools/`. Preserve existing files and merge manually.
+**Manual copy:** preserve existing files. Use the kit’s own `turbo.json`. Copy `tools/verify-workspace.ts` to the same path, plus `prepare.sh`, `discovery.sh`, `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` into `tools/`. Bun coordinates tasks in all three kits.
 
 ### 2. Adapt the kit
 
@@ -71,13 +71,13 @@ Replace them using the [sample app and `sample-fills.json`](templates/fixtures/)
 
 ### 3. Run the project’s checks
 
-Use Node 26 alongside the native toolchain. Run from the Git root; installation may need network access. Both commands [verify workspace coverage](adoption/nx.md) before Nx runs the native tools.
+Run `sh tools/prepare.sh` at the Git root. Use `--offline` in linked worktrees. See [workspace verification](adoption/turbo.md) for runtime pins, discovery, cache policy and cold checks.
 
-| Guide                                | Install                                         | Checks without tests | Full check      |
-| ------------------------------------ | ----------------------------------------------- | -------------------- | --------------- |
-| [TypeScript](adoption/typescript.md) | `bun install`                                   | `bun run gates`      | `bun run check` |
-| [Python](adoption/python.md)         | `uv sync` and `npm install --ignore-scripts`    | `make gates`         | `make check`    |
-| [Rust](adoption/rust.md)             | `just tools` and `npm install --ignore-scripts` | `just gates`         | `just check`    |
+| Guide                                | Edit          | Gates           | Full check      |
+| ------------------------------------ | ------------- | --------------- | --------------- |
+| [TypeScript](adoption/typescript.md) | `bun run dev` | `bun run gates` | `bun run check` |
+| [Python](adoption/python.md)         | `make dev`    | `make gates`    | `make check`    |
+| [Rust](adoption/rust.md)             | `just dev`    | `just gates`    | `just check`    |
 
 Review and commit the files, lockfiles and Dunst pin. Checks use the project’s `tools/`; you can remove the checkout or snapshot.
 
@@ -106,7 +106,7 @@ Port application changes **in a separate commit**. Start with a clean worktree a
 
 ```sh
 next=$(sh "$DUNST_SOURCE/scripts/install.sh" "$NEXT_SHA" "$cache")
-git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts templates/typescript nx.json tools/verify-workspace.ts
+git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts templates/typescript turbo.json tools/verify-workspace.ts
 patch=$(mktemp)
 git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts/markdown.sh >"$patch"
 git -C "$app" apply --check -p2 --directory=tools "$patch"

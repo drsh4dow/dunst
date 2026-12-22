@@ -1,4 +1,5 @@
 #!/bin/sh
-unset $(git rev-parse --local-env-vars)
+locals=$(git rev-parse --local-env-vars) || exit 2
+unset $locals
 [ $# -gt 0 ] || set -- ./scripts ./pilot
-exec bun test --parallel --timeout=30000 "$@"
+exec bun test --parallel=2 --max-concurrency=2 --timeout=30000 "$@"

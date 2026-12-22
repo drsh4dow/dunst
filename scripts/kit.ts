@@ -6,7 +6,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const usage = "usage: bun kit.ts <language> <repo>";
 const root = join(import.meta.dir, "..");
 const mergedFiles = new Set(["package.json", "tsconfig.json"]);
-const gateScripts = ["file-size.sh", "width.sh", "expiry.sh", "markdown.sh"];
+const gateScripts = ["file-size.sh", "width.sh", "expiry.sh", "markdown.sh", "prepare.sh", "discovery.sh"];
 const generatedFiles = new Map([
 	["src/registry.ts", "bun tools/registry.ts"],
 	["src/app/registry.py", "uv run python tools/registry.py"],
@@ -95,7 +95,6 @@ const gates = gateScripts.map((script) => ({ source: join(root, "scripts", scrip
 const entries = [
 	...kitFiles.map((file) => ({ source: join(templates, file), file })),
 	...gates,
-	{ source: join(root, "nx.json"), file: "nx.json" },
 	{ source: join(root, "tools/verify-workspace.ts"), file: "tools/verify-workspace.ts" },
 ];
 for (const { file } of entries) {

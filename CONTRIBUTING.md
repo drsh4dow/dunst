@@ -7,13 +7,18 @@ For application checks, [apply a kit](DISTRIBUTION.md#apply-a-kit).
 At the repository root with Node, Bun, Git, Python, `uv`, Make and stable Rust ([CI versions](.github/workflows/check.yml)):
 
 ```sh
-bun install --frozen-lockfile
+sh scripts/prepare.sh
+bun run dev
+bun run gates
 bun run check
+bun run check:cold
 ```
 
-`bun run gates` skips tests. Both commands first run the same check as `bun run verify-workspace`: compare Git-visible manifests and the resolved Nx graph to [the workspace contract](tools/workspace.mjs). Register a new project there; account for fixtures and standalone workspaces separately. Run all seven gates before the scripts, pilot and lab suites. No cloud, daemon, affected filtering or test-result cache is required.
+Use `dev` while editing. It includes affected dependents and falls back to `check` if the changed files do not identify a safe subset. `gates` skips tests. `check:cold` bypasses task reuse. Each command first runs the same check as `bun run verify-workspace`: compare Git-visible manifests and the resolved Turbo plan to [the workspace contract](tools/workspace.mjs). Register a new project there; account for fixtures and standalone workspaces separately. Run all seven gates before the scripts, pilot and lab suites. No cloud, daemon, affected filtering or test-result cache is required.
 
-For one suite without prerequisites use `bun run test:scripts`, `bun run test:pilot` or `bun run test:lab`. Raw `nx run` is useful for inspection and focused runs; it bypasses the independent workspace check.
+Run `bun run test:cache` after preparing Alchemy and running kit conformance. It exercises the real cacheable checks in linked worktrees. Run `bun run test:performance /absolute/path/to/new-directory` for the Alchemy scenarios. Inspect `results.jsonl` and the per-command logs. Wall time covers each scenario. CPU seconds and maximum resident set size in KiB refer to each process tree as reported by Linux `wait4`. Concurrent jobs share wall time. Compare repeated alternating runs before drawing speed conclusions. The warm goals are under 3 seconds for `dev`, 10 for `gates` and 30 for reference kit `check`. Never trade coverage for a budget.
+
+For one suite without prerequisites use `bun run test:scripts`, `bun run test:pilot` or `bun run test:lab`. Raw `turbo run` is useful for inspection and focused runs; it bypasses the independent workspace check.
 
 For installation, config conflicts, upgrades and rollback:
 
