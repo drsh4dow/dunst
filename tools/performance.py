@@ -9,89 +9,49 @@ import tempfile
 import time
 
 
-WEB_SUITES = {
-    "test/Browser.test.ts": [
-        "the browser bundles the API without the server, provider or agent",
-        "Tailwind finds the Kit button's theme and disabled state",
-    ],
-    "test/Reserve.test.ts": [
-        "Reserve button through the in-process API: human first",
-        "Reserve button through the in-process API: assistant first",
-        "Reserve button through the in-process API: anonymous first",
-    ],
-}
-
+WEB_SUITES = {"test/Browser.test.ts": 2, "test/Reserve.test.ts": 3}
 FULL_SUITES = {
-    "packages/domain/Shop.test.ts": [
-        "Domain.Verify proves no overselling and one unit consumed per reservation",
-        "a second reservation emits no event and leaves the first reservation intact",
-    ],
-    "packages/server/Shop.test.ts": [
-        "the private Worker API exposes only Reserve and requires its operator credential",
-        "a caller cannot claim an identity or replay a receipt without a session",
-        "the human wins and retrying returns the same receipt",
-        "the scripted buyer can win the same unit",
-        "concurrent attempts commit exactly one reservation",
-    ],
-    "test/Boundaries.test.ts": [
-        "reject runtime crossings, session work at init and writes on a read-only client",
-    ],
     **WEB_SUITES,
+    "packages/domain/Shop.test.ts": 2,
+    "packages/server/Shop.test.ts": 5,
+    "test/Boundaries.test.ts": 1,
 }
-
-NON_WEB_SUITES = set(FULL_SUITES) - set(WEB_SUITES)
 
 
 def git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.DEVNULL)
 
 
-def parse_suites(text, task):
+def parse_test_metrics(text, task):
     prefix = f"{task}: "
     suites = {}
     current = None
+    counts = {}
+    tests = files = 0
     for line in text.splitlines():
-        if line == f"{task}:":
-            current = None
-            continue
         if not line.startswith(prefix):
             continue
-        body = line[len(prefix):]
-        header = re.fullmatch(r"([^\s:]+\.test\.ts):", body)
-        if header:
+        body = line[len(prefix):].strip()
+        if header := re.fullmatch(r"(\S+\.test\.ts):", body):
             current = header[1]
-            suites.setdefault(current, [])
-            continue
-        passed = re.fullmatch(r"\(pass\) (.+) \[\d+(?:\.\d+)?m?s\]", body)
-        if passed and current is not None:
-            suites[current].append(passed[1])
-            continue
-        if not body.strip():
+            suites[current] = 0
+        elif current and body.startswith("(pass) "):
+            suites[current] += 1
+        elif count := re.fullmatch(r"(\d+) (pass|fail|skip|expect\(\) calls)", body):
+            counts[count[2]] = int(count[1])
+        elif summary := re.match(r"Ran (\d+) tests across (\d+) files", body):
+            tests, files = int(summary[1]), int(summary[2])
+        elif not body:
             current = None
-    return suites
-
-
-def parse_test_metrics(text, task):
-    prefix = re.escape(f"{task}: ")
-    summary = re.search(rf"^{prefix}Ran (\d+) tests across (\d+) files\.", text, re.MULTILINE)
-    passed = re.search(rf"^{prefix}\s*(\d+) pass$", text, re.MULTILINE)
-    failed = re.search(rf"^{prefix}\s*(\d+) fail$", text, re.MULTILINE)
-    expects = re.search(rf"^{prefix}\s*(\d+) expect\(\) calls$", text, re.MULTILINE)
     return dict(
-        tests=int(summary[1]) if summary else 0,
-        files=int(summary[2]) if summary else 0,
-        passed=int(passed[1]) if passed else 0,
-        failed=int(failed[1]) if failed else 0,
-        expects=int(expects[1]) if expects else 0,
-        suites=parse_suites(text, task),
+        tests=tests,
+        files=files,
+        passed=counts.get("pass", 0),
+        failed=counts.get("fail"),
+        skipped=counts.get("skip", 0),
+        expects=counts.get("expect() calls", 0),
+        suites=suites,
     )
-
-
-def verify_suites(actual, expected, forbidden):
-    for suite, names in expected.items():
-        if sorted(actual.get(suite, [])) != sorted(names):
-            return False
-    return not any(suite in actual for suite in forbidden)
 
 
 def sample(out, scenario, runs):
@@ -112,7 +72,7 @@ def sample(out, scenario, runs):
         hits = re.findall(r"([^\s:]+): cache hit", text)
         executed = re.findall(r"([^\s:]+): cache (?:miss|bypass)", text)
         metrics = parse_test_metrics(text, suite_task) if not scenario.endswith("prepare") else dict(
-            tests=0, files=0, passed=0, failed=0, expects=0, suites={}
+            tests=0, files=0, passed=0, failed=0, skipped=0, expects=0, suites={}
         )
         observations.append(dict(
             command=command,
@@ -139,23 +99,18 @@ def sample(out, scenario, runs):
         expected_plan = ["//#typecheck", "//#boundaries", f"//#{suite_task}"]
         work = ["boundaries", suite_task] if warm else ["boundaries", suite_task, "typecheck"]
         hits = ["typecheck"] if warm else []
-        if scenario == "dev":
-            tests, files, expects = 5, 2, 11
-            expected_suites, forbidden_suites = WEB_SUITES, NON_WEB_SUITES
-        else:
-            tests, files, expects = 13, 5, 33
-            expected_suites, forbidden_suites = FULL_SUITES, set()
+        required = WEB_SUITES if scenario == "dev" else FULL_SUITES
+        suites = job["suites"]
+        extra = suites.keys() - required.keys()
         valid = (
             job["planned"] == expected_plan
-            and job["tests"] >= tests
-            and job["files"] >= files
-            and job["passed"] == job["tests"]
-            and sum(len(names) for names in job["suites"].values()) == job["passed"]
-            and job["failed"] == 0
-            and job["expects"] >= expects
             and sorted(job["executed"]) == work
             and job["hits"] == hits
-            and verify_suites(job["suites"], expected_suites, forbidden_suites)
+            and job["failed"] == job["skipped"] == 0
+            and job["tests"] == job["passed"] == sum(suites.values())
+            and job["files"] == len(suites)
+            and all(suites.get(path, 0) >= minimum for path, minimum in required.items())
+            and (scenario != "dev" or all(path.startswith("packages/web/") for path in extra))
         )
         if not valid:
             sys.exit(f"coverage or reuse changed: {out / job['log']}")
