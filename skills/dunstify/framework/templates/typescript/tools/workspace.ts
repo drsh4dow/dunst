@@ -59,7 +59,7 @@ await workspace({
 						"//#format",
 						"//#native-analysis",
 					],
-					command: "bun test",
+					command: "bun test --max-concurrency=2",
 					phase: "test",
 				},
 				width: { command: "sh tools/width.sh size-limits.txt src", phase: "gate" },

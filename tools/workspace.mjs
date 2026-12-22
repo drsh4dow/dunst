@@ -35,7 +35,7 @@ tasks.typecheck.cache = {
 for (const [suite, roots] of Object.entries({
 	scripts: ["scripts", "skills"],
 	pilot: ["pilot", "scripts"],
-	lab: ["lab"],
+	lab: ["lab", "pilot", "scripts"],
 })) {
 	tasks["test:" + suite] = { phase: "test", command: "sh tools/test.sh ./" + suite, after, roots };
 }

@@ -23,7 +23,13 @@ SCRATCH_DIR="$RUN_DIR/scratch"
 TMPDIR="$SCRATCH_DIR/tmp"
 export REPO_ROOT RUN_DIR EVIDENCE_DIR SCRATCH_DIR TMPDIR
 mkdir -p "$EVIDENCE_DIR" "$TMPDIR"
-cd "$REPO_ROOT" && sh scripts/prepare.sh
+cd "$REPO_ROOT" || exit 1
+if [ -f .git ]; then
+	sh scripts/prepare.sh --offline || exit 1
+else
+	sh scripts/prepare.sh || exit 1
+fi
+. ./.dunst/env.sh
 ```
 
 ## Doctor
