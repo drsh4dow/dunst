@@ -15,10 +15,11 @@ const requireFiles = (expected, found, tool) => {
   const missing = expected.filter(path => !found.has(path));
   deepStrictEqual(missing, [], `${tool} excluded files: ${missing.join(", ")}`);
 };
+const rustSources = () => [...files("src/**/*.rs"), ...files("xtask/{src,tests}/**/*.rs")];
 if (language === "rust-format") {
   const output = run("cargo", "fmt", "--all", "--", "--check", "--verbose");
   const checked = new Set(output.split("\n").filter(line => line.startsWith("Formatting ")).map(line => relative(".", line.slice("Formatting ".length))));
-  requireFiles(files("{src,xtask/src,xtask/tests}/**/*.rs"), checked, "cargo fmt");
+  requireFiles(rustSources(), checked, "cargo fmt");
   process.exit(0);
 }
 const inputs = [];
@@ -39,7 +40,7 @@ if (language === "python") {
   const tests = new Set(run("pytest", "--collect-only", "-q").split("\n").filter(line => line.includes("::")).map(line=>line.split("::")[0]));
   requireFiles(files("tests/**/test_*.py"), tests, "pytest");
 } else if (language === "rust") {
-  inputs.push(...files("{src,xtask/src,xtask/tests}/**/*.rs"));
+  inputs.push(...rustSources());
   const meta = JSON.parse(run("cargo", "metadata", "--no-deps", "--frozen", "--format-version=1"));
   const targets = new Set(meta.packages.flatMap(pkg=>pkg.targets.filter(t=>t.test).map(t=>relative(".", t.src_path))));
   requireFiles(["src/main.rs", "xtask/tests/gates/main.rs"], targets, "cargo metadata");
