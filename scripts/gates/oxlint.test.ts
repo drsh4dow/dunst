@@ -57,11 +57,13 @@ test("Oxlint never retries unrelated errors, nonzero exits, diagnostics or incom
 		{ ...canceled, stderr: "context canceled\nother error\n" },
 		{ ...canceled, status: 1 },
 		{ ...canceled, stdout: violation.stdout },
+		{ ...canceled, stdout: "" },
 		{ ...canceled, stdout: "{" },
 		{ ...canceled, stdout: JSON.stringify({ ...report, number_of_files: 0 }) },
 	]) {
 		const result = lint(first);
 		expect(result.status).toBe(1);
+		expect(result.stderr).toContain(first.stderr);
 		expect(result.calls).toHaveLength(1);
 	}
 });
