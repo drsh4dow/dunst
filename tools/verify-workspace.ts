@@ -343,8 +343,14 @@ const preflight = async (contract: Contract, paths: Names): Promise<void> => {
 	}
 
 	const config = settings.parse(JSON.parse(await readFile("turbo.json", "utf8")));
+	const allowed = [...passThrough];
+
+	if (contract.language === "root") {
+		allowed.push("BUN_INSTALL_CACHE_DIR", "UV_CACHE_DIR");
+	}
+
 	equal(env["TURBO_CACHE_DIR"], globalThis.undefined, "Leave cacheDir unset for linked worktrees");
-	deepStrictEqual(config.globalPassThroughEnv, passThrough, "Unexpected workspace environment");
+	deepStrictEqual(config.globalPassThroughEnv, allowed, "Unexpected workspace environment");
 	const root = contract.projects["//"];
 	ok(root, "Missing root project");
 
