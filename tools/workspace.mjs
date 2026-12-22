@@ -22,7 +22,7 @@ const gates = {
 	width: "sh scripts/width.sh size-limits.txt pilot scripts lab skills",
 	markdown: "sh scripts/markdown.sh markdown-paths.txt",
 	"fmt:check": "oxfmt --check",
-	lint: "oxlint pilot lab oxlint.config.ts",
+	lint: "sh scripts/discovery.sh oxlint pilot lab oxlint.config.ts",
 	typecheck: "tsc --noEmit",
 };
 const after = Object.keys(gates).map((name) => "//#" + name);

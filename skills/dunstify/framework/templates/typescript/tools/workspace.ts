@@ -24,6 +24,17 @@ await workspace({
 		"//": {
 			root: ".",
 			tasks: {
+				boundaries: { command: "depcruise src --output-type err-long", phase: "gate", when: "raw" },
+				comments: {
+					command: "ast-grep scan --rule rules/no-comments.yml src",
+					phase: "gate",
+					when: "raw",
+				},
+				"env-access": {
+					command: "ast-grep scan --rule rules/no-import-meta-env.yml src",
+					phase: "gate",
+					when: "raw",
+				},
 				expiry: { command: "sh tools/expiry.sh size-limits.txt oxlint.config.ts", phase: "gate" },
 				"file-size": { command: "sh tools/file-size.sh size-limits.txt", phase: "gate" },
 				format: {
@@ -35,8 +46,9 @@ await workspace({
 					command: "oxfmt --check",
 					phase: "gate",
 				},
+				lint: { command: "sh tools/discovery.sh oxlint", phase: "gate", when: "raw" },
 				markdown: { command: "sh tools/markdown.sh markdown-paths.txt", phase: "gate" },
-				"native-analysis": { command: analysis.join(" && "), phase: "gate" },
+				"native-analysis": { command: analysis.join(" && "), phase: "gate", when: "baseline" },
 				"native-edit": {
 					after: [
 						"//#width",
@@ -45,6 +57,11 @@ await workspace({
 						"//#markdown",
 						"//#format",
 						"//#native-analysis",
+						"//#registry",
+						"//#comments",
+						"//#env-access",
+						"//#boundaries",
+						"//#lint",
 					],
 					command: "bun test ./src",
 					phase: "edit",
@@ -58,10 +75,16 @@ await workspace({
 						"//#markdown",
 						"//#format",
 						"//#native-analysis",
+						"//#registry",
+						"//#comments",
+						"//#env-access",
+						"//#boundaries",
+						"//#lint",
 					],
 					command: "bun test --max-concurrency=2",
 					phase: "test",
 				},
+				registry: { command: "bun tools/registry.ts --check", phase: "gate", when: "raw" },
 				width: { command: "sh tools/width.sh size-limits.txt src", phase: "gate" },
 			},
 		},

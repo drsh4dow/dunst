@@ -30,6 +30,9 @@
 		"registry": "cargo run --quiet --package xtask --bin registry -- --check",
 		"analysis": "just native-analysis",
 		"native-test": "cargo test --workspace",
-		"native-edit": "cargo test --workspace --exclude xtask"
+		"native-edit": "cargo test --workspace --exclude xtask",
+		"boundaries": "ast-grep scan --rule boundaries.yml src xtask",
+		"comments": "ast-grep scan --rule no-comments.yml src xtask",
+		"clippy": "cargo clippy --workspace --all-targets -- -D warnings"
 	}
 }

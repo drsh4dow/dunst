@@ -67,7 +67,10 @@
 				"machete",
 				"advisories",
 				"registry",
-				"analysis"
+				"analysis",
+				"boundaries",
+				"comments",
+				"clippy"
 			]
 		},
 		"native-edit": {
@@ -81,8 +84,20 @@
 				"machete",
 				"advisories",
 				"registry",
-				"analysis"
+				"analysis",
+				"boundaries",
+				"comments",
+				"clippy"
 			]
+		},
+		"boundaries": {
+			"cache": false
+		},
+		"comments": {
+			"cache": false
+		},
+		"clippy": {
+			"cache": false
 		}
 	}
 }

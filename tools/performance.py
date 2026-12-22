@@ -1,4 +1,3 @@
-"""Exercise the Alchemy release workflow in disposable linked worktrees on Linux."""
 import json
 import os
 from pathlib import Path
@@ -44,10 +43,14 @@ def sample(out, scenario, runs):
             sys.exit(f"failed {scenario}: {out / job['log']}")
         if scenario.endswith("prepare"):
             continue
-        warm = scenario in {"second-worktree", "unchanged", "concurrent"}
+        warm = scenario in {"second-worktree", "unchanged", "concurrent", "dev"}
         work = ["boundaries", "native-test"] if warm else ["boundaries", "native-test", "typecheck"]
         hits = ["typecheck"] if warm else []
-        if job["tests"] < 13 or job["files"] < 5 or sorted(job["executed"]) != work or job["hits"] != hits:
+        tests, files = 13, 5
+        if scenario == "dev":
+            work = ["boundaries", "native-edit"]
+            tests, files = 12, 4
+        if job["tests"] < tests or job["files"] < files or sorted(job["executed"]) != work or job["hits"] != hits:
             sys.exit(f"coverage or reuse changed: {out / job['log']}")
 
 
@@ -75,17 +78,21 @@ def experiment(src, base, out):
             sys.exit(f"review the edit in {path}")
         path.write_text(code.replace(original, changed))
         sample(out, label, [(two, public)])
+        if label == "function":
+            sample(out, "dev", [(two, ["bun", "run", "dev"])])
         path.write_text(code)
     sample(out, "concurrent", [(one, public), (two, public)])
     sample(out, "cold", [(two, ["bun", "run", "check:cold"])])
 
 
 if __name__ == "__main__":
+    if sys.platform != "linux":
+        sys.exit("This workflow requires Linux wait4 RSS units")
     if len(sys.argv) != 3:
         sys.exit("usage: python3 tools/performance.py examples/alchemy <new-output-directory>")
     source, destination = (Path(arg).resolve() for arg in sys.argv[1:])
     destination.mkdir(parents=True)
-    os.environ.update(TURBO_TELEMETRY_DISABLED="1",
+    os.environ.update(TURBO_TELEMETRY_DISABLED="1", DUNST_BASE="HEAD",
                       RAYON_NUM_THREADS="2", GOMAXPROCS="2", NO_COLOR="1")
     with tempfile.TemporaryDirectory() as scratch:
         experiment(source, Path(scratch), destination)
