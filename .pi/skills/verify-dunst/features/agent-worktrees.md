@@ -15,7 +15,7 @@ Use `sh scripts/prepare.sh` in Dunst or `sh tools/prepare.sh` in an installed ki
 
 ## Driving it with the CLI
 
-Preconditions: run [language kit conformance](language-kits.md) and prepare Alchemy once. Use the same shell for each capture.
+Preconditions: use the same shell for each capture. Before `edit` or `release`, run [language kit conformance](language-kits.md) and prepare Alchemy once. `start` and `survey` need only the root checkout.
 
 ```sh
 out="$EVIDENCE_DIR/agent-worktrees"

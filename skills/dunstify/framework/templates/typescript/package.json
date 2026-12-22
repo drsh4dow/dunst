@@ -17,7 +17,7 @@
 		"markdown": "sh tools/markdown.sh markdown-paths.txt",
 		"format": "oxfmt --check",
 		"native-analysis": "bun tools/registry.ts --check && ast-grep scan --rule rules/no-comments.yml src && ast-grep scan --rule rules/no-import-meta-env.yml src && depcruise src --output-type err-long && oxlint",
-		"native-test": "bun test",
+		"native-test": "bun test --max-concurrency=2",
 		"native-edit": "bun test ./src"
 	},
 	"devDependencies": {
