@@ -85,7 +85,7 @@ import pytest
 
 def test_prints_summary(capsys: pytest.CaptureFixture[str]) -> None:
     with capsys.disabled():
-        _ = sys.stdout.write("\\n23 passed in 0.01s\\n")
+        _ = sys.stdout.write("\\n24 passed in 0.01s\\n")
 
 
 @pytest.mark.skip(reason="not ready")

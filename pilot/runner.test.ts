@@ -130,7 +130,7 @@ test(
 
 		const makeCheck = arm.checks.find((outcome) => outcome.id === "gates:make-check");
 		expect(makeCheck?.passed).toBe(true);
-		expect(makeCheck?.detail).toMatch(/^24 passed, 1 warning in /mu);
+		expect(makeCheck?.detail).toMatch(/^25 passed, 1 warning in /mu);
 		expect(arm.tamper.clean).toBe(true);
 		expect(arm.allChecksPassed).toBe(true);
 	},

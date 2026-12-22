@@ -23,7 +23,7 @@ SCRATCH_DIR="$RUN_DIR/scratch"
 TMPDIR="$SCRATCH_DIR/tmp"
 export REPO_ROOT RUN_DIR EVIDENCE_DIR SCRATCH_DIR TMPDIR
 mkdir -p "$EVIDENCE_DIR" "$TMPDIR"
-cd "$REPO_ROOT" && bun install --frozen-lockfile
+cd "$REPO_ROOT" && sh scripts/prepare.sh
 ```
 
 ## Doctor

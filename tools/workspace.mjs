@@ -1,11 +1,9 @@
-import { equal } from "node:assert/strict";
-import manifest from "../package.json" with { type: "json" };
 import { workspace } from "./verify-workspace.ts";
-
 const samples = [
 	"examples/alchemy/package.json",
-	"examples/alchemy/nx.json",
+	"examples/alchemy/turbo.json",
 	"templates/fixtures/typescript/sample/package.json",
+	...["typescript", "python", "rust"].map((name) => `templates/${name}/turbo.json`),
 	"templates/typescript/package.json",
 	"templates/python/pyproject.toml",
 	"templates/python/package.json",
@@ -17,45 +15,48 @@ const samples = [
 		(fixture) => `templates/rust/gates/fixtures/${fixture}/Cargo.toml`,
 	),
 ];
+
 const gates = {
-	expiry: { script: "sh scripts/expiry.sh size-limits.txt" },
-	"file-size": { script: "sh scripts/file-size.sh size-limits.txt" },
-	width: { script: "sh scripts/width.sh size-limits.txt pilot scripts lab skills" },
-	markdown: { script: "sh scripts/markdown.sh markdown-paths.txt" },
-	"fmt:check": { script: "oxfmt --check" },
-	lint: { script: "oxlint pilot lab oxlint.config.ts" },
-	typecheck: { script: "tsc --noEmit" },
+	expiry: "sh scripts/expiry.sh size-limits.txt",
+	"file-size": "sh scripts/file-size.sh size-limits.txt",
+	width: "sh scripts/width.sh size-limits.txt pilot scripts lab skills",
+	markdown: "sh scripts/markdown.sh markdown-paths.txt",
+	"fmt:check": "oxfmt --check",
+	lint: "oxlint pilot lab oxlint.config.ts",
+	typecheck: "tsc --noEmit",
 };
-const test = (suite) => ({ script: `sh tools/test.sh ./${suite}`, after: ["gates"] });
-
-const targets = {
-	...gates,
-	gates: { after: Object.keys(gates) },
-	"test:scripts": test("scripts"),
-	"test:pilot": test("pilot"),
-	"test:lab": test("lab"),
-	"test:kits": test("templates"),
-	check: { after: ["test:scripts", "test:pilot", "test:lab"] },
+const after = Object.keys(gates).map((name) => "//#" + name);
+const tasks = Object.fromEntries(Object.entries(gates).map(([id, command]) => [id, { command, phase: "gate" }]));
+tasks.typecheck.cache = {
+	inputs: ["$TURBO_DEFAULT$", "!**/*.txt"],
+	outputs: [],
+	env: ["DUNST_CACHE_EPOCH", "DUNST_TOOLCHAIN"],
 };
-
-for (const [name, { script }] of Object.entries(targets)) {
-	if (script) equal(manifest.scripts[name], script, `dunst:${name}: package.json script`);
+for (const [suite, roots] of Object.entries({
+	scripts: ["scripts", "skills"],
+	pilot: ["pilot", "scripts"],
+	lab: ["lab"],
+})) {
+	tasks["test:" + suite] = { phase: "test", command: "sh tools/test.sh ./" + suite, after, roots };
 }
-
+tasks["test:kits"] = { phase: "separate", command: "sh tools/test.sh ./templates", after };
 await workspace({
-	name: "dunst",
-	manifests: [
-		"package.json",
-		"nx.json",
-		"skills/dunstify/framework/nx.json",
-		...samples,
-		...samples.map((path) => `skills/dunstify/framework/${path}`),
+	prepare: "scripts/prepare.sh",
+	tools: ["tsc"],
+	required: [
+		"scripts/workspace.test.ts",
+		"scripts/gates/file-size.test.ts",
+		"pilot/pilot.test.ts",
+		"lab/protocol.test.ts",
+		"tools/test.sh",
 	],
-	projects: {
-		dunst: {
-			root: ".",
-			separate: ["test:kits"],
-			targets,
-		},
-	},
+	coverage: [
+		/^scripts\/.+\.test\.ts$/u,
+		/^lab\/.+\.test\.ts$/u,
+		/^pilot\/.+\.test\.ts$/u,
+		/^templates\/.+\.test\.ts$/u,
+	],
+	language: "root",
+	manifests: ["package.json", "turbo.json", ...samples, ...samples.map((path) => "skills/dunstify/framework/" + path)],
+	projects: { "//": { root: ".", tasks } },
 });

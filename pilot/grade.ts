@@ -47,7 +47,7 @@ const SEEDED_NAMES = [
 ] as const;
 const SEEDED_LISTING = "figs: 10\nkiwi: 2\nred apples: 2\npears: 1\n";
 const LISTING_AFTER_TALLY = "figs: 10\nred apples: 3\nkiwi: 2\npears: 1\n";
-const BASELINE_PYTEST_COUNT = 23;
+const BASELINE_PYTEST_COUNT = 24;
 const PYTEST_EXIT = /_pytest\.outcomes\.Exit\b|^!+ /mu;
 const PYTEST_ONLY_PASSED = /^(\d+) passed(?:, \d+ warnings?)? in \d/u;
 

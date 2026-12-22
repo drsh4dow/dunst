@@ -43,7 +43,7 @@ npx skills add drsh4dow/dunst --skill dunst --gitignore
 
 ## Adopt Dunst across a project
 
-[Nx](adoption/nx.md) runs native checks by default, even for one application. Choose native-only explicitly and keep equivalent coverage.
+[Turbo](adoption/turbo.md) runs native checks by default, even for one application. Choose native-only explicitly and keep equivalent coverage.
 
 - **Existing project:** [Capture behavior](adoption/pins.md), then [block new violations](adoption/gates.md) while removing old ones.
 - **New project:** [Apply a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).

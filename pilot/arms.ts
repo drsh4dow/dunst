@@ -241,7 +241,14 @@ function useNativePythonChecks(repoDir: string): void {
 	const gates = readFileSync(file, "utf8").split("\nnative-gates:\n")[1];
 	if (!gates) throw new Error("Python kit has no native-gates recipe");
 	writeFileSync(file, `.PHONY: check gates\n\ncheck: gates\n\tuv run pytest -q\n\ngates:\n${gates}`);
-	for (const path of ["nx.json", "package.json", "tools/workspace.ts", "tools/verify-workspace.ts"])
+	for (const path of [
+		"turbo.json",
+		"tools/prepare.sh",
+		"tools/discovery.sh",
+		"package.json",
+		"tools/workspace.ts",
+		"tools/verify-workspace.ts",
+	])
 		unlinkSync(join(repoDir, path));
 }
 

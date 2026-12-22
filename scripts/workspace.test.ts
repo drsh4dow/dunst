@@ -1,184 +1,327 @@
 import { expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { verify } from "../tools/verify-workspace.ts";
+import {
+	copyFileSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-const app = { root: ".", targets: { gates: { command: "sh width.sh limits src" }, check: { command: "touch tested", after: ["gates"] } } };
-const contract = { name: "shop", manifests: ["package.json", "nx.json"], projects: { shop: app } };
-
-type Run = (args: string[], cwd?: string) => { code: number; output: string; stdout: string };
-
-const scratch = (probe: (dir: string, run: Run) => void, base = tmpdir()) => {
-	const home = mkdtempSync(join(base, ".nx-probe-"));
+const command = (cwd: string, args: string[], extra: NodeJS.ProcessEnv = {}) => {
+	const run = Bun.spawnSync(args, {
+		cwd,
+		env: { ...process.env, ...extra, TURBO_TELEMETRY_DISABLED: "1", NO_COLOR: "1" },
+	});
+	return { code: run.exitCode, output: Bun.stripANSI(run.stdout.toString() + run.stderr.toString()) };
+};
+function pass(cwd: string, ...args: string[]) {
+	const result = command(cwd, args);
+	expect(result.code, `${args.join(" ")} in ${cwd}: ${result.output}`).toBe(0);
+	return result.output;
+}
+const read = (dir: string, name: string) => readFileSync(join(dir, name), "utf8");
+const put = (dir: string, name: string, value: string) => {
+	mkdirSync(dirname(join(dir, name)), { recursive: true });
+	writeFileSync(join(dir, name), value);
+};
+const json = (dir: string, path: string, value: unknown) => put(dir, path, JSON.stringify(value, null, "\t") + "\n");
+const commit = (dir: string) => {
+	pass(dir, "git", "add", "-A");
+	pass(dir, "git", "-c", "user.email=test@example.org", "-c", "user.name=Dunst", "commit", "-qm", "fixture");
+};
+const publicRun = (dir: string, mode: string, extra: NodeJS.ProcessEnv = {}) =>
+	command(dir, ["bun", "run", mode], extra);
+const snapshot = (source: string, dir: string) => {
+	for (const path of pass(source, "git", "ls-files", "-coz", "--exclude-standard").split("\0").filter(Boolean)) {
+		if (!existsSync(join(source, path))) continue;
+		mkdirSync(dirname(join(dir, path)), { recursive: true });
+		copyFileSync(join(source, path), join(dir, path));
+	}
+};
+type Language = "root" | "alchemy" | "typescript" | "python" | "rust";
+function sample(dir: string, kind: Language) {
+	mkdirSync(dir);
+	pass(dir, "git", "init", "-qb", "main");
+	if (kind === "root" || kind === "alchemy") {
+		snapshot(kind === "root" ? root : join(root, "examples/alchemy"), dir);
+		if (kind === "root") {
+			const config = JSON.parse(read(dir, "tsconfig.json"));
+			config.compilerOptions.paths = { "#shared": ["./outside.ts"] };
+			json(dir, "tsconfig.json", config);
+			put(dir, "pilot/reexport.ts", 'export type { Shared } from "#shared";\n');
+			put(dir, "outside.ts", 'export type { Shared } from "./generated.ts";\n');
+			put(dir, "generated.ts", "export type Shared = string;\n");
+		}
+	} else {
+		const fixtures = join(root, "templates", "fixtures", kind);
+		cpSync(join(fixtures, "sample"), dir, { recursive: true });
+		pass(dir, "bun", join(root, "scripts/kit.ts"), kind, dir);
+		const fills: Record<string, string> = JSON.parse(read(fixtures, "sample-fills.json"));
+		for (const name of pass(dir, "git", "grep", "--untracked", "-l", "-E", "<fill-[a-z-]+>").trim().split("\n")) {
+			const source = read(dir, name);
+			put(
+				dir,
+				name,
+				Object.entries(fills).reduce((text, [token, value]) => text.replaceAll(token, value), source),
+			);
+		}
+		if (kind === "typescript") {
+			const date = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+			put(
+				dir,
+				"oxlint.config.ts",
+				read(dir, "oxlint.config.ts").replace(
+					"const approvedExemptions: readonly Exemption[] = [];\n",
+					read(fixtures, "sample-exemptions.txt").replaceAll("UNTIL", date),
+				),
+			);
+		}
+	}
+	const prepare = kind === "root" ? "scripts/prepare.sh" : "tools/prepare.sh";
+	pass(dir, "sh", prepare, "--offline");
+	if (kind === "typescript")
+		pass(
+			dir,
+			"node_modules/.bin/oxfmt",
+			"package.json",
+			"tsconfig.json",
+			"oxlint.config.ts",
+			"CODING_STANDARDS.md",
+			"tools/bans.ts",
+			"tools/registry.ts",
+		);
+	if (kind === "root") pass(dir, "node_modules/.bin/oxfmt", "tsconfig.json");
+	commit(dir);
+	return prepare;
+}
+function scratch(run: (dir: string, other: string) => void) {
+	const home = mkdtempSync(join(tmpdir(), "dunst-workspace-"));
 	try {
-		const dir = join(home, "repo");
-		mkdirSync(dir);
-		const run = (args: string[], cwd = dir) => {
-			const result = Bun.spawnSync(args, { cwd, env: { PATH: process.env.PATH, HOME: home, NX_DAEMON: "false", NX_NO_CLOUD: "true" } });
-			const stdout = result.stdout.toString();
-			return { code: result.exitCode, stdout, output: stdout + result.stderr.toString() };
-		};
-		expect(run(["git", "init", "-q"]).code).toBe(0);
-		symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
-		cpSync(join(root, "nx.json"), join(dir, "nx.json"));
-		cpSync(join(root, "scripts/width.sh"), join(dir, "width.sh"));
-		cpSync(join(root, "tools/verify-workspace.ts"), join(dir, "verify-workspace.ts"));
-		writeFileSync(join(dir, "workspace.mjs"), `import { workspace } from './verify-workspace.ts'; await workspace(${JSON.stringify(contract)});`);
-		writeFileSync(join(dir, ".gitignore"), ".nx/\nnode_modules\n");
-		writeFileSync(join(dir, "limits"), "");
-		writeFileSync(join(dir, "package.json"), JSON.stringify({name: "shop", nx: {targets: {gates: {command: app.targets.gates.command}, check: {command: app.targets.check.command, dependsOn: ["gates"]}}}}));
-		probe(dir, run);
+		run(join(home, "repo"), join(home, "linked"));
 	} finally {
 		rmSync(home, { recursive: true, force: true });
 	}
+}
+const profile: Record<Language, { name: string; tool: string; path: string; bad: string }> = {
+	root: {
+		name: "typecheck",
+		tool: "node_modules/.bin/tsc",
+		path: "generated.ts",
+		bad: "export type Shared = Missing;\n",
+	},
+	alchemy: {
+		name: "typecheck",
+		tool: "node_modules/.bin/tsc",
+		path: "packages/domain/Shop.model.ts",
+		bad: "export type Probe = Missing;\n",
+	},
+	typescript: { name: "format", tool: "node_modules/.bin/oxfmt", path: "src/features/health/route.ts", bad: "\n\n" },
+	python: { name: "format", tool: ".venv/bin/ruff", path: "src/app/features/tally/_command.py", bad: "\n\n" },
+	rust: { name: "format", tool: "rustfmt", path: "src/primitives/text.rs", bad: "\n\n" },
 };
+const prove = (kind: Language) =>
+	scratch((dir, other) => {
+		const prepare = sample(dir, kind);
+		const { name, tool, path, bad } = profile[kind];
+		const expectCache = (cwd: string, state: string, extra: NodeJS.ProcessEnv = {}) => {
+			const result = publicRun(cwd, "gates", extra);
+			expect(result.code, result.output).toBe(0);
+			expect(result.output).toContain(name + ": cache " + state);
+			expect(result.output.match(/: cache hit,/gu)?.length ?? 0).toBe(state === "hit" ? 1 : 0);
+		};
+		expectCache(dir, "miss");
+		pass(dir, "git", "worktree", "add", "-q", "--detach", other);
+		pass(other, "sh", prepare, "--offline");
+		expectCache(other, "hit");
+		put(other, "unrelated.txt", "operator notes\n");
+		expectCache(other, "hit");
+		expectCache(other, "miss", { DUNST_CACHE_EPOCH: "changed" });
+		const initial = read(other, path);
+		put(other, path, initial + bad);
+		for (const mode of ["gates", "check:cold"]) {
+			const failed = publicRun(other, mode);
+			expect(failed.code, failed.output).not.toBe(0);
+			expect(failed.output).toContain(name + ": cache " + (mode === "gates" ? "miss" : "bypass"));
+			expect(failed.output).not.toMatch(/(?:native-test|test:scripts): cache/u);
+			expect(failed.output).toContain(kind === "root" || kind === "alchemy" ? "Missing" : path);
+		}
+		put(other, path, initial);
+		expectCache(other, "hit");
+		const packageFile = JSON.parse(read(other, "package.json"));
+		packageFile.devDependencies["@types/node"] = JSON.parse(
+			read(root, "node_modules/@types/node/package.json"),
+		).version;
+		json(other, "package.json", packageFile);
+		if (kind === "root" || kind === "typescript") pass(other, "node_modules/.bin/oxfmt", "package.json");
+		const stale = publicRun(other, "gates");
+		expect(stale.code).not.toBe(0);
+		expect(stale.output).toContain("Bun dependencies");
+		pass(other, "bun", "install", "--offline", "--ignore-scripts", "--backend=copyfile");
+		pass(other, "sh", prepare, "--offline");
+		expectCache(other, "miss");
+		expectCache(dir, "hit");
+		if (kind !== "rust") {
+			const original = join(other, tool);
+			renameSync(original, original + ".real");
+			writeFileSync(
+				original,
+				'#!/bin/sh\nif [ "$1" = "--version" ]; then echo version-probe; else exec "$0.real" "$@"; fi\n',
+				{ mode: 0o755 },
+			);
+			expectCache(other, "miss");
+		} else {
+			put(other, "rust-toolchain.toml", read(other, "rust-toolchain.toml").replace("1.99.1", "1.99.0"));
+			const changed = publicRun(other, "gates");
+			expect(changed.code).not.toBe(0);
+			expect(changed.output).toContain("rust-toolchain.toml");
+		}
+	});
+test(
+	"public typecheck reuses across linked worktrees and rejects a transitive import outside the source roots",
+	() => prove("root"),
+	240_000,
+);
+if (process.env.DUNST_PROVE_CACHE === "1")
+	for (const kind of ["alchemy", "typescript", "python", "rust"] as const)
+		test(
+			`${kind}: prove the admitted native check across worktrees, tools, dependencies and cold failure`,
+			() => prove(kind),
+			600_000,
+		);
 
-test("Nx metadata cannot disguise a replaced native command", () => {
-	scratch((dir, run) => {
-		const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-		manifest.nx.targets.width = { metadata: { scriptContent: manifest.scripts.width } };
+test("dev includes dependent packages and expands unknown changes; every public command verifies direct edges", () => {
+	scratch((dir) => {
+		const prepare = sample(dir, "root");
+		const projects: Record<string, unknown> = {
+			"//": {
+				root: ".",
+				tasks: {
+					width: { phase: "gate", command: "sh scripts/width.sh size-limits.txt pilot scripts lab skills" },
+				},
+			},
+		};
+		const rootManifest = JSON.parse(read(dir, "package.json"));
+		rootManifest.workspaces = ["packages/*"];
+		json(dir, "package.json", rootManifest);
+		for (const name of ["lib", "client", "consumer", "other"]) {
+			const base = "packages/" + name;
+			const uses = name === "client" ? ["lib"] : name === "consumer" ? ["client"] : [];
+			const scripts = { lint: "test -s src/index.ts", "native-test": "bun test ./src" };
+			projects[name] = {
+				root: base,
+				dependencies: uses,
+				tasks: {
+					lint: { phase: "gate", command: scripts.lint, after: uses.map((pkg) => pkg + "#lint") },
+					"native-test": { phase: "test", command: scripts["native-test"], after: [name + "#lint"] },
+				},
+			};
+			json(dir, base + "/package.json", {
+				name,
+				version: "1.0.0",
+				scripts,
+				dependencies: Object.fromEntries(uses.map((pkg) => [pkg, "workspace:*"])),
+			});
+			put(dir, base + "/src/index.ts", "export const value = 1;\n");
+			put(
+				dir,
+				base + "/src/index.test.ts",
+				'import {expect,test} from "bun:test";import {value} from "./index";test("' +
+					name +
+					' checked",()=>expect(value).toBeGreaterThan(0));\n',
+			);
+		}
+		const config = JSON.parse(read(dir, "turbo.json"));
+		config.tasks = {
+			"//#width": { cache: false },
+			lint: { cache: false, dependsOn: ["^lint"] },
+			"native-test": { cache: false, dependsOn: ["lint"] },
+		};
+		json(dir, "turbo.json", config);
+		const all = pass(dir, "git", "ls-files", "-coz", "--exclude-standard")
+			.split("\0")
+			.filter((path) => /(?:^|\/)(?:package\.json|pyproject\.toml|Cargo\.toml|turbo\.json)$/u.test(path));
+		const contract = {
+			projects,
+			language: "root",
+			tools: ["tsc"],
+			manifests: all,
+			required: ["pilot/pilot.test.ts"],
+			coverage: [],
+			prepare,
+		};
+		const write = () =>
+			put(
+				dir,
+				"tools/workspace.mjs",
+				'import {workspace} from "./verify-workspace.ts";await workspace(' + JSON.stringify(contract) + ");\n",
+			);
+		write();
+		pass(dir, "bun", "install", "--offline", "--ignore-scripts");
+		pass(dir, "sh", prepare, "--offline");
+		commit(dir);
+		const run = () => pass(dir, "bun", "run", "dev");
+		put(dir, "packages/lib/src/index.ts", "export const value = 2;\n");
+		const changed = run();
+		for (const pkg of ["client", "consumer", "lib"]) expect(changed).toContain(pkg + " checked");
+		expect(changed).not.toContain("other checked");
+		put(dir, "config.json", "{}\n");
+		expect(run()).toContain("other checked");
+		const source = read(dir, "tools/workspace.mjs");
+		put(dir, "tools/workspace.mjs", source.replace('"dependencies":["lib"]', '"dependencies":[]'));
+		const drift = publicRun(dir, "gates");
+		expect(drift.code).not.toBe(0);
+		expect(drift.output).toContain("client: dependencies");
+		write();
+		put(dir, "packages/other/src/index.ts", "");
+		const blocked = publicRun(dir, "check");
+		expect(blocked.code).not.toBe(0);
+		expect(blocked.output).not.toContain("other checked");
+		expect(blocked.output).not.toContain("client checked");
+		expect(blocked.output).not.toContain("consumer checked");
+	});
+}, 120_000);
+
+test("public verification rejects missing work, policy drift, replaced scripts and narrowed discovery", () => {
+	scratch((dir) => {
+		sample(dir, "root");
+		const reject = (path: string, text: string, reason: string) => {
+			const previous = existsSync(join(dir, path)) ? read(dir, path) : undefined;
+			put(dir, path, text);
+			const result = publicRun(dir, "check");
+			expect(result.code, result.output).not.toBe(0);
+			expect(result.output).toContain(reason);
+			expect(result.output).not.toContain("cache bypass");
+			if (previous === undefined) rmSync(join(dir, path));
+			else put(dir, path, previous);
+		};
+		reject("unexpected/package.json", "{}", "Unexpected or missing manifest");
+		reject("pilot/pilot.test.ts", "", "Missing or empty gate fixture");
+		const config = JSON.parse(read(dir, "turbo.json"));
+		const settings = (key: string, change: Record<string, unknown>) =>
+			JSON.stringify({ ...config, tasks: { ...config.tasks, [key]: { ...config.tasks[key], ...change } } });
+		reject("turbo.json", JSON.stringify({ ...config, cacheDir: ".turbo/cache" }), "cacheDir");
+		reject("turbo.json", settings("width", { cache: true }), "cache policy");
+		reject("turbo.json", settings("width", { cache: undefined }), "cache");
+		reject("turbo.json", settings("typecheck", { inputs: ["pilot/**"] }), "cache inputs");
+		reject("turbo.json", settings("typecheck", { outputs: ["out/**"] }), "outputs");
+		reject("turbo.json", settings("typecheck", { env: [] }), "cache environment");
+		reject("turbo.json", settings("test:scripts", { dependsOn: [] }), "prerequisites");
+		reject("turbo.json", settings("test:scripts", { dependsOn: ["removed"] }), "removed");
+		const manifest = JSON.parse(read(dir, "package.json"));
 		manifest.scripts.width = "true";
-		writeFileSync(join(dir, "package.json"), JSON.stringify(manifest));
-		cpSync(join(root, "tools"), join(dir, "tools"), { recursive: true });
-		expect(run(["node", "tools/workspace.mjs", "check"])).toMatchObject({
-			code: 1, output: expect.stringContaining("dunst:width: package.json script"),
-		});
+		reject("package.json", JSON.stringify(manifest), "native command");
+		reject(
+			"tsconfig.json",
+			read(dir, "tsconfig.json").replace("pilot/**/*.ts", "missing/**/*.ts"),
+			"tsc --showConfig excluded files",
+		);
+		reject("bunfig.toml", '[test]\npathIgnorePatterns = ["**"]\n', "Review excluded tests");
 	});
-});
-
-test("the public check verifies an independent inventory and never runs tests after a failed gate", () => {
-	scratch((dir, run) => {
-		const check = () => run(["node", "workspace.mjs", "check"]);
-		for (let i = 0; i < 20; i++) mkdirSync(join(dir, `src/${i}`), { recursive: true });
-		expect(check()).toMatchObject({ code: 0 });
-		rmSync(join(dir, "tested"));
-		mkdirSync(join(dir, "src/new"));
-		expect(check()).toMatchObject({ code: 1, output: expect.stringContaining("src holds 21 entries") });
-		expect(existsSync(join(dir, "tested"))).toBe(false);
-		writeFileSync(join(dir, "src/pyproject.toml"), "");
-		expect(check()).toMatchObject({ code: 1, output: expect.stringContaining("src/pyproject.toml") });
-	});
-}, 30000);
-
-test("workspace check includes a second project and rejects missing work before dispatch", () => {
-	scratch((dir, run) => {
-		const second = { root: "worker", targets: { gates: { command: "echo checked-worker" }, check: { command: "exit 1", after: ["gates"] } } };
-		const multiple = { ...contract, manifests: [...contract.manifests, "worker/project.json"], projects: { shop: app, worker: second } };
-		mkdirSync(join(dir, "src"));
-		mkdirSync(join(dir, "worker"));
-		writeFileSync(join(dir, "workspace.mjs"), `import { workspace } from './verify-workspace.ts'; await workspace(${JSON.stringify(multiple)});`);
-		const call = () => run(["node", "workspace.mjs", "check"]);
-		const config = join(dir, "worker/project.json");
-		writeFileSync(config, JSON.stringify({ name: "worker", targets: { gates: second.targets.gates } }));
-		expect(call()).toMatchObject({ code: 1, output: expect.stringContaining("worker:check is missing") });
-		expect(existsSync(join(dir, "tested"))).toBe(false);
-		writeFileSync(config, JSON.stringify({ name: "worker", targets: { gates: second.targets.gates, check: { command: "exit 1", dependsOn: ["gates"] } } }));
-		expect(call()).toMatchObject({ code: 1, output: expect.stringContaining("checked-worker") });
-	});
-}, 30000);
-
-test("a reviewed native task restores outputs across Git worktrees and invalidates on source changes", () => {
-	scratch((dir, run) => {
-		const cache = { inputs: [{ fileset: "{projectRoot}/source" }], outputs: ["{projectRoot}/compiled"] };
-		const nx = JSON.parse(readFileSync(join(dir, "nx.json"), "utf8"));
-		nx.namedInputs = { "{projectRoot}/source": ["{projectRoot}/package.json"] };
-		writeFileSync(join(dir, "nx.json"), JSON.stringify(nx));
-		const build = { command: "cp source compiled", cache };
-		const shop = { ...app, targets: { ...app.targets, build, gates: { ...app.targets.gates, after: ["build"] } } };
-		const reviewed = { ...contract, projects: { shop } };
-		const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-		pkg.nx.targets.gates.dependsOn = ["build"];
-		pkg.nx.targets.build = { command: build.command, cache: true, ...cache };
-		writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
-		writeFileSync(join(dir, "workspace.mjs"), `import { workspace } from './verify-workspace.ts'; await workspace(${JSON.stringify(reviewed)});`);
-		mkdirSync(join(dir, "src"));
-		writeFileSync(join(dir, "source"), "original");
-		expect(run(["git", "add", "."]).code).toBe(0);
-		expect(run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture"]).code).toBe(0);
-		const check = (cwd: string) => run(["node", "workspace.mjs", "check"], cwd);
-		expect(check(dir)).toMatchObject({ code: 0 });
-
-		const linked = join(dir, "..", "linked");
-		expect(run(["git", "worktree", "add", "--detach", linked]).code).toBe(0);
-		symlinkSync(join(root, "node_modules"), join(linked, "node_modules"));
-		mkdirSync(join(linked, "src"));
-		writeFileSync(join(linked, "unrelated"), "change");
-		expect(check(linked), "Nx needs a writable home outside /tmp to share its local cache").toMatchObject({
-			code: 0, output: expect.stringContaining("local cache"),
-		});
-		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("original");
-		expect(existsSync(join(linked, "tested"))).toBe(true);
-		writeFileSync(join(linked, "source"), "changed");
-		expect(check(linked)).toMatchObject({ code: 0 });
-		expect(readFileSync(join(linked, "compiled"), "utf8")).toBe("changed");
-
-		const { graph } = JSON.parse(run(["node_modules/.bin/nx", "graph", "--print"]).stdout);
-		const { targets } = graph.nodes.shop.data;
-		const validate = (spec = reviewed) => verify({ files: contract.manifests, graph }, spec);
-		validate();
-		for (const [key, value, message] of [["inputs", [], "cache inputs"], ["outputs", [], "cache outputs"], ["cache", false, "expected caching"]] as const) {
-			const prior = targets.build[key];
-			targets.build[key] = value;
-			expect(validate).toThrow(`shop:build: ${message}`);
-			targets.build[key] = prior;
-		}
-		for (const [patch, message] of [
-			[{ inputs: [] }, "missing cache inputs"],
-			[{ outputs: undefined }, "missing cache outputs"],
-			[{ inputs: [null] }, "direct input objects"],
-			[{ inputs: [{ dependentTasksOutputFiles: "**/*.txt" }] }, "direct input objects"],
-			[{ inputs: ["src"] }, "direct input objects"],
-			[{ inputs: ["{projectRoot}/source"] }, "direct input objects"],
-			[{ inputs: [{ input: "src", dependencies: true }] }, "direct input objects"],
-		] as const) {
-			const invalid = structuredClone(reviewed);
-			Object.assign(invalid.projects.shop.targets.build.cache, patch);
-			Object.assign(targets.build, patch);
-			expect(() => validate(invalid)).toThrow(`shop:build: ${message}`);
-			Object.assign(targets.build, cache);
-		}
-		for (const [id, patch] of [["gates", { cache }], ["check", { cache }], ["build", { command: undefined }]] as const) {
-			const invalid = structuredClone(reviewed);
-			Object.assign(invalid.projects.shop.targets[id], patch);
-			Object.assign(targets[id], { cache: true, ...cache });
-			expect(() => validate(invalid)).toThrow(`shop:${id}: must run uncached`);
-			delete targets[id].cache;
-		}
-	}, homedir());
-}, 30000);
-
-test("verify resolved tasks, not just the names Nx selected", () => {
-	scratch((_, run) => {
-		const result = run(["node_modules/.bin/nx", "graph", "--print"]);
-		expect(result.code).toBe(0);
-		const probe = JSON.parse(result.stdout);
-		const validate = () => verify({files: contract.manifests, graph: probe.graph}, contract);
-		validate();
-		const { nodes, dependencies } = probe.graph;
-		const { targets } = nodes.shop.data;
-		dependencies.shop.push({ target: "unknown" });
-		expect(validate).toThrow("dependencies");
-		dependencies.shop.pop();
-		const renamed = structuredClone(contract);
-		renamed.projects.shop.targets.check.after = ["removed"];
-		targets.check.dependsOn = ["removed"];
-		expect(() => verify({ files: contract.manifests, graph: probe.graph }, renamed)).toThrow("unknown prerequisite removed");
-		targets.check.dependsOn = [];
-		expect(validate).toThrow("shop:check: prerequisites");
-		targets.check.dependsOn = ["gates"];
-		targets.gates.continuous = true;
-		expect(validate).toThrow("must finish");
-		delete targets.gates.continuous;
-		targets.gates.cache = true;
-		expect(validate).toThrow("must run uncached");
-		targets.gates.cache = false;
-		targets.gates.options.command = "true";
-		expect(validate).toThrow("shop:gates: command");
-		delete targets.gates;
-		expect(validate).toThrow("shop:gates is missing");
-		delete nodes.shop;
-		expect(validate).toThrow("Nx project coverage");
-	});
-}, 30000);
+}, 120_000);

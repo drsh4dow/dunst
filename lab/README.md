@@ -5,7 +5,7 @@
 No kit depends on the lab. Inspect evidence from a clean checkout without an agent or subscription:
 
 ```sh
-bun install --frozen-lockfile
+sh scripts/prepare.sh
 bun run test:lab
 bun lab/export.ts analyze lab/evidence/architecture.jsonl architecture
 bun lab/export.ts analyze lab/evidence/policy.jsonl policy
@@ -18,7 +18,7 @@ Tests use trusted fixtures for before/after parity, solutions, plausible mutants
 Study 1 used:
 
 - x86-64 Linux, user systemd bus with delegated cgroup v2 memory/swap/tasks/CPU controls, user namespaces, `/proc`, tmpfs `/dev/shm`, `prlimit`, `bwrap` 0.13.1 with temporary overlays.
-- Bun 1.4.5, Git, `/usr/bin/python3` (3.14), `python` on PATH, rustup Rust 2024 and `cc`.
+- Bun 1.5.0, Git, `/usr/bin/python3` (3.14), `python` on PATH, rustup Rust 2024 and `cc`.
 - Baseline: `/usr/bin/python3.14`, uv, make, git and Node under `/usr`. Fetch/build frozen `uv.lock` dependencies from trusted sources before going offline.
 
 Keep several GiB of disk free and allow 2 GiB RAM per active sandbox. Avoid parallel kit setup on quota-limited `/tmp`.
