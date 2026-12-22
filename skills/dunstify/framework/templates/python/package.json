@@ -25,6 +25,11 @@
 		"registry": "uv run python tools/registry.py --check",
 		"analysis": "make native-analysis",
 		"native-test": "uv run pytest -q",
-		"native-edit": "uv run pytest -q --ignore=tests/test_gates.py"
+		"native-edit": "uv run pytest -q --ignore=tests/test_gates.py",
+		"comments": "uv run ast-grep scan --rule rules/no-comments.yml src tests tools",
+		"lint": "uv run ruff check .",
+		"boundaries": "uv run lint-imports",
+		"unused": "uv run vulture src --min-confidence 100",
+		"typecheck": "uv run basedpyright"
 	}
 }

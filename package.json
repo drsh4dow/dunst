@@ -7,7 +7,7 @@
 		"build:skills": "bun tools/skills.ts",
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
-		"lint": "oxlint pilot lab oxlint.config.ts",
+		"lint": "sh scripts/discovery.sh oxlint pilot lab oxlint.config.ts",
 		"typecheck": "tsc --noEmit",
 		"expiry": "sh scripts/expiry.sh size-limits.txt",
 		"file-size": "sh scripts/file-size.sh size-limits.txt",

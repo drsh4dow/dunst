@@ -31,6 +31,15 @@ const restore = "Restore the native gates in justfile or review the change in to
 deepStrictEqual(recipe("native-gates"), expected, restore);
 deepStrictEqual(recipe("native-analysis"), existsSync("budget.txt") ? budget : raw, restore);
 const ids = ["width", "file-size", "expiry", "markdown", "format", "machete", "advisories", "registry", "analysis"];
+const rawIds = ["boundaries", "comments", "clippy"];
+const after = [...ids, ...rawIds].map((id) => "//#" + id);
+const individual = Object.fromEntries(
+	rawIds.map((id, index) => {
+		const command = raw[index];
+		if (!command) throw new Error("Missing raw gate: " + id);
+		return [id, { phase: "gate" as const, command, when: "raw" as const }];
+	}),
+);
 const tasks = Object.fromEntries(
 	ids.map((id, index) => {
 		const command = expected[index];
@@ -39,6 +48,7 @@ const tasks = Object.fromEntries(
 			id,
 			{
 				phase: "gate" as const,
+				...(id === "analysis" ? { when: "baseline" as const } : {}),
 				command: id === "format" ? "sh tools/discovery.sh rust-format" : command,
 				...(id === "format"
 					? {
@@ -80,23 +90,14 @@ await workspace({
 			root: ".",
 			tasks: {
 				...tasks,
+				...individual,
 				"native-edit": {
-					after: [
-						"//#width",
-						"//#file-size",
-						"//#expiry",
-						"//#markdown",
-						"//#format",
-						"//#machete",
-						"//#advisories",
-						"//#registry",
-						"//#analysis",
-					],
+					after,
 					command: "cargo test --workspace --exclude xtask",
 					phase: "edit",
 					roots: ["src"],
 				},
-				"native-test": { phase: "test", command: "cargo test --workspace", after: ids.map((id) => "//#" + id) },
+				"native-test": { phase: "test", command: "cargo test --workspace", after },
 			},
 		},
 	},

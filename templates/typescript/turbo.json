@@ -43,11 +43,50 @@
 		},
 		"native-test": {
 			"cache": false,
-			"dependsOn": ["width", "file-size", "expiry", "markdown", "format", "native-analysis"]
+			"dependsOn": [
+				"width",
+				"file-size",
+				"expiry",
+				"markdown",
+				"format",
+				"native-analysis",
+				"registry",
+				"comments",
+				"env-access",
+				"boundaries",
+				"lint"
+			]
 		},
 		"native-edit": {
 			"cache": false,
-			"dependsOn": ["width", "file-size", "expiry", "markdown", "format", "native-analysis"]
+			"dependsOn": [
+				"width",
+				"file-size",
+				"expiry",
+				"markdown",
+				"format",
+				"native-analysis",
+				"registry",
+				"comments",
+				"env-access",
+				"boundaries",
+				"lint"
+			]
+		},
+		"registry": {
+			"cache": false
+		},
+		"comments": {
+			"cache": false
+		},
+		"env-access": {
+			"cache": false
+		},
+		"boundaries": {
+			"cache": false
+		},
+		"lint": {
+			"cache": false
 		}
 	}
 }

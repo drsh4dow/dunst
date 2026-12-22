@@ -2,7 +2,7 @@
 set -eu
 exec bun --no-install --no-env-file - "$@" <<'BUN'
 import { ok, deepStrictEqual, equal } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 
@@ -15,6 +15,18 @@ const requireFiles = (expected, found, tool) => {
   const missing = expected.filter(path => !found.has(path));
   deepStrictEqual(missing, [], `${tool} excluded files: ${missing.join(", ")}`);
 };
+if (language === "oxlint") {
+  const lint = spawnSync("oxlint", ["--format=json", ...Bun.argv.slice(3)], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (lint.error) throw lint.error;
+  if (lint.status !== 0 || lint.stderr.trim()) {
+    process.stderr.write(lint.stderr + lint.stdout);
+    process.exit(1);
+  }
+  const report = JSON.parse(lint.stdout);
+  ok(report.number_of_files > 0 && Array.isArray(report.diagnostics) && !report.diagnostics.length, "Oxlint did not complete cleanly");
+  process.stdout.write(`Oxlint checked ${report.number_of_files} files\n`);
+  process.exit(0);
+}
 const rustSources = () => [...files("src/**/*.rs"), ...files("xtask/{src,tests}/**/*.rs")];
 if (language === "rust-format") {
   const output = run("cargo", "fmt", "--all", "--", "--check", "--verbose");

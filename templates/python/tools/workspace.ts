@@ -32,6 +32,15 @@ const restore = "Restore the native gates in Makefile or review the change in to
 deepStrictEqual(recipe("native-gates"), expected, restore);
 deepStrictEqual(recipe("native-analysis"), existsSync("budget.txt") ? budget : raw, restore);
 const ids = ["width", "file-size", "expiry", "markdown", "naming", "format", "registry", "analysis"];
+const rawIds = ["comments", "lint", "boundaries", "unused", "typecheck"];
+const after = [...ids, ...rawIds].map((id) => "//#" + id);
+const individual = Object.fromEntries(
+	rawIds.map((id, index) => {
+		const command = raw[index];
+		if (!command) throw new Error("Missing raw gate: " + id);
+		return [id, { phase: "gate" as const, command, when: "raw" as const }];
+	}),
+);
 const tasks = Object.fromEntries(
 	ids.map((id, index) => {
 		const command = expected[index];
@@ -40,6 +49,7 @@ const tasks = Object.fromEntries(
 			id,
 			{
 				phase: "gate" as const,
+				...(id === "analysis" ? { when: "baseline" as const } : {}),
 				command: command.replaceAll("$$", () => "$").replace("$(MAKE)", "make"),
 				...(id === "format"
 					? {
@@ -73,22 +83,14 @@ await workspace({
 			root: ".",
 			tasks: {
 				...tasks,
+				...individual,
 				"native-edit": {
-					after: [
-						"//#width",
-						"//#file-size",
-						"//#expiry",
-						"//#markdown",
-						"//#naming",
-						"//#format",
-						"//#registry",
-						"//#analysis",
-					],
+					after,
 					command: "uv run pytest -q --ignore=tests/test_gates.py",
 					phase: "edit",
 					roots: ["src"],
 				},
-				"native-test": { phase: "test", command: "uv run pytest -q", after: ids.map((id) => "//#" + id) },
+				"native-test": { phase: "test", command: "uv run pytest -q", after },
 			},
 		},
 	},

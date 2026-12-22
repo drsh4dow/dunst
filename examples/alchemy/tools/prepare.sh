@@ -8,7 +8,6 @@ cd "$(dirname "$0")/.."
 export MISE_AUTO_INSTALL=false MISE_OFFLINE=true RUSTUP_AUTO_INSTALL=0
 export TURBO_TELEMETRY_DISABLED=1 UV_PYTHON_DOWNLOADS=never
 
-# Bootstrap without mise exec, shims or package auto-installation.
 want=1.5.0
 select_bun() {
 	case "$1" in /*/shims/*|/*/fallback-bin/*|[!/]*) return 1 ;; esac
@@ -182,7 +181,6 @@ if (python) {
 		if (!existsSync("uv.lock") || absent().length || version(".venv/bin/python") !== pins.python) return false;
 		const check = ["uv", "sync", "--offline", "--locked", "--check"];
 		if (run(...check).status === 0) return true;
-		// Restoring an unchanged editable project can change the directory timestamp uv records.
 		if (!previous.includes(`# python ${fingerprint(...inputs)} `)) return false;
 		const name = Bun.TOML.parse(read("pyproject.toml")).project.name;
 		const location = run(".venv/bin/python", "-I", "-c", "import importlib.metadata,sys;print(importlib.metadata.distribution(sys.argv[1]).read_text('direct_url.json'))", name);

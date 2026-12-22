@@ -18,7 +18,12 @@
 		"format": "oxfmt --check",
 		"native-analysis": "bun tools/registry.ts --check && ast-grep scan --rule rules/no-comments.yml src && ast-grep scan --rule rules/no-import-meta-env.yml src && depcruise src --output-type err-long && oxlint",
 		"native-test": "bun test --max-concurrency=2",
-		"native-edit": "bun test ./src"
+		"native-edit": "bun test ./src",
+		"registry": "bun tools/registry.ts --check",
+		"comments": "ast-grep scan --rule rules/no-comments.yml src",
+		"env-access": "ast-grep scan --rule rules/no-import-meta-env.yml src",
+		"boundaries": "depcruise src --output-type err-long",
+		"lint": "sh tools/discovery.sh oxlint"
 	},
 	"devDependencies": {
 		"@ast-grep/cli": "0.51.3",

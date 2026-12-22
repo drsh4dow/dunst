@@ -13,6 +13,7 @@ type Named<Value> = Readonly<Record<string, Value>>;
 
 interface Task {
 	readonly phase: "gate" | "test" | "separate" | "edit";
+	readonly when?: "raw" | "baseline";
 	readonly command: string;
 	readonly after?: Names;
 	readonly cache?: { readonly inputs: Names; readonly outputs: Names; readonly env: Names };
@@ -468,12 +469,15 @@ const workspace = async (contract: Contract, inventory?: Names): Promise<void> =
 		scope = affected(projects, Object.fromEntries(tasks), await changed());
 	}
 
+	const budget = await stat("budget.txt", { throwIfNoEntry: false });
 	const gates: Array<string> = [];
 	const suites: Array<string> = [];
 
 	for (const [id, task] of tasks) {
 		if (scope.has(id) && task.phase === "gate") {
-			gates.push(id);
+			if (!task.when || (task.when === "baseline") === Boolean(budget)) {
+				gates.push(id);
+			}
 		} else if (includeSuite(mode, task, scope.size < tasks.size) && scope.has(id)) {
 			suites.push(id);
 		}

@@ -63,7 +63,12 @@
 				"naming",
 				"format",
 				"registry",
-				"analysis"
+				"analysis",
+				"comments",
+				"lint",
+				"boundaries",
+				"unused",
+				"typecheck"
 			]
 		},
 		"native-edit": {
@@ -76,8 +81,28 @@
 				"naming",
 				"format",
 				"registry",
-				"analysis"
+				"analysis",
+				"comments",
+				"lint",
+				"boundaries",
+				"unused",
+				"typecheck"
 			]
+		},
+		"comments": {
+			"cache": false
+		},
+		"lint": {
+			"cache": false
+		},
+		"boundaries": {
+			"cache": false
+		},
+		"unused": {
+			"cache": false
+		},
+		"typecheck": {
+			"cache": false
 		}
 	}
 }

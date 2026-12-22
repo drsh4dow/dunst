@@ -28,6 +28,7 @@ const kitOnSample = () => {
 	const install = run(["bun", kit, "typescript", repo], repo);
 	expect(install.code).toBe(0);
 	expect(install.output).toContain("merged package.json");
+	expect(JSON.parse(readFileSync(join(repo,"package.json"),"utf8")).devDependencies.zod).toBeUndefined();
 	expect(keptLines(install.output)).toEqual(["kept src/registry.ts: bun tools/registry.ts writes it"]);
 	const again = run(["bun", kit, "typescript", repo], repo).output;
 	expect(again).not.toMatch(/^(copied|merged) /mu);
