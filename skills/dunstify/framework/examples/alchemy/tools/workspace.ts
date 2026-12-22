@@ -44,9 +44,9 @@ await workspace(
 					boundaries: { phase: "gate", command: "depcruise packages alchemy.run.ts --output-type err-long" },
 					"native-edit": {
 						after: ["//#typecheck", "//#boundaries"],
-						command: "bun test ./packages ./test/Browser.test.ts ./test/Reserve.test.ts",
+						command: "bun test ./packages/web ./test/Browser.test.ts ./test/Reserve.test.ts",
 						phase: "edit",
-						roots: ["packages"],
+						roots: ["packages/web"],
 					},
 					"native-test": {
 						phase: "test",
