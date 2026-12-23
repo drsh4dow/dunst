@@ -4,7 +4,10 @@ priv const COMMENT: str = "Delete this comment. Say it with a name, a type, an a
 priv const ALLOWED: str = "  kind: comment\n  not:\n    any:\n      - regex: '^///\\s*<reference '\n      - all:\n          - regex: '^(//|/\\*)[\\s\\S]*(Copyright|SPDX-License-Identifier)'\n          - inside: { kind: program }\n          - not: { follows: { not: { any: [kind: comment, kind: hash_bang_line] }, stopBy: end } }"
 
 priv fn sources(paths: Vec<str>) -> Vec<str> {
-    paths.filter { path => (path.ends_with(".ts") || path.ends_with(".tsx")) && path.contains("/") && !path.starts_with("tools/") }
+    paths.filter { path =>
+        (path.ends_with(".ts") || path.ends_with(".tsx")) &&
+        path != "oxlint.config.ts" && path != "ownership.ts" && !path.starts_with("tools/")
+    }
 }
 
 priv fn policy_rows(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
