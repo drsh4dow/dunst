@@ -1,8 +1,0 @@
-namespace features.evidence
-
-pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
-    if args.len() != 1 || !(args[0] == "prove" || args[0] == "test:blood") {
-        fail operations.Invalid { reason: "usage: dunst prove or dunst test:blood" }
-    }
-    operations.Tasks.evidence(args[0] == "prove")
-}

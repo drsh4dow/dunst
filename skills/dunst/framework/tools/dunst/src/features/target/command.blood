@@ -1,5 +1,0 @@
-namespace features.target
-
-pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
-    operations.Tasks.target(args)
-}

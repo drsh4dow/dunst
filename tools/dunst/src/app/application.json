@@ -7,8 +7,6 @@
 	],
 	"adapters": [
 		"execution",
-		"isolation",
-		"performance",
 		"pins",
 		"runtime"
 	],

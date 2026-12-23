@@ -1,1 +1,0 @@
-src/client/<fill-store-owner>/<fill-store-module>.rs

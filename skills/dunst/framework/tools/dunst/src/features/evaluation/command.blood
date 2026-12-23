@@ -1,5 +1,0 @@
-namespace features.evaluation
-
-pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
-    operations.Tasks.evaluation(args)
-}

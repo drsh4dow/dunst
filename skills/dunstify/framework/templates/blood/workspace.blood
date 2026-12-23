@@ -1,1 +1,0 @@
-Workspace { members: ["src/app", "src/features", "src/client/inventory", "src/client/inventory_file"] }
