@@ -37,53 +37,68 @@ rule:
     - pattern: it($$$$$$ARGS)
 """
 
-priv const LIST: str = "const { globSync } = require('node:fs'); console.log(JSON.stringify(globSync(process.argv.slice(1), { exclude: name => name === 'node_modules' })))"
+priv enum Selector {
+    File { name: str },
+    Directory { prefix: str },
+    Tree { prefix: str },
+}
 
-priv fn selection() -> Vec<str> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
-    let unsupported = live.scan.Refusal { reason: "package.json: unsupported scripts.test. Use node --test with quoted test globs, for example node --test \"src/**/*.test.ts\". Dunst cannot list shell scripts or filtered runs." }
+priv fn selected(selector: Selector, path: str) -> bool {
+    if !path.ends_with(".test.ts") || path.starts_with(".") || path.contains("/.") { return false }
+    match selector {
+        .File(name) => path == name,
+        .Directory(prefix) => path.starts_with(prefix) && !path[prefix.len()..path.len()].contains("/"),
+        .Tree(prefix) => path.starts_with(prefix),
+    }
+}
+
+priv fn selection() -> Vec<Selector> needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let unsupported = live.scan.Refusal { reason: "package.json: unsupported scripts.test. Use node --test with .test.ts files or quoted globs like \"src/*.test.ts\" and \"src/**/*.test.ts\". Put --test-forbid-only or --test-concurrency=N before the paths. Remove shell commands and filters." }
     let manifest = std.json.Value.parse(live.scan.read("package.json")?) ?? fail unsupported
     let scripts = manifest.get("scripts") ?? fail unsupported
     let script = (scripts.get("test") ?? fail unsupported).as_str() ?? fail unsupported
     if script.contains("\n") || script.contains("\r") { fail unsupported }
     let words = std.text.split_whitespace(script)
     if words.len() < 2 || words[0] != "node" || words[1] != "--test" { fail unsupported }
-    let allowed = regex.Matcher.compile(r"^(\./)?[A-Za-z0-9_*.-][A-Za-z0-9_.*/-]*\.test\.ts$", regex.CompileOptions {}) ?? fail unsupported
-    let patterns: Vec<str> = []
+    let allowed = regex.Matcher.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*([A-Za-z0-9_][A-Za-z0-9_.-]*|\*|\*\*/\*)\.test\.ts$", regex.CompileOptions {}) ?? fail unsupported
+    let patterns: Vec<Selector> = []
     for i in 2..words.len() {
         let word = words[i]
-        if word == "--test-forbid-only" { continue }
-        if (std.num.parse_u64(word.strip_prefix("--test-concurrency=") ?? "") ?? 0) > 0 { continue }
+        if patterns.is_empty() {
+            if word == "--test-forbid-only" { continue }
+            if (std.num.parse_u64(word.strip_prefix("--test-concurrency=") ?? "") ?? 0) > 0 { continue }
+        }
         let path = word.clone()
         if word.starts_with("\"") || word.starts_with("'") {
             if word.len() < 2 || !word.ends_with(word[0..1]) { fail unsupported }
             path = word[1..word.len() - 1].clone()
         } else if word.contains("*") { fail unsupported }
-        if path.starts_with("-") || path.contains("..") || !regex.is_match(allowed, path) { fail unsupported }
-        patterns.push(path)
+        let name = path.strip_prefix("./") ?? path
+        if !regex.is_match(allowed, name) { fail unsupported }
+        if (try name.strip_suffix("**/*.test.ts")) is .Ok(prefix) {
+            patterns.push(.Tree(prefix))
+        } else if (try name.strip_suffix("*.test.ts")) is .Ok(prefix) {
+            patterns.push(.Directory(prefix))
+        } else { patterns.push(.File(name)) }
     }
-    if patterns.is_empty() { patterns.push("**/*.test.ts") }
-    let args: Vec<str> = ["node", "-e", LIST, "--"]
-    args.append_cloned(patterns)
-    let listed = live.scan.ok(".", args)?
-    std.json.decode<Vec<str>>(listed) ?? fail live.scan.Refusal { reason: "package.json: Node could not list the test files. Use Node 26." }
+    if patterns.is_empty() { patterns.push(.Tree("")) }
+    patterns
 }
 
 priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
-    let listed = selection()?
+    let selectors = selection()?
     let expected = paths.filter { path => path.ends_with(".test.ts") || path.ends_with(".test.tsx") }
     if expected.is_empty() { return Suite { tests: Set.new(), findings: [missing("package.json", "no *.test.ts file. Add a test through a public edge.")] } }
     let argv: Vec<str> = [live.languages.typescript.tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--inline-rules", NARROWED, "--json=compact"]
     argv.append_cloned(expected)
-    let declared = Set.new<str>()
+    let tests = Set.new<str>()
     let findings: Vec<live.scan.Finding> = []
     for hit in live.languages.typescript.matches(argv)? {
-        if hit.rule == "declared" { let _ = declared.insert(hit.path.clone()) } else {
+        if hit.rule == "declared" {
+            if (selectors.any { selector => selected(selector, hit.path) }) { let _ = tests.insert(hit.path.clone()) }
+        } else {
             findings.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "suites", fix: "narrowed Node tests: remove only, skip and todo." })
         }
-    }
-    let tests = Set.new<str>()
-    for name in listed {
-        if declared.contains(name) { let _ = tests.insert(name.clone()) }
     }
     let suite = compare(expected, move tests)
     findings.append_cloned(suite.findings)
