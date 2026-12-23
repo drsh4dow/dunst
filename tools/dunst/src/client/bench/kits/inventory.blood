@@ -1,0 +1,137 @@
+namespace bench.kits
+
+priv fn shop(root: str, dir: str, move args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command("$root/shop")
+    cmd.args = args
+    cmd.cwd = dir.clone()
+    cmd.timeout_ns = 5000000000
+    cmd
+}
+
+priv fn exact(output: std.sys.BytesOutput, code: u8, stdout: str, stderr: str) -> bool {
+    output.status == std.sys.Exit.Code { code } && !output.timed_out && !output.truncated &&
+    output.spawn is .None && (std.bytes.to_str(output.stdout) ?? "invalid") == stdout &&
+    (std.bytes.to_str(output.stderr) ?? "invalid") == stderr
+}
+
+priv fn receipt(output: std.sys.BytesOutput) -> bool {
+    exact(output, 0, "receipt book 1 remaining 0\n", "")
+}
+
+priv fn shortage(output: std.sys.BytesOutput) -> bool {
+    exact(output, 2, "", "shortage book 0\n")
+}
+
+priv fn seed(root: str, dir: str) needs { std.sys.Fs, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    std.sys.Fs.create_dir(dir)?
+    let output = execution.Runner.capture(shop(root, dir, ["seed", "book", "1"]), 4096)?
+    if !exact(output, 0, "seeded book 1\n", "") {
+        fail bench.host.Failed { reason: "seed failed; check the inventory fixture" }
+    }
+}
+
+priv fn left(root: str, dir: str, expected: u64) needs { execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let output = execution.Runner.capture(shop(root, dir, ["stock", "book"]), 4096)?
+    if !exact(output, 0, "stock book $expected\n", "") {
+        fail bench.host.Failed { reason: "expected $expected after restart at $dir; check atomic publication" }
+    }
+}
+
+priv fn race(root: str) needs { std.sys.Fs, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let dir = "$root/race"
+    seed(root, dir)?
+    let checkout = shop(root, dir, ["checkout", "book", "1"])
+    let bulk = shop(root, dir, ["bulk", "book", "1"])
+    let results = execution.Runner.batch([checkout, bulk])?
+    if results.len() != 2 || !((receipt(results[0]) && shortage(results[1])) || (shortage(results[0]) && receipt(results[1]))) {
+        fail bench.host.Failed { reason: "expected one receipt and one shortage; serialize both buyers through Stock.reserve" }
+    }
+    left(root, dir, 0)?
+}
+
+priv fn crash_fixture(main: str) -> str fails { bench.host.Failed } {
+    let live = "provide { inventory_file.Live"
+    if main.split(live).len() != 2 {
+        fail bench.host.Failed { reason: "expected one live provider; check the crash fixture in app.main" }
+    }
+    let layer_source = """
+priv layer StopWriter: std.sys.Fs needs { std.sys.Fs, std.sys.Clock } {
+    fn rename(from: str, to: str) fails { std.sys.IoError } {
+        let after = std.sys.Fs.exists(".shop-after")?
+        if std.sys.Fs.exists(".shop-before")? { pause("before")? }
+        std.sys.Fs.rename(from, to)?
+        if after { pause("after")? }
+    }
+    ..
+}
+
+priv fn pause(phase: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.write_text(".shop-paused", phase)?
+    std.sys.Clock.sleep(std.time.seconds(30))
+    fail std.sys.io(.TimedOut, phase)
+}
+"""
+    let source = main.replace(live, "provide { StopWriter, inventory_file.Live")
+    source.push(layer_source)
+    source
+}
+
+priv fn recovery(root: str, phase: str) needs { std.sys.Fs, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let dir = "$root/$phase"
+    seed(root, dir)?
+    let marker = "$dir/.shop-$phase"
+    std.sys.write_text(marker, phase)?
+    let writer = shop(root, dir, ["checkout", "book", "1"])
+    writer.timeout_ns = 1500000000
+    let attempts = execution.Runner.batch([writer])?
+    let .Some(killed) = attempts.get_view(0) else { fail bench.host.Failed { reason: "missing stop result; check the writer launch" } }
+    if !killed.timed_out || !(killed.status is .Signal { number: 9 }) || killed.truncated ||
+    !killed.stdout.is_empty() || !killed.stderr.is_empty() || bench.host.read("$dir/.shop-paused")? != phase {
+        fail bench.host.Failed { reason: "writer did not stop $phase publication; check the pause marker and SIGKILL" }
+    }
+    std.sys.Fs.remove(marker)?
+    left(root, dir, if phase == "before" { 1 } else { 0 })?
+    let retry = execution.Runner.capture(shop(root, dir, ["checkout", "book", "1"]), 4096)?
+    if !(if phase == "before" { receipt(retry) } else { shortage(retry) }) {
+        fail bench.host.Failed { reason: "bad retry $phase publication; recover only the committed stock" }
+    }
+    left(root, dir, 0)?
+    let second = execution.Runner.capture(shop(root, dir, ["bulk", "book", "1"]), 4096)?
+    if !shortage(second) { fail bench.host.Failed { reason: "sold twice; check restart after $phase publication" } }
+}
+
+priv fn inventory(repo: str, bin: str, env: Vec<str>)
+needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let registry = "$repo/src/app/registry.blood"
+    let original = bench.host.read(registry)?
+    let bulk = "$repo/src/features/bulk"
+    for file in ["command.blood", "command_tests.blood"] {
+        let checkout = bench.host.read("$repo/src/features/checkout/$file")?
+        bench.host.write("$bulk/$file", checkout.replace("checkout", "bulk"))?
+    }
+    let fix: Vec<str> = [bin.clone(), "lint", "--fix"]
+    bench.host.refuse(repo, fix, env, 1, "Run blood check")?
+    let generated = bench.host.read(registry)?
+    let first = generated.find("features.bulk.run(") ?? generated.len()
+    let second = generated.find("features.checkout.run(") ?? generated.len()
+    bench.host.require(first < second && second < generated.len(), "registry must list bulk before checkout")?
+    let _ = bench.host.ok(repo, ["blood", "check"], env)?
+    let _ = bench.host.ok(repo, fix, env)?
+    bench.host.require(generated == bench.host.read(registry)?, "lint --fix changed the registry twice")?
+    let _ = bench.host.ok(repo, ["blood", "test", "--frozen", "-k", "bulk"], env)?
+    let entry = "$repo/src/app/main.blood"
+    let main = bench.host.read(entry)?
+    std.sys.Fs.write_atomic(entry, crash_fixture(main)?)?
+    let _ = bench.host.ok(repo, ["blood", "check"], env)?
+    let _ = bench.host.ok(repo, ["blood", "build", "app.main", "--frozen", "-o", "shop"], env)?
+    race(repo)?
+    recovery(repo, "before")?
+    recovery(repo, "after")?
+    std.sys.Fs.write_atomic(entry, main)?
+    std.sys.Fs.remove_tree(bulk)?
+    bench.host.refuse(repo, fix, env, 1, "Run blood check")?
+    bench.host.require(original == bench.host.read(registry)?, "lint --fix did not restore the checkout registry")?
+    let _ = bench.host.ok(repo, ["blood", "check"], env)?
+    let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
+    std.sys.Stdio.write_out("blood\tpassed\tbulk registry, two buyers, SIGKILL before and after publication\n")?
+}

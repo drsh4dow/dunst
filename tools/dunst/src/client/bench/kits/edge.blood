@@ -78,6 +78,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.
     std.sys.Stdio.write_out("$language\tpassed\tinit, prepare, native check, sample${if language == "blood" { "" } else { " without blood, clang or lld on PATH" }}\n")?
     if language == "typescript" { listing(repo, bin, env)? }
     rules(repo, language, bin, env)?
+    if language == "blood" { inventory(repo, bin, env)? }
 }
 
 pub fn run(chosen: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
