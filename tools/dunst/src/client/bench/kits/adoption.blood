@@ -53,6 +53,7 @@ priv fn existing(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution
     for path in ["pnpm-workspace.yaml", ".github/workflows/check.yml", "AGENTS.md", "tsconfig.json", "oxlint.config.ts", "tools"] {
         bench.host.require(!std.sys.Fs.exists("$npm/$path")?, "init installed $path in an existing npm project")?
     }
+    bench.host.require(!bench.host.read("$npm/.dependency-cruiser.json")?.contains("tsconfig.json"), "init references a missing tsconfig.json")?
     let _ = bench.host.ok(npm, [bin.clone(), "prepare", "--offline"], [])?
     bench.host.require(std.sys.Fs.exists("$npm/package-lock.json")?, "prepare ignored packageManager without a lockfile")?
     let _ = bench.host.ok(npm, [bin.clone(), "init"], [])?
