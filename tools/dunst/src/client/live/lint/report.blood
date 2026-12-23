@@ -9,19 +9,18 @@ priv fn clip(text: str, all: bool, mut cut: bool) -> str {
     "${text[0..text.floor_char_boundary(FIELD - 3)]}..."
 }
 
-priv fn row(f: live.scan.Finding, first: bool, all: bool, mut cut: bool) -> str {
+priv fn row(f: live.scan.Finding, compact: bool, all: bool, mut cut: bool) -> str {
     let path = clip(f.path, all, mut cut)
     let at = if f.line == 0 { path } else { "$path:${f.line}" }
+    let fact = clip(f.fact, all, mut cut)
+    if compact {
+        if fact.is_empty() { return "  $at" }
+        return "  $at: $fact"
+    }
     let prefix = if at.is_empty() { "" } else { "$at: " }
     let name = clip(f.rule, all, mut cut)
-    let fact = clip(f.fact, all, mut cut)
-    if !first {
-        if fact.is_empty() { return "  $at" }
-        return "  $prefix$name: $fact"
-    }
-    let fix = clip(f.fix, all, mut cut)
-    if fact.is_empty() { return "$prefix$name: $fix" }
-    "$prefix$name: $fact $fix"
+    if fact.is_empty() { return "$prefix$name" }
+    "$prefix$name: $fact"
 }
 
 priv fn report(move found: Vec<live.scan.Finding>, all: bool, rule: str) -> str {
@@ -32,7 +31,9 @@ priv fn report(move found: Vec<live.scan.Finding>, all: bool, rule: str) -> str 
     found.dedup()
     let total = found.len()
     let footer = "dunst lint: $total to fix"
-    let hint = "Run dunst lint --all for every finding or dunst lint --rule 'NAME' --all for one rule.\n"
+    let hint = if rule.is_empty() && total > 1 && found[0].rule != found[total - 1].rule {
+        "Run dunst lint --all for every finding. Use --rule to focus on one rule.\n"
+    } else { "Run dunst lint --all for every finding.\n" }
     let room = LIMIT - 1 - footer.len() - hint.len() - "$total hidden. Long text cut. ".len()
     let out = ""
     let shown: u64 = 0
@@ -45,20 +46,32 @@ priv fn report(move found: Vec<live.scan.Finding>, all: bool, rule: str) -> str 
         while end < total && found[end].rule == first.rule && found[end].fix == first.fix { end += 1 }
         if !rule.is_empty() && first.rule != rule { continue }
         let count = end - start
-        let group = ""
+        let compact = !all && count > 1 && match first.rule {
+            "file-size" | "width" | "expiry" => true
+            _ => first.fact.is_empty()
+        }
+        let group = if out.is_empty() { "" } else { "\n" }
+        if count > 1 { group.push("${clip(first.rule, all, mut cut)}: $count sites\n") }
+        let fix = clip(first.fix, all, mut cut)
+        if !all && fix.len() > 80 && !fix.contains("\n") { fix = fix.replace(". ", ".\n") }
+        let gap = if count > 1 { "\n\n  " }
+        else if !first.fact.is_empty() { "\n  " }
+        else if fix.contains("\n") { ":\n  " }
+        else { ": " }
+        if !all { fix = fix.replace("\n", "\n  ") }
+        let advice = "$gap$fix\n"
         let n: u64 = 0
         for i in start..end {
             if !all && n == 4 { break }
-            let line = row(found[i], i == start, all, mut cut)
-            if !all && out.len() + group.len() + line.len() + 1 + " ($count sites)\n  $count more\n".len() > room { break }
+            let line = row(found[i], compact, all, mut cut)
+            if !all && out.len() + group.len() + line.len() + advice.len() + 1 > room { break }
+            if n > 0 { group.push("\n") }
             group.push(line)
-            if i == start && count > 1 { group.push(" ($count sites)") }
-            group.push("\n")
             n += 1
         }
         if n == 0 { continue }
-        if n < count { group.push("  ${count - n} more\n") }
         out.push(group)
+        out.push(advice)
         shown += n
     }
     if shown == 0 { out.push("No finding matches --rule.\n") }
