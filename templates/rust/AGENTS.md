@@ -24,5 +24,5 @@ A folder's public interface is its `mod.rs`: plain `mod` for children, `pub(crat
 - Give a new outside system its own client. Ban its raw API in `clippy.toml` and name the replacement there. List the owner file in `rust-owners.txt` and put `#[expect(clippy::disallowed_methods, reason = "...")]` on the one statement that needs it.
 - Test through a feature's or client's `mod.rs`. List the test in `required-tests.txt`.
 - When a file grows too large, make it a folder named for its concept. Do not add `_utils` siblings.
-- A `size-limits.txt` exception needs a reason and an `until` date within 90 days.
+- A `size-limits.txt` exception needs a reason, a maintainer's approval and an `until` date within 90 days.
 - Do not contort code to satisfy a lint rule. Report the rule and the code instead.

@@ -1,6 +1,7 @@
 type Owner = "config" | "fetch" | "server" | "store";
 
 interface Exemption {
+	readonly approvedBy: string;
 	readonly file: string;
 	readonly owners: ReadonlyArray<Owner>;
 	readonly offs: ReadonlyArray<string>;
@@ -18,12 +19,14 @@ const owners: Readonly<Record<Owner, { readonly client: string; readonly use: st
 
 const exemptions: ReadonlyArray<Exemption> = [
 	{
+		approvedBy: "links-api sample maintainer",
 		file: "src/links-api.test.ts",
 		offs: [],
 		owners: ["fetch", "config", "store"],
 		reason: "The test sets LINKS_FILE and drives real HTTP until <fill-until>",
 	},
 	{
+		approvedBy: "links-api sample maintainer",
 		file: "src/client/links-store/index.ts",
 		offs: ["eslint/sort-keys"],
 		owners: ["store"],

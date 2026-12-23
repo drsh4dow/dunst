@@ -29,10 +29,37 @@ priv fn policy_rows(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.F
             found.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "no-import-meta-env", fix: "Read configuration through $owner." })
         }
     }
+    if paths.contains("ownership.ts") {
+        let scan: Vec<str> = [tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--json=compact", "--inline-rules", APPROVAL, "ownership.ts"]
+        for hit in matches(scan)? {
+            found.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: hit.rule.clone(), fix: "Name the maintainer who approved this exemption in approvedBy." })
+        }
+    }
     found.append_cloned(boundaries(files)?)
     found.append_cloned(handles(paths)?)
     found
 }
+
+priv const APPROVAL: str = """
+id: ownership-approval
+language: TypeScript
+rule:
+  kind: object
+  inside:
+    kind: array
+    inside:
+      kind: variable_declarator
+      has: { field: name, regex: ^exemptions$$ }
+  not:
+    has:
+      kind: pair
+      all:
+        - has: { field: key, regex: '^\\W?approvedBy\\W?$$' }
+        - has:
+            field: value
+            kind: string
+            has: { kind: string_fragment, regex: '\\S' }
+"""
 
 priv const META_ENV: str = """
 utils:

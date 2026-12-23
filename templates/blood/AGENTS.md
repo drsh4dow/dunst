@@ -25,4 +25,4 @@ CI runs all of these. They must pass before a commit.
 - Keep the model in `model_tests.blood` independent of the implementation. When the domain changes, review both, and keep a mutant that must fail.
 - List every proof and interface test in `required-tests.txt`.
 - When a file grows too large, split it by concept.
-- A `size-limits.txt` exception needs a reason and an `until` date within 90 days.
+- A `size-limits.txt` exception needs a reason, a maintainer's approval and an `until` date within 90 days.
