@@ -1,5 +1,23 @@
 namespace live.portable
 
+priv layer FakeGit: execution.Runner needs { execution.Runner } {
+    fn capture(cmd: std.sys.Command, limit: u64) -> std.sys.BytesOutput fails { std.sys.IoError } {
+        let out = if cmd.args.contains("grep") { "big.txt\0" }
+        else if cmd.args.contains("check-attr") { "big.txt\0linguist-generated\0unspecified\0" }
+        else { "" }
+        std.sys.BytesOutput {
+            status: .Code(0),
+            stdout: std.bytes.of_str(out),
+            stderr: [],
+            timed_out: false,
+            truncated: limit == 0,
+            spawn: .None,
+            elapsed_ms: 0,
+        }
+    }
+    ..
+}
+
 test "expiry includes today and day ninety, rejects neighbors" {
     provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Clock.Fixed } {
         std.sys.write_text("./size-limits.txt", "a 6000 exception until 1970-01-01\nb 6000 exception until 1970-04-01\n")?
@@ -9,5 +27,31 @@ test "expiry includes today and day ninety, rejects neighbors" {
         assert found.len() == 2
         assert found[0].rule == "expiry" && found[0].line == 1
         assert found[1].rule == "expiry" && found[1].line == 2
+    }
+}
+
+test "width, file size and markdown report each portable violation" {
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, FakeGit, std.sys.Clock.Fixed } {
+        std.sys.write_text("./size-limits.txt", "src/gone 40 baseline\n")?
+        std.sys.write_text("./markdown-paths.txt", "README.md\n")?
+        std.sys.write_text("./README.md", "# ok\n")?
+        std.sys.write_text("./stray.md", "# stray\n")?
+        std.sys.write_text("./big.txt", std.text.repeat("x", 20001))?
+        std.sys.Fs.make_dir_all("./src/wide")?
+        std.sys.write_text("./src/app.blood", "namespace app\n")?
+        let paths: Vec<str> = ["size-limits.txt", "markdown-paths.txt", "README.md", "stray.md", "big.txt", "src/app.blood"]
+        for i in 0..21 {
+            let entry = "src/wide/e$i.txt"
+            std.sys.write_text("./$entry", "")?
+            paths.push(entry)
+        }
+        let found = check(".", paths)?
+        let lines = found.map { f => f.show() }
+        assert lines.len() == 4
+        assert lines.any { line => line.contains("src/wide: width: holds 21 entries, over 20") }
+        assert lines.any { line => line.contains("src/gone: width: holds 0 entries. Delete its baseline line") }
+        assert lines.any { line => line.contains("big.txt: file-size: estimated 5001 tokens, over the cap of 5000") }
+        assert lines.any { line => line.contains("stray.md: markdown: markdown outside markdown-paths.txt") }
+        assert !lines.any { line => line.contains("README.md") }
     }
 }

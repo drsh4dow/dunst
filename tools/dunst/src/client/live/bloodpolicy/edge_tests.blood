@@ -1,0 +1,148 @@
+namespace live.bloodpolicy
+
+priv fn sample_app() -> Application {
+    Application {
+        name: "shop",
+        contract: "inventory",
+        live: ["inventory_file"],
+        adapters: [],
+        service: "Stock",
+        arguments: [Argument { name: "item", kind: "str" }, Argument { name: "quantity", kind: "u64" }],
+        result: "inventory.Receipt",
+        errors: ["Shortage", "Unavailable"],
+    }
+}
+
+priv fn failed_with(result: Result<(), Refusal>, text: str) -> bool {
+    match result {
+        .Err(Refusal { reason }) => reason.contains(text),
+        .Ok(_) => false,
+    }
+}
+
+test "comments rejects code, doc, late header and interpolated comments while allowing leading licenses" {
+    let header = "// Copyright 2026 Dunst\n// SPDX-License-Identifier: MIT\nnamespace app\nlet x: u64 = 1\n"
+    assert comments("src/app/main.blood", header)?.is_empty()
+
+    let line = comments("src/features/checkout/command.blood", "namespace features.checkout\nlet x: u64 = 1 // note\n")?
+    assert line.len() == 1 && line[0].line == 2 && line[0].rule == "comments"
+
+    let doc = comments("src/features/checkout/command_tests.blood", "namespace features.checkout\n/// docs\npriv fn f() {}\n")?
+    assert doc.len() == 1 && doc[0].line == 2 && doc[0].rule == "comments"
+
+    let late = comments("src/app/main.blood", "namespace app\n// Copyright late\n")?
+    assert late.len() == 1 && late[0].line == 2 && late[0].rule == "comments"
+
+    let interp = comments("src/app/main.blood", "namespace app\nlet s = \"v $${ // inner\n 1}\" // outer\n")?
+    assert interp.len() == 2 && interp[0].line == 2 && interp[1].line == 3
+}
+
+test "manifest members check capability grants, package names and dependency cycles" {
+    let app = sample_app()
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("./src/app")?
+        std.sys.Fs.make_dir_all("./src/features/checkout")?
+        std.sys.Fs.make_dir_all("./src/client/inventory")?
+        std.sys.Fs.make_dir_all("./src/client/inventory_file")?
+        std.sys.write_text("./src/app/package.blood", "Package { name: \"app\", caps: [.Fs], deps: [Dep { name: \"features\" }] }\n")?
+        std.sys.write_text("./src/features/package.blood", "Package { name: \"features\", caps: [.Fs], test_caps: [.Fs], deps: [Dep { name: \"inventory\" }] }\n")?
+        std.sys.write_text("./src/client/inventory/package.blood", "Package { name: \"wrong\", deps: [Dep { name: \"features\" }] }\n")?
+        std.sys.write_text("./src/client/inventory_file/package.blood", "Package { name: \"inventory_file\", caps: [.Fs] }\n")?
+        let files: Vec<str> = [
+            "src/app/package.blood",
+            "src/app/main.blood",
+            "src/features/package.blood",
+            "src/features/checkout/command.blood",
+            "src/client/inventory/package.blood",
+            "src/client/inventory/edge.blood",
+            "src/client/inventory_file/package.blood",
+            "src/client/inventory_file/edge.blood",
+        ]
+        let found: Vec<live.scan.Finding> = []
+        let _ = members(".", files, app, mut found)?
+        let lines = found.map { f => f.show() }
+        assert lines.any { line => line.contains("src/features/package.blood: capability grant: caps.") }
+        assert lines.any { line => line.contains("src/features/package.blood: capability grant: test_caps.") }
+        assert lines.any { line => line.contains("src/client/inventory/package.blood: namespace:") }
+        assert lines.any { line => line.contains("src/client/inventory/package.blood: capability grant: has implicit authority") }
+        assert lines.any { line => line.contains("cycle:") }
+        assert !lines.any { line => line.contains("inventory_file") || line.contains("src/app/package.blood") }
+    }
+}
+
+test "symbol, host, reference and raw process rules enforce Blood boundaries" {
+    let app = sample_app()
+    let files: Vec<str> = [
+        "src/app/main.blood",
+        "src/features/checkout/command.blood",
+        "src/client/inventory/edge.blood",
+        "src/client/inventory/helper.blood",
+        "src/client/inventory_file/edge.blood",
+        "src/primitives/money/edge.blood",
+    ]
+    let sites: Map<str, Site> = Map.new()
+    for path in files { sites.insert(path.clone(), site(path, files, app)?) }
+    let packages: Map<str, Member> = Map.new()
+    packages.insert("app", Member { deps: ["features", "inventory", "inventory_file"], tests: [] })
+    packages.insert("features", Member { deps: ["inventory"], tests: [] })
+    packages.insert("inventory", Member { deps: [], tests: [] })
+    packages.insert("inventory_file", Member { deps: ["inventory"], tests: [] })
+    packages.insert("primitives", Member { deps: [], tests: [] })
+    let layout = Layout { packages, files: sites }
+
+    let checkout = locate(layout, "src/features/checkout/command.blood")?
+    let contract = locate(layout, "src/client/inventory/edge.blood")?
+    let live_site = locate(layout, "src/client/inventory_file/edge.blood")?
+    let app_site = locate(layout, "src/app/main.blood")?
+    let prim_site = locate(layout, "src/primitives/money/edge.blood")?
+
+    check_symbol(Symbol { name: "app.main", file: "src/app/main.blood", kind: "fn", sig: "pub fn main() -> u8" }, app_site)?
+    check_symbol(Symbol { name: "features.checkout.run", file: "src/features/checkout/command.blood", kind: "fn", sig: "pub fn run()" }, checkout)?
+    check_symbol(Symbol { name: "inventory.Stock", file: "src/client/inventory/edge.blood", kind: "service", sig: "pub service Stock" }, contract)?
+    assert failed_with(try check_symbol(Symbol { name: "features.checkout.peek", file: "src/client/inventory/helper.blood", kind: "fn", sig: "priv fn peek()" }, contract), "reopens features.checkout.peek")
+    assert failed_with(try check_symbol(Symbol { name: "features.checkout.leak", file: "src/features/checkout/command.blood", kind: "fn", sig: "pub fn leak()" }, checkout), "forbidden export")
+    assert failed_with(try check_symbol(Symbol { name: "inventory.read_stock", file: "src/client/inventory/edge.blood", kind: "fn", sig: "pub fn read_stock()" }, contract), "forbidden export")
+
+    let caller = Caller { name: "features.checkout.run", file: "src/features/checkout/command.blood", line: 4 }
+    assert failed_with(try check_host(caller, checkout, "std.sys.Stdio"), "direct host")
+    check_host(Caller { name: "inventory_file.save", file: "src/client/inventory_file/edge.blood", line: 4 }, live_site, "std.sys.Fs")?
+    check_host(Caller { name: "app.main", file: "src/app/main.blood", line: 4 }, app_site, "std.sys.Stdio")?
+
+    let graph = Graph { links: Map.new() }
+    check_reference(caller, checkout, Symbol { name: "inventory.Stock", file: "src/client/inventory/edge.blood", kind: "service", sig: "pub service Stock" }, layout, mut graph)?
+    assert failed_with(try check_reference(caller, checkout, Symbol { name: "inventory.peek", file: "src/client/inventory/helper.blood", kind: "fn", sig: "pub fn peek()" }, layout, mut graph), "private reference")
+    assert failed_with(try check_reference(caller, checkout, Symbol { name: "inventory.Receipt.shortcut", file: "src/client/inventory/edge.blood", kind: "fn", sig: "pub fn shortcut()" }, layout, mut graph), "service bypass")
+    assert failed_with(try check_reference(Caller { name: "inventory.f", file: "src/client/inventory/edge.blood", line: 2 }, contract, Symbol { name: "features.checkout.run", file: "src/features/checkout/command.blood", kind: "fn", sig: "pub fn run()" }, layout, mut graph), "undeclared dependency")
+    assert failed_with(try check_reference(Caller { name: "primitives.money.f", file: "src/primitives/money/edge.blood", line: 2 }, prim_site, Symbol { name: "inventory.Stock", file: "src/client/inventory/edge.blood", kind: "service", sig: "pub service Stock" }, layout, mut graph), "undeclared dependency")
+
+    assert runs_status("let _ = std.sys.Process.run_status(cmd)?")?
+    assert runs_status("let s = \"$${std.sys.Process.run_status(cmd)?.stdout}\"")?
+    assert runs_status("let _ = std.sys.Process.r#run_status(cmd)?")?
+    assert !runs_status("let s = \"std.sys.Process.run_status(cmd)\"")?
+}
+
+test "registry detects drift and writes sorted command dispatch" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("./src/app")?
+        std.sys.Fs.make_dir_all("./src/features/checkout")?
+        std.sys.Fs.make_dir_all("./src/features/bulk")?
+        std.sys.Fs.make_dir_all("./src/client/inventory")?
+        std.sys.Fs.make_dir_all("./src/client/inventory_file")?
+        std.sys.write_text("./workspace.blood", "Workspace { members: [\"src/app\", \"src/features\", \"src/client/*\"] }\n")?
+        std.sys.write_text("./src/app/package.blood", "Package { name: \"app\" }\n")?
+        std.sys.write_text("./src/features/package.blood", "Package { name: \"features\", caps: [] }\n")?
+        std.sys.write_text("./src/client/inventory/package.blood", "Package { name: \"inventory\", caps: [] }\n")?
+        std.sys.write_text("./src/client/inventory_file/package.blood", "Package { name: \"inventory_file\" }\n")?
+        std.sys.write_text("./src/features/checkout/command.blood", "namespace features.checkout\n")?
+        std.sys.write_text("./src/features/bulk/command.blood", "namespace features.bulk\n")?
+        std.sys.write_text("./src/app/application.json", std.json.encode(sample_app()))?
+        let drift = registry(".", false)
+        assert drift.len() == 1 && drift[0].rule == "registry drift"
+        assert registry(".", true).is_empty()
+        let generated = std.sys.Fs.read_text("./src/app/registry.blood")?
+        let bulk = generated.find("features.bulk.run(") ?? generated.len()
+        let checkout = generated.find("features.checkout.run(") ?? generated.len()
+        assert bulk < checkout && checkout < generated.len()
+        assert registry(".", false).is_empty()
+    }
+}
