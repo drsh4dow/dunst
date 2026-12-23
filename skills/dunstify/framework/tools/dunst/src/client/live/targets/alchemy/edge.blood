@@ -52,7 +52,12 @@ priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, execution.Process, std.sys.
     || invoke(root, "node", ["--version"], .Success)?.trim() != "v26.15.1" {
         fail Failure { reason: "restore package.json and use Node 26.15.1 and pnpm 12.30.1" }
     }
-    if prepare || suite {
+    if suite {
+        let args: Vec<str> = ["prepare"]
+        if std.sys.Fs.exists(".dunst/offline")? { args.push("--offline") }
+        std.sys.Stdio.write_out(invoke(root, std.sys.Process.self_path()?, args, .Success)?)?
+    }
+    if prepare {
         if invoke(root, "pnpm", ["--version"], .Success)?.trim() != "12.30.1" {
             fail Failure { reason: "install pnpm 12.30.1 on PATH" }
         }
@@ -66,9 +71,7 @@ priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, execution.Process, std.sys.
         std.sys.Stdio.write_out(invoke(root, "pnpm", install, .Success)?)?
         let mode = if offline { " offline" } else { "" }
         std.sys.Stdio.write_out("alchemy: prepared pnpm 12.30.1$mode\n")?
-        if prepare {
-            return
-        }
+        return
     }
     if suite || args == ["gates"] {
         let problems = boundaries(root)?

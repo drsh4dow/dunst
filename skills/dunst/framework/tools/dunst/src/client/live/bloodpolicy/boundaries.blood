@@ -16,6 +16,14 @@ priv fn check_symbol(symbol: Symbol, owner: Site) fails { Refusal } {
     }
 }
 
+priv fn runs_status(source: str) -> bool fails { Refusal } {
+    let parts = tokens(source.replace("r#", ""))?
+    for i in 2..parts.len() {
+        if parts[i] == "run_status" && parts[i - 1] == "." && parts[i - 2] == "Process" { return true }
+    }
+    false
+}
+
 priv fn check_host(caller: Caller, owner: Site, target: str) fails { Refusal } {
     if owner.role == .Live { return }
     if caller.file == "src/app/main.blood" && (target == "std.sys.Host" || target == "std.sys.Env" || target == "std.os.args" || target == "std.os.args_bytes" || target == "std.sys.Stdio") { return }
@@ -60,9 +68,17 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys
         "std.sys.Host", "std.sys.Random", "std.sys.Net", "std.sys.Tty", "std.sys.Clock",
         "std.sys.Env", "std.sys.Stdio", "std.sys.Fs", "std.sys.Process", "std.os.Libc",
         "std.os.args", "std.os.print", "std.os.eprint", "std.os.env", "std.sys.write_text",
-        "std.sys.run_bytes", "std.sys.Fs.write_atomic", "std.sys.Process.run", "std.sys.Dns",
+        "std.sys.Fs.write_atomic", "std.sys.Dns",
         "std.sys.SleepSys", "std.os.exit", "std.os.read_file", "std.os.args_bytes",
     ]
+    let launches: Vec<str> = [
+        "std.sys.Process.run", "std.sys.run_bytes", "std.sys.spawn_io", "std.sys.spawn_stdin",
+        "std.sys.spawn_stdin_raw", "std.sys.spawn_stdout_raw", "std.sys.run_raw_inherit",
+        "std.sys.run_argvs", "std.sys.run_batch", "std.sys.run_batch_each", "std.sys.run_bytes_batch",
+        "std.sys.run_capture_batch", "std.sys.run_prepared_batch", "std.sys.ProcSys", "std.sys.exec_replace",
+        "std.perf.PerfSampler.sample_exec",
+    ]
+    for name in launches { names.push(name.clone()) }
     let targets: Map<str, Symbol> = Map.new()
     let covered: Set<str> = Set.new()
     for symbol in symbols {
@@ -85,6 +101,10 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys
         for caller in record.callers {
             if !caller.file.starts_with("src/") { continue }
             let owner = locate(layout, caller.file)?
+            if owner.package != "execution" && (launches.contains(record.target) ||
+                (record.target == "std.sys.Process" && runs_status(read(root, caller.file)?)?)) {
+                fail Refusal { reason: "raw process: ${caller.file} uses ${record.target}; launch through execution.Runner in src/client/execution/edge.blood" }
+            }
             if targets.lookup(record.target) is .Some(target) {
                 check_reference(caller, owner, target, layout, mut graph)?
             } else {

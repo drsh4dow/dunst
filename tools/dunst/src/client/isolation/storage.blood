@@ -54,13 +54,21 @@ priv fn provision(root: str, seed: str) needs { std.sys.Fs, execution.Process } 
     }
 }
 
-priv fn provision_pnpm(root: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
+priv fn pnpm_seed(root: str) -> str needs { std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
+    if std.sys.Env.var_non_empty("DUNST_ALCHEMY_SEED") is .Some(seed) {
+        if !seed.starts_with("/") { fail Refusal { reason: "set DUNST_ALCHEMY_SEED to an absolute prepared .dunst directory" } }
+        return std.path.normalize(seed)
+    }
     let git = command("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix"], root)?
     let paths = (std.text.from_utf8(git.stdout) ?? "").split("\n")
     if git.status != .Code(0) || paths.len() < 2 || !paths[0].ends_with("/.git") {
         fail Refusal { reason: "missing primary checkout; run dunst prepare online first" }
     }
-    let primary = std.path.normalize("${paths[0]}/../${paths[1]}.dunst")
+    std.path.normalize("${paths[0]}/../${paths[1]}.dunst")
+}
+
+priv fn provision_pnpm(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
+    let primary = pnpm_seed(root)?
     for relative in ["cache/pnpm", "store"] {
         let target = "$root/.dunst/$relative"
         if std.sys.Fs.exists(target)? {
@@ -70,7 +78,7 @@ priv fn provision_pnpm(root: str) needs { std.sys.Fs, execution.Process } fails 
         }
         let source = "$primary/$relative"
         if !std.sys.Fs.exists(source)? || std.sys.Fs.resolve(source)? != source {
-            fail Refusal { reason: "missing or linked $source; run dunst prepare in the primary checkout" }
+            fail Refusal { reason: "missing or linked $source; prepare Alchemy in the primary checkout or set DUNST_ALCHEMY_SEED to its prepared .dunst directory" }
         }
         seed_from(source, target)?
     }

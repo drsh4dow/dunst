@@ -26,7 +26,7 @@ priv fn nativeCommand(parts: Vec<str>) -> bool {
     match parts[0] {
         "blood" => oneOf(parts[1], ["pkg", "check", "test", "lint", "build", "--version"]),
         "dunst" | "./dunst" | "./tools/dunst/dunst" | "tools/dunst/dunst" | "../../tools/dunst/dunst" => {
-            oneOf(parts[1], ["--version", "verify-workspace", "prepare", "check", "check:cold", "dev", "gates", "registry",
+            oneOf(parts[1], ["--version", "verify-workspace", "prepare", "blood-gates", "check", "check:cold", "dev", "gates", "registry",
                     "audit", "install", "build:skills", "performance", "kit", "measure", "survey", "pin", "budget",
                     "pilot", "lab", "fmt", "test", "test:scripts", "test:kits", "test:cache", "test:distribution", "test:audit",
                     "test:pilot", "test:lab", "test:performance", "test:alchemy", "test:inventory", "test:process", "test:apply",
@@ -69,13 +69,14 @@ priv fn requiredSteps(path: str) -> Vec<str> {
     match path {
         ".github/workflows/check.yml" => [
             hosted, "blood pkg fetch", "blood check", "blood lint --frozen", proofs, release.clone(), "./dunst --version",
-            "tools/dunst/dunst test:audit", "tools/dunst/dunst audit sources",
+            "./dunst blood-gates", "tools/dunst/dunst test:audit", "tools/dunst/dunst audit sources",
             offline, "blood pkg fetch --offline", "blood check", "blood lint --frozen", "blood test --frozen",
             release, "./dunst --version", "tools/dunst/dunst prepare --offline", "tools/dunst/dunst verify-workspace",
             "tools/dunst/dunst check:cold",
         ],
         ".github/workflows/kit-conformance.yml" => [
-            hosted, "blood pkg fetch", "blood check", "blood lint --frozen", proofs, "blood build app.main --release --frozen -o shop",
+            hosted, "blood pkg fetch", "blood check", release.clone(), "blood pkg fetch", "../../tools/dunst/dunst blood-gates",
+            "blood check", "blood lint --frozen", proofs, "blood build app.main --release --frozen -o shop",
             offline, "blood pkg fetch --offline", "blood check", "blood lint --frozen", "blood test --frozen",
             release, "./dunst --version", "tools/dunst/dunst prepare --offline", "tools/dunst/dunst test:kits", "tools/dunst/dunst test:cache",
         ],
