@@ -1,0 +1,19 @@
+{
+	"name": "dunst",
+	"version": "1.0.0",
+	"description": "Architecture rules for TypeScript, Python, Rust and Blood projects",
+	"license": "MIT",
+	"repository": "github:drsh4dow/dunst",
+	"os": ["linux"],
+	"cpu": ["x64"],
+	"bin": { "dunst": "bin/dunst" },
+	"files": ["bin", "templates"],
+	"dependencies": {
+		"@ast-grep/cli-linux-x64-gnu": "0.51.3",
+		"@swc/core": "1.16.22",
+		"dependency-cruiser": "18.9.0",
+		"typedoc": "0.28.20",
+		"typedoc-plugin-missing-exports": "4.1.4",
+		"typescript": "6.0.3"
+	}
+}
