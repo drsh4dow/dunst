@@ -86,6 +86,7 @@ priv fn validate_wave(language: str, wave: Vec<Case>) fails { bench.host.Failed 
 
 priv fn match_line(lines: Vec<str>, expect: str, mut claimed: Set<u64>) -> Option<str> {
     for i in 0..lines.len() {
+        if lines[i].ends_with(" sites") || lines[i].starts_with("dunst lint:") { continue }
         if !claimed.contains(i) && lines[i].contains(expect) {
             let _ = claimed.insert(i)
             return .Some(lines[i].clone())
