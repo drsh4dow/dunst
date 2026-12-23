@@ -4,12 +4,8 @@ priv fn visible_files(repo: str) -> Vec<str> needs { std.sys.Env, execution.Proc
     let listing = git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."])?
     let seen: Set<str> = Set.new()
     let files: Vec<str> = []
-    let root = git(repo, ["rev-parse", "--show-toplevel"])?.trim()
-    let frameworkRoot = framework_root()
-    let installed = if frameworkRoot.ends_with("/framework") { parent_dir(frameworkRoot) } else { frameworkRoot }
-    let skip = installed.starts_with("$root/") && framework()?.is_some()
     for path in listing.split("\0") {
-        if path.is_empty() || !seen.insert(path.clone()) || (skip && "$root/$path".starts_with("$installed/")) { continue }
+        if path.is_empty() || !seen.insert(path.clone()) { continue }
         if exists("$repo/$path")? { files.push(path.clone()) }
     }
     files.sort()
