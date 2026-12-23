@@ -22,22 +22,9 @@ pub struct Output {
 }
 
 pub fn run(dir: str, argv: Vec<str>) -> Output needs { execution.Process } fails { Refusal } {
-    launch(dir, argv, .None)?
-}
-
-pub fn run_with(dir: str, argv: Vec<str>, name: str, value: str) -> Output needs { execution.Process, std.sys.Env } fails { Refusal } {
-    let env: Vec<str> = ["$name=$value"]
-    for (key, old) in std.sys.Env.vars() {
-        if key != name { env.push("$key=$old") }
-    }
-    launch(dir, argv, .Some(env))?
-}
-
-priv fn launch(dir: str, argv: Vec<str>, env: Option<Vec<str>>) -> Output needs { execution.Process } fails { Refusal } {
     let cmd = std.sys.argv_command(argv)
     cmd.stdout = .Capture
     cmd.cwd = dir.clone()
-    cmd.env = env.clone()
     cmd.timeout_ns = 300_000_000_000
     let name = argv[0]
     let raw = execution.Runner.capture(cmd, 33_554_432) catch {

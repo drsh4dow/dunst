@@ -7,7 +7,7 @@ priv fn missing(path: str, fix: str) -> live.scan.Finding {
 }
 
 pub fn check(kind: str, paths: Vec<str>, owners: Vec<str>) -> Vec<live.scan.Finding>
-needs { execution.Process, std.sys.Fs, std.sys.Env } fails { live.scan.Refusal } {
+needs { execution.Process, std.sys.Fs } fails { live.scan.Refusal } {
     let suite = match kind {
         "blood" => blood(paths)?,
         "typescript" => typescript(paths)?,
