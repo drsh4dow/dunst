@@ -13,10 +13,15 @@ execution.cwd and failure are reported by the process edge
 live.analysis.partial parser reports cannot erase an import
 live.analysis.type-only imports do not introduce runtime edges
 live.analysis.worker limits leave headroom for memory and running jobs
+live.bloodpolicy.comments rejects code, doc, late header and interpolated comments while allowing leading licenses
+live.bloodpolicy.manifest members check capability grants, package names and dependency cycles
+live.bloodpolicy.registry detects drift and writes sorted command dispatch
+live.bloodpolicy.symbol, host, reference and raw process rules enforce Blood boundaries
 live.budget.budget conformance
 live.budget.budget increase mutant
 live.budget.budget safety
 live.init.existing settings win and runtime dependencies stay where they are
 live.portable.expiry includes today and day ninety, rejects neighbors
+live.portable.width, file size and markdown report each portable violation
 pins.file pins mask changing text and locate the first unmasked difference
 pins.usage and invalid input fail without writing a pin
