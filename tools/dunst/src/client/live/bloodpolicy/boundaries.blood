@@ -9,10 +9,10 @@ priv fn check_symbol(symbol: Symbol, owner: Site) fails { Refusal } {
     if !symbol.sig.starts_with("pub ") { return }
     if owner.package == "app" && name == "app.main" && file == "src/app/main.blood" { return }
     if owner.role == .Contract && symbol.kind == "fn" && name.split(".").len() == 2 {
-        fail Refusal { reason: "forbidden export: $file publishes $name; expose a service operation in ${owner.edge} and keep storage private" }
+        fail Refusal { reason: "forbidden export: $file publishes $name via ${owner.edge}; What operation does the caller need? Expose a service operation. Keep its decision and write together, with storage private." }
     }
     if file != owner.edge || (owner.edge.ends_with("/command.blood") && (name != "${owner.module}.run" || symbol.kind != "fn")) {
-        fail Refusal { reason: "forbidden export: $file publishes $name; keep helpers priv and expose the operation through ${owner.edge}" }
+        fail Refusal { reason: "forbidden export: $file publishes $name outside the API of ${owner.edge}; Keep helpers priv. Expose only the operation callers need." }
     }
 }
 
@@ -43,11 +43,11 @@ priv fn check_reference(caller: Caller, owner: Site, target: Symbol, layout: Lay
         }
     }
     if !target.sig.starts_with("pub ") || target.file != dest.edge {
-        fail Refusal { reason: "private reference: $ref; call the operation exported by ${dest.edge}" }
+        fail Refusal { reason: "private reference: $ref bypasses ${dest.edge}; What operation does the caller need? Call it through the edge. Keep the decision and write together. Don't re-export private storage." }
     }
     if owner.role == .Features && dest.role != .Features && dest.package != "primitives" {
         if dest.role != .Contract || target.kind == "fn" || target.kind == "layer" {
-            fail Refusal { reason: "service bypass: $ref; call the reviewed service through the contract edge.blood" }
+            fail Refusal { reason: "service bypass: $ref; What operation does the caller need? Call the reviewed service through the contract edge.blood. Keep the decision and write in the live client." }
         }
     }
     if dest.role == .App || (dest.role == .Features && owner.role != .Features && caller.file != REGISTRY) ||
@@ -103,7 +103,7 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application, mut found: Vec<
             let owner = locate(layout, caller.file)?
             if owner.package != "execution" && (launches.contains(record.target) ||
                 (record.target == "std.sys.Process" && runs_status(read(root, caller.file)?)?)) {
-                found.push(live.scan.Finding { path: caller.file.clone(), line: caller.line, rule: "raw process", fix: "uses ${record.target}; launch through execution.Runner in src/client/execution/edge.blood" })
+                found.push(live.scan.Finding { path: caller.file.clone(), line: caller.line, rule: "raw process", fact: "uses ${record.target}.", fix: "Launch through execution.Runner in src/client/execution/edge.blood" })
             }
             if targets.lookup(record.target) is .Some(target) {
                 check_reference(caller, owner, target, layout, mut graph) catch { Refusal { reason } => found.push(finding(reason)) }

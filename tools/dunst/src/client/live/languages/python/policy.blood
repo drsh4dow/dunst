@@ -27,7 +27,7 @@ priv fn policy_rows() -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env,
         let base = "src/${parts[1].replace(".", "/")}"
         let path = if std.sys.Fs.exists("$base.py")? { "$base.py" } else { "$base/__init__.py" }
         let row = number(parts[4].replace("(l.", "").replace(")", "").replace(",", ""))
-        found.push(live.scan.Finding { path, line: row, rule: "import:${parts[3]}", fix: "${parts[1]} -> ${parts[3]} crosses a layer or an edge file. Features call client, client calls primitives, each through __init__.py." })
+        found.push(live.scan.Finding { path, line: row, rule: "import:${parts[3]}", fact: "${parts[1]} -> ${parts[3]} crosses a layer or an edge file.", fix: "What operation does the caller need? Expose it through __init__.py. Keep the decision and write together. Never re-export private storage. Features call client, client calls primitives." })
     }
     if done.code != 0 && found.len() == before { fail live.scan.Refusal { reason: "lint-imports: ${done.out}${done.err}" } }
     found

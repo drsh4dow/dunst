@@ -45,10 +45,14 @@ needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
         if !text.contains(path) || generated == "set" || generated == "true" { continue }
         let n = sizes.lookup(path) ?? 0
         let limit = limits.lookup(path) ?? Limit { cap: 5000, baseline: false }
-        let fix = if n > limit.cap {
-            "$n tokens, over the cap of ${limit.cap}. Make it a folder named for its concept and put what callers use in its edge file."
-        } else { "$n tokens. ${remedy(n, 5000)}" }
-        found.push(live.scan.Finding { path: path.clone(), rule: "file-size", fix })
+        if n > limit.cap {
+            found.push(live.scan.Finding {
+                path: path.clone(), rule: "file-size", fact: "estimated $n tokens, over the cap of ${limit.cap}.",
+                fix: "Treat 5000 estimated tokens as a design signal. Don't trim to 4900 or move lines into helpers. What work can you delete? Can a better data model remove branches or a narrower interface hide decisions? Split only concepts that change independently. Give each its state, decisions and tests through its edge. If one concept must stay together, explain why and get maintainer approval for this path in $LIMITS, until YYYY-MM-DD (90 days max).",
+            })
+        } else {
+            found.push(live.scan.Finding { path: path.clone(), rule: "file-size", fix: "$n tokens. ${remedy(n, 5000)}" })
+        }
     }
     found
 }
