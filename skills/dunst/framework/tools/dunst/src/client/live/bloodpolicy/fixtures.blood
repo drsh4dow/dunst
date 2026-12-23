@@ -11,7 +11,7 @@ priv fn seed(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all("$root/src/client/inventory/one/two/three")?
     std.sys.Fs.make_dir_all("$root/src/client/live")?
     std.sys.write_text("$root/src/client/live/package.blood", "Package { name: \"live\", caps: [.Process] }\n")?
-    std.sys.write_text("$root/src/client/live/edge.blood", "namespace live\n\npriv fn probe(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let _ = std.sys.Process.self_path()?\n}\n")?
+    std.sys.write_text("$root/src/client/live/edge.blood", "namespace live\n\npriv fn probe(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let _ = r#\"quote \" std.sys.Process.run_status(cmd) \" end\"#\n    let _ = std.sys.Process.self_path()?\n}\n")?
     std.sys.write_text("$root/src/app/application.json", r#"{"name":"shop","proofs":"","contract":"inventory","live":["live"],"service":"Stock","arguments":[{"name":"item","kind":"str"},{"name":"quantity","kind":"u64"}],"result":"inventory.Receipt","errors":["Shortage","Unavailable"]}"#)?
     std.sys.write_text("$root/workspace.blood", "Workspace { members: [\"src/app\", \"src/features\", \"src/client/*\"] }\n")?
     std.sys.write_text("$root/package.lock", "Lock {\n  deps: []\n}\n")?
@@ -98,6 +98,8 @@ priv fn reject_edits(root: str) needs { std.sys.Fs, execution.Process, std.sys.S
     let edits: Vec<Mutation> = [
         Mutation { file: "src/client/live/edge.blood", before: "std.sys.Process.self_path()", after: "std.sys.run_bytes(cmd, 1)", rule: "raw process:" },
         Mutation { file: "src/client/live/edge.blood", before: "std.sys.Process.self_path()", after: "std.sys.Process.run_status(cmd)", rule: "raw process:" },
+        Mutation { file: "src/client/live/edge.blood", before: "std.sys.Process.self_path()?", after: r#""${std.sys.Process.run_status(cmd)?.stdout}""#, rule: "raw process:" },
+        Mutation { file: "src/client/live/edge.blood", before: "std.sys.Process.self_path()", after: "std.sys.r#Process.r#run_status(cmd)", rule: "raw process:" },
         Mutation { file: "src/client/live/edge.blood", before: "let _ = std.sys.Process.self_path()?", after: "let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?\n    std.sys.IoChild.abort(move child)", rule: "raw process:" },
         Mutation { file: COMMAND, before: "quantity)?", after: "quantity)? // ignore", rule: "comments:" },
         Mutation { file: "src/features/checkout/command_tests.blood", before: "priv layer Memory", after: "/// docs\npriv layer Memory", rule: "comments:" },
