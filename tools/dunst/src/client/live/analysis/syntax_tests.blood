@@ -18,10 +18,18 @@ test "type-only imports do not introduce runtime edges" {
 }
 
 test "worker limits leave headroom for memory and running jobs" {
-    let memory: u64 = 34359738368
-    let cases: Vec<(Limits, u64, u64)> = [
-        (limits(16, memory, 2), 6, 2), (limits(4, memory, 2), 3, 1), (limits(4, memory, 4), 3, 0),
-        (limits(4, 2147483648, 1), 2, 0), (limits(1, memory, 1), 0, 0),
+    let cases: Vec<(u64, u64, u64, u64, u64)> = [
+        (16, 32, 2, 6, 2), (4, 32, 2, 3, 1), (4, 32, 4, 3, 0), (4, 2, 1, 2, 0), (1, 32, 1, 0, 0),
     ]
-    for (found, readers, heavy) in cases { assert found.readers == readers && found.heavy == heavy }
+    for (cpu, gib, threads, readers, heavy) in cases {
+        provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Clock.Fixed, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+            std.sys.Fs.make_dir_all("/proc/self")?
+            std.sys.write_text("/proc/self/status", "Cpus_allowed_list: 0-${cpu - 1}\n")?
+            std.sys.write_text("/proc/meminfo", "MemAvailable: ${gib * 1048576} kB\n")?
+            assert run(["survey", "capacity", "$threads"]) == 0
+            let report = std.json.Cursor.new(std.sys.Stdio.Capture.stdout_text()?)
+            assert report.field("readers")?.as_u64()? == readers
+            assert report.field("heavy")?.as_u64()? == heavy
+        }
+    }
 }
