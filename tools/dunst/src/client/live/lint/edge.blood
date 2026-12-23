@@ -28,9 +28,12 @@ priv fn check(kind: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.E
     found.append_cloned(registry(kind, false))
     found.append_cloned(live.languages.structure(kind, paths) catch { live.scan.Refusal { reason } => stopped("structure", reason) })
     found.append_cloned(owned(kind, paths))
-    if found.any({ f => f.rule == "blood check" }) { return found }
     let owners: Vec<str> = if kind == "blood" { live.bloodpolicy.owners(".") } else { [] }
-    found.append_cloned(live.discovery.check(kind, paths, owners) catch { live.scan.Refusal { reason } => stopped("suites", reason) })
+    found.append_cloned(live.discovery.check(kind, paths, owners) catch {
+        live.scan.Refusal { reason } => if kind == "blood" && reason.contains("--frozen checkout differs from the accepted head") {
+            [live.scan.Finding { path: "workspace.blood", rule: "suites", fix: "Blood's accepted head is stale. Run blood check, then dunst lint." }]
+        } else { stopped("suites", reason) },
+    })
     found
 }
 

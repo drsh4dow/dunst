@@ -55,7 +55,6 @@ priv fn definitions(root: str) -> Vec<Symbol> needs { execution.Process } fails 
     if blood(root, ["--version"])?.trim() != PIN {
         fail Refusal { reason: "blood toolchain: $root requires $PIN; install it with bloodup" }
     }
-    let _ = blood(root, ["check"])?
     let data = blood(root, ["map", "--all", "--in", "src", "--json"])?
     std.json.decode<Vec<Symbol>>(data) catch {
         std.json.Bad { .. } => fail Refusal { reason: "blood map: incomplete definition inventory for $root; restore $PIN" },

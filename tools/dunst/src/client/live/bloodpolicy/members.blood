@@ -75,7 +75,7 @@ priv fn tokens(text: str, mode: TokenMode) -> Vec<str> fails { Refusal } {
     scan.parts
 }
 
-priv fn member(file: str, package: str, body: str, role: Role) -> Member fails { Refusal } {
+priv fn member(file: str, package: str, body: str, role: Role, mut found: Vec<live.scan.Finding>) -> Member fails { Refusal } {
     let pure = role != .App && role != .Live
     let parts = tokens(body, .Manifest)?
     let result = Member { deps: [], tests: [] }
@@ -96,7 +96,7 @@ priv fn member(file: str, package: str, body: str, role: Role) -> Member fails {
         }
         if pure && (token == "caps" || token == "grants" || token == "test_caps" || token == "ffi" || token == "allow_ffi" || token == "allow_callbacks") {
             if i + 3 >= parts.len() || value != "[" || parts[i + 3] != "]" {
-                fail Refusal { reason: "capability grant: $file $token; keep caps: [] and move host work behind the live client edge.blood" }
+                found.push(live.scan.Finding { path: file.clone(), rule: "capability grant", fix: "$token; keep caps: [] and move host work behind the live client edge.blood" })
             }
         }
         if depth == 2 && token == "name" && value.len() >= 2 && value.starts_with("\"") && value.ends_with("\"") {
@@ -106,10 +106,10 @@ priv fn member(file: str, package: str, body: str, role: Role) -> Member fails {
         }
     }
     if name != "\"$package\"" {
-        fail Refusal { reason: "namespace: $file declares $name; use name: \"$package\"" }
+        found.push(live.scan.Finding { path: file.clone(), rule: "namespace", fix: "declares $name; use name: \"$package\"" })
     }
     if pure && !bounded {
-        fail Refusal { reason: "capability grant: $file has implicit authority; declare caps: []" }
+        found.push(live.scan.Finding { path: file.clone(), rule: "capability grant", fix: "has implicit authority; declare caps: []" })
     }
     result
 }
@@ -150,7 +150,7 @@ priv fn acyclic(graph: Graph) fails { Refusal } {
     }
 }
 
-priv fn members(root: str, files: Vec<str>, app: Application) -> Layout needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+priv fn members(root: str, files: Vec<str>, app: Application, mut found: Vec<live.scan.Finding>) -> Layout needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let packages: Map<str, Member> = Map.new()
     let graph = Graph { links: Map.new() }
     let owners: Map<str, Site> = Map.new()
@@ -159,11 +159,17 @@ priv fn members(root: str, files: Vec<str>, app: Application) -> Layout needs { 
             owners.insert(file.clone(), site(file, files, app)?)
             continue
         }
-        let info = member(file, package, read(root, file)?, role(package, app))?
+        let info = try { member(file, package, read(root, file)?, role(package, app), mut found)? } catch {
+            Refusal { reason } => {
+                found.push(finding("manifest: $file $reason"))
+                continue
+            },
+            _ => ?,
+        }
         for dep in info.deps { connect(mut graph, package, dep) }
         for dep in info.tests { connect(mut graph, package, dep) }
         packages.insert(package, info)
     }
-    acyclic(graph)?
+    acyclic(graph) catch { Refusal { reason } => found.push(finding(reason)) }
     Layout { packages, files: owners }
 }

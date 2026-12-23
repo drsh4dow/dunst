@@ -27,7 +27,6 @@ priv fn line_at(s: str, end: u64) -> u64 {
 
 priv fn comments(file: str, s: str) -> Vec<live.scan.Finding> fails { Refusal } {
     let scan = Scan { mode: .Comments }
-    let found: Vec<live.scan.Finding> = []
     let header = true
     let i: u64 = 0
     while i < s.len() {
@@ -35,14 +34,14 @@ priv fn comments(file: str, s: str) -> Vec<live.scan.Finding> fails { Refusal } 
         if at(s, i, "//") {
             let body = std.text.trim(s[i + 2..end])
             if !header || !(body.starts_with("Copyright ") || body.starts_with("SPDX-License-Identifier: ")) {
-                found.push(live.scan.Finding { path: file.clone(), line: line_at(s, i), rule: "comments", fix: COMMENT })
+                scan.comments.push(line_at(s, i))
             }
         } else if s.byte(i) > ' ' && (i != 0 || !at(s, i, "#!")) {
             header = false
         }
         i = end
     }
-    found
+    scan.comments.map { line => live.scan.Finding { path: file.clone(), line, rule: "comments", fix: COMMENT } }
 }
 
 @derive(Copy)
@@ -51,6 +50,7 @@ priv enum TokenMode { Comments, Manifest, Code }
 priv struct Scan {
     mode: TokenMode,
     parts: Vec<str> = [],
+    comments: Vec<u64> = [],
 }
 
 priv fn quoted_end(s: str, start: u64, depth: u64, mut scan: Scan) -> u64 fails { Refusal } {
@@ -68,7 +68,7 @@ priv fn quoted_end(s: str, start: u64, depth: u64, mut scan: Scan) -> u64 fails 
     while i < s.len() {
         let c = s.byte(i)
         if braces > 0 {
-            if at(s, i, "//") { fail Refusal { reason: "comments: line ${line_at(s, i)}: $COMMENT" } }
+            if scan.mode is .Comments && at(s, i, "//") { scan.comments.push(line_at(s, i)) }
             if c == '{' { braces += 1 }
             if c == '}' { braces -= 1 }
             i = scan_token(s, i, depth + 1, mut scan)?
