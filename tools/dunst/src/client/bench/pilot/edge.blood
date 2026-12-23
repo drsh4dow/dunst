@@ -10,7 +10,7 @@ pub fn generic(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, executi
         },
     }
     std.sys.Stdio.write_out(done.out) catch { std.sys.IoError { .. } => return 1 }
-    for line in done.err.lines() { std.sys.Stdio.eprintln(vague(line)) }
+    for line in vague(done.err) { std.sys.Stdio.eprintln(line) }
     if done.code == 0 { 0 } else { 1 }
 }
 

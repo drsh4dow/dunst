@@ -28,10 +28,27 @@ priv fn terse(project: str) -> str fails { std.sys.IoError } {
     out
 }
 
-priv fn vague(line: str) -> str {
-    let parts = line.splitn(": ", 3)
-    if parts.len() < 3 { return line.clone() }
-    "${parts[0]}: ${parts[1]}: Rejected."
+priv fn vague(report: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let group = ""
+    for line in report.lines() {
+        if line.is_empty() {
+            group = ""
+            continue
+        }
+        let parts = line.splitn(": ", 3)
+        if line.starts_with("  ") {
+            if !group.is_empty() { out.push("${parts[0].trim()}: $group: Rejected.") }
+        } else if parts.len() == 2 && parts[1].ends_with(" sites") {
+            group = parts[0].clone()
+        } else if parts.len() == 3 || (parts.len() == 2 && (!group.is_empty() || line.ends_with(":"))) {
+            let rule = parts[1].strip_suffix(":") ?? parts[1].clone()
+            out.push("${parts[0]}: $rule: Rejected.")
+        } else {
+            out.push(line.clone())
+        }
+    }
+    out
 }
 
 priv fn fresh(prefix: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
