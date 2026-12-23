@@ -1,0 +1,49 @@
+namespace bench.pack
+
+priv const MANIFEST: str = "tools/dunst/release/package.json"
+
+priv fn version(binary: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let text = bench.host.read(MANIFEST)?
+    let manifest = std.json.Value.parse(text) ?? fail bench.host.Failed { reason: "$MANIFEST: invalid JSON" }
+    let expected = (manifest.get("version") ?? .Null).as_str() ?? fail bench.host.Failed { reason: "$MANIFEST: set the package version" }
+    let actual = bench.host.ok(".", [binary.clone(), "--version"], [])?.trim()
+    bench.host.require(actual == "dunst $expected", "$MANIFEST: version $expected does not match $actual")?
+    if std.sys.Env.var("DUNST_RELEASE_TAG") is .Some(tag) {
+        bench.host.require(tag == "v$expected", "tag $tag does not match v$expected")?
+    }
+    expected
+}
+
+priv fn templates(package: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let files = bench.host.ok(".", ["git", "ls-files", "-co", "--exclude-standard", "--deduplicate", "-z", "--", "templates"], [])?
+    for path in files.split("\0") {
+        if path.is_empty() || !std.sys.Fs.exists(path)? { continue }
+        let target = if path.ends_with("/.gitignore") { "${std.path.parent(path) ?? "."}/_gitignore" } else { path.clone() }
+        bench.host.write("$package/$target", bench.host.read(path)?)?
+    }
+}
+
+pub fn run(out: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let binary = bench.host.dunst()
+    let name = "dunst-${version(binary)?}-linux-x64.tgz"
+    std.sys.Fs.make_dir_all(out)?
+    let temp = std.r#test.TempDir.new_in(std.path.resolve(out)?, "dunst-pack-")?
+    defer temp.close_quiet()
+    let stage = temp.path()
+    let package = "$stage/package"
+    std.sys.Fs.make_dir_all("$package/bin")?
+    let _ = std.sys.Fs.copy_file(binary, "$package/bin/dunst")?
+    for path in [MANIFEST, "LICENSE", "README.md"] {
+        let _ = std.sys.Fs.copy_file(path, "$package/${std.path.file_name(path) ?? ""}")?
+    }
+    templates(package)?
+    let _ = bench.host.ok(stage, [
+        "tar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "--mode=u=rwX,go=rX", "-cf", "release.tar", "package",
+    ], [])?
+    let _ = bench.host.ok(stage, ["gzip", "-9n", "release.tar"], [])?
+    std.sys.Fs.rename("$stage/release.tar.gz", "$stage/$name")?
+    let checksum = bench.host.ok(stage, ["sha256sum", name.clone()], [])?
+    std.sys.Fs.rename("$stage/$name", "$out/$name")?
+    std.sys.Fs.write_atomic("$out/$name.sha256", checksum)?
+    checksum
+}
