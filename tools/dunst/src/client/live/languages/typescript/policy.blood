@@ -103,7 +103,7 @@ priv fn boundaries(files: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs
     let argv: Vec<str> = ["node", tool("dependency-cruiser/bin/dependency-cruiser.mjs")?, "--config", config.clone(), "--output-type", "json"]
     argv.append_cloned(roots)
     let done = live.scan.run(".", argv)?
-    let unreadable = live.scan.Refusal { reason: "dependency-cruiser: ${done.err}${done.out[0..std.num.min(done.out.len(), 400)]}" }
+    let unreadable = live.scan.Refusal { reason: "dependency-cruiser: ${done.err}${done.out[0..done.out.floor_char_boundary(400)]}" }
     let found: Vec<live.scan.Finding> = []
     try {
         let summary = std.json.Cursor.new(done.out).field("summary")?

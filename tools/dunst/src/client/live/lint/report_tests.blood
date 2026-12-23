@@ -1,0 +1,33 @@
+namespace live.lint
+
+test "the report keeps distinct imports on one line without repeating advice" {
+    let a = live.scan.Finding { path: "a.py", line: 3, rule: "import:app.left", fact: "imports app.left.", fix: "Call the edge." }
+    let b = live.scan.Finding { path: "a.py", line: 3, rule: "import:app.right", fact: "imports app.right.", fix: "Call the edge." }
+    let c = live.scan.Finding { path: "a.py", line: 11, rule: "import:app.left", fact: "imports app.left.", fix: "Call the edge." }
+    let other = live.scan.Finding { path: "tests", rule: "suites", fix: "Restore selection." }
+    let text = report([c.clone(), a.clone(), b.clone(), a.clone(), other.clone()], true, "import")
+    assert text == report([other.clone(), a.clone(), b.clone(), c.clone()], true, "import")
+    assert text.split("Call the edge.").len() == 2
+    assert text.contains("a.py:3: import: imports app.left.") && text.contains("a.py:3: import: imports app.right.")
+    assert text.contains("a.py:11:") && !text.contains("Restore selection.")
+    assert text.contains("1 hidden") && text.contains("4 to fix")
+    assert report([other.clone()], false, "") == "tests: suites: Restore selection.\ndunst lint: 1 to fix"
+}
+
+test "many rules and oversized Unicode fields cannot displace the recovery command" {
+    let huge = std.text.repeat("🍐", 3000)
+    let one = live.scan.Finding { path: huge.clone(), rule: huge.clone(), fact: huge.clone(), fix: huge.clone() }
+    let short = report([one.clone()], false, "")
+    assert short.len() < 4096 && short.contains("dunst lint --all")
+    assert report([one.clone()], true, "").split(huge).len() == 5
+    let rows: Vec<live.scan.Finding> = []
+    for i in 0..400 {
+        rows.push(live.scan.Finding { path: "same", rule: "rule-$i", fix: "Restore the selection." })
+    }
+    let summary = report(rows.clone(), false, "")
+    assert summary.len() < 4096 && summary.contains("hidden") && summary.contains("dunst lint --all")
+    assert summary.contains("400 to fix") && summary.contains("--rule")
+    assert report(rows.clone(), true, "").split("Restore the selection.").len() == 401
+    let last = report(rows.clone(), false, "rule-99")
+    assert last.contains("rule-99:") && last.contains("399 hidden")
+}

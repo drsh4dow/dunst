@@ -15,8 +15,6 @@ priv fn raw_quote(s: str, start: u64) -> Option<u64> {
     if i < s.len() && s.byte(i) == '"' { .Some(i) } else { .None }
 }
 
-priv const COMMENT: str = "remove the comment and say it in a name, a type or a test"
-
 priv fn line_at(s: str, end: u64) -> u64 {
     let line: u64 = 1
     for j in 0..end {
@@ -41,7 +39,7 @@ priv fn comments(file: str, s: str) -> Vec<live.scan.Finding> fails { Refusal } 
         }
         i = end
     }
-    scan.comments.map { line => live.scan.Finding { path: file.clone(), line, rule: "comments", fix: COMMENT } }
+    scan.comments.map { line => live.scan.Finding { path: file.clone(), line, rule: "comments", fact: "remove the comment.", fix: "Say it in a name, a type or a test." } }
 }
 
 @derive(Copy)

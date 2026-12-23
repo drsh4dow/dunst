@@ -1,8 +1,21 @@
 namespace features.lint
 
 pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
-    if args.len() > 2 || (args.len() == 2 && args[1] != "--fix") {
-        fail operations.Invalid { reason: "usage: dunst lint [--fix]" }
+    let usage = operations.Invalid { reason: "usage: dunst lint [--fix] [--all] [--rule NAME]" }
+    let options = operations.Lint {}
+    let i: u64 = 1
+    while i < args.len() {
+        match args[i] {
+            "--fix" if !options.fix => options.fix = true,
+            "--all" if !options.all => options.all = true,
+            "--rule" if options.rule.is_empty() => {
+                i += 1
+                if i >= args.len() || args[i].trim().is_empty() || args[i].starts_with("--") { fail usage }
+                options.rule = args[i].clone()
+            },
+            _ => fail usage,
+        }
+        i += 1
     }
-    operations.Tasks.lint(args.len() == 2)
+    operations.Tasks.lint(options)
 }

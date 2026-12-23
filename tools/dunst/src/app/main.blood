@@ -5,7 +5,7 @@ usage: dunst <command>
 
   init     set up a project: dunst init --language blood|typescript|python|rust
   prepare  install this checkout's locked dependencies [--offline]
-  lint     check the architecture rules; --fix regenerates the registry
+  lint     check architecture; --all shows every site, --rule NAME filters output, --fix regenerates the registry
 
 Your own tools run, test and build the project.
 """

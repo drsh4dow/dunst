@@ -37,18 +37,14 @@ priv fn check(kind: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.E
     found
 }
 
-pub fn run(fix: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio, execution.Process } {
+pub fn run(options: operations.Lint) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio, execution.Process } {
     let kind = live.languages.kind()
-    let found: Vec<live.scan.Finding> = if fix { registry(kind, true) } else { [] }
+    let found: Vec<live.scan.Finding> = if options.fix { registry(kind, true) } else { [] }
     if found.is_empty() { found = check(kind) }
-    let lines = found.map { f => f.show() }
-    lines.sort()
-    lines.dedup()
-    for line in lines { std.sys.Stdio.eprintln(line) }
-    if lines.is_empty() {
+    if found.is_empty() {
         if kind == "none" { std.sys.Stdio.eprintln("dunst lint: no project manifest here. Checked size, width, expiry and Markdown only") }
         return 0
     }
-    std.sys.Stdio.eprintln("dunst lint: ${lines.len()} to fix")
+    std.sys.Stdio.eprintln(report(move found, options.all, options.rule))
     1
 }

@@ -1,0 +1,70 @@
+namespace live.lint
+
+priv const LIMIT: u64 = 4096
+priv const FIELD: u64 = 512
+
+priv fn clip(text: str, all: bool, mut cut: bool) -> str {
+    if all || text.len() <= FIELD { return text.clone() }
+    cut = true
+    "${text[0..text.floor_char_boundary(FIELD - 3)]}..."
+}
+
+priv fn row(f: live.scan.Finding, first: bool, all: bool, mut cut: bool) -> str {
+    let path = clip(f.path, all, mut cut)
+    let at = if f.line == 0 { path } else { "$path:${f.line}" }
+    let prefix = if at.is_empty() { "" } else { "$at: " }
+    let name = clip(f.rule, all, mut cut)
+    let fact = clip(f.fact, all, mut cut)
+    if !first {
+        if fact.is_empty() { return "  $at" }
+        return "  $prefix$name: $fact"
+    }
+    let fix = clip(f.fix, all, mut cut)
+    if fact.is_empty() { return "$prefix$name: $fix" }
+    "$prefix$name: $fact $fix"
+}
+
+priv fn report(move found: Vec<live.scan.Finding>, all: bool, rule: str) -> str {
+    for f in mut found {
+        if f.rule.starts_with("import:") { f.rule = "import" }
+    }
+    found.sort()
+    found.dedup()
+    let total = found.len()
+    let footer = "dunst lint: $total to fix"
+    let hint = "Run dunst lint --all for every finding or dunst lint --rule 'NAME' --all for one rule.\n"
+    let room = LIMIT - 1 - footer.len() - hint.len() - "$total hidden. Long text cut. ".len()
+    let out = ""
+    let shown: u64 = 0
+    let cut = false
+    let end: u64 = 0
+    while end < total {
+        let start = end
+        let first = found[start]
+        end += 1
+        while end < total && found[end].rule == first.rule && found[end].fix == first.fix { end += 1 }
+        if !rule.is_empty() && first.rule != rule { continue }
+        let count = end - start
+        let group = ""
+        let n: u64 = 0
+        for i in start..end {
+            if !all && n == 4 { break }
+            let line = row(found[i], i == start, all, mut cut)
+            if !all && out.len() + group.len() + line.len() + 1 + " ($count sites)\n  $count more\n".len() > room { break }
+            group.push(line)
+            if i == start && count > 1 { group.push(" ($count sites)") }
+            group.push("\n")
+            n += 1
+        }
+        if n == 0 { continue }
+        if n < count { group.push("  ${count - n} more\n") }
+        out.push(group)
+        shown += n
+    }
+    if shown == 0 { out.push("No finding matches --rule.\n") }
+    if shown < total { out.push("${total - shown} hidden. ") }
+    if cut { out.push("Long text cut. ") }
+    if cut || shown < total { out.push(hint) }
+    out.push(footer)
+    out
+}

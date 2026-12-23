@@ -2,12 +2,13 @@ namespace live.scan
 
 pub struct Refusal { pub reason: str }
 
+@derive(Eq, Ord)
 pub struct Finding {
+    pub rule: str,
+    pub fix: str,
     pub path: str,
     pub line: u64 = 0,
-    pub rule: str,
     pub fact: str = "",
-    pub fix: str,
 }
 
 pub fn Finding.show(f: Finding) -> str {
