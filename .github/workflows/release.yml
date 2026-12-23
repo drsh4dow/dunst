@@ -4,16 +4,21 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
-
 env:
   BLOOD_NO_VERDICT_CACHE: "1"
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
   package:
+    needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -25,6 +30,10 @@ jobs:
         with:
           version: 0.0.19
           cache: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: tools/dunst/.blood/pkgs
+          key: blood-pkgs-tools-v1-${{ hashFiles('tools/dunst/package.lock') }}
       - name: Build
         working-directory: tools/dunst
         run: |
