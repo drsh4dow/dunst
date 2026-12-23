@@ -1,6 +1,7 @@
 type Owner = "config" | "fetch" | "server" | "store";
 
 interface Exemption {
+	readonly approvedBy: string;
 	readonly file: string;
 	readonly owners: ReadonlyArray<Owner>;
 	readonly offs: ReadonlyArray<string>;

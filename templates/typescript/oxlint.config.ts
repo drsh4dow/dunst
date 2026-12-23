@@ -75,10 +75,15 @@ export default defineConfig({
 	],
 	rules: {
 		...ceiling.rules,
+		// Collision: Separate type imports satisfy typescript/consistent-type-imports and import/consistent-type-specifier-style.
 		"eslint/no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
+		// Collision: import/no-default-export requires named exports.
 		"import/no-named-export": "off",
+		// Collision: import/no-default-export also applies to single exports.
 		"import/prefer-default-export": "off",
+		// Collision: unicorn/prefer-top-level-await rejects async wrappers.
 		"node/no-top-level-await": "off",
+		// Collision: typescript/promise-function-async requires async and promise/prefer-await-to-then requires await.
 		"oxc/no-async-await": "off",
 		...(effect
 			? {

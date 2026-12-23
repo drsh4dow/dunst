@@ -23,5 +23,5 @@ A folder's public interface is its `__init__.py`. Every other module inside star
 - Give a new outside system its own client. Name its function in `banned-api` and its owner file in `per-file-ignores` in `pyproject.toml`.
 - Test through `main` or a client's `__init__.py`. List the file in `required-tests.txt`.
 - When a file grows too large, make it a package named for its concept. Do not add `_utils` siblings.
-- A `size-limits.txt` exception needs a reason and an `until` date within 90 days.
+- A `size-limits.txt` exception needs a reason, a maintainer's approval and an `until` date within 90 days.
 - Do not contort code to satisfy a lint rule. Report the rule and the code instead.

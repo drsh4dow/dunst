@@ -24,5 +24,5 @@ Every folder's public interface is its `index.ts`. Import other folders only thr
 - Give a new outside system its own client and name its operation in `ownership.ts`.
 - Test through a client, a feature or the running program. List the file in `required-tests.txt`.
 - When a file grows too large, make it a folder named for its concept. Do not add `-utils` siblings.
-- An exemption in `ownership.ts` names one file, a reason and an `until` date within 90 days.
+- An exemption in `ownership.ts` names one file, the approving maintainer in `approvedBy`, a reason and an `until` date within 90 days.
 - Do not contort code to satisfy a lint rule. Report the rule and the code instead.
