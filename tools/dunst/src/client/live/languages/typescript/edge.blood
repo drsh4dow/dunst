@@ -2,12 +2,29 @@ namespace live.languages.typescript
 
 priv const REGISTRY: str = "src/registry.ts"
 
-priv fn installer() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
-    if std.sys.Fs.exists("package-lock.json")? { return ["npm", "ci", "--no-audit", "--no-fund"] }
-    if std.sys.Fs.exists("yarn.lock")? { return ["yarn", "install", "--immutable"] }
-    if std.sys.Fs.exists("bun.lock")? { return ["bun", "install", "--frozen-lockfile"] }
-    if std.sys.Fs.exists("pnpm-lock.yaml")? { return ["pnpm", "install", "--frozen-lockfile"] }
-    ["pnpm", "install"]
+priv fn installer() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, live.scan.Refusal } {
+    let invalid = live.scan.Refusal { reason: "package.json: set packageManager to npm, yarn, bun or pnpm with its version" }
+    let manifest = std.json.Value.parse(live.scan.read("package.json")?) ?? fail invalid
+    let declared = if manifest.get_view("packageManager") is .Some(value) { value.as_str() ?? fail invalid } else { "" }
+    let manager = declared.split("@")[0].clone()
+    let locked = false
+    for (file, name) in [("package-lock.json", "npm"), ("npm-shrinkwrap.json", "npm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun"), ("pnpm-lock.yaml", "pnpm")] {
+        if !std.sys.Fs.exists(file)? { continue }
+        if !manager.is_empty() && manager != name {
+            fail live.scan.Refusal { reason: "$file conflicts with $manager. Keep the lockfile for the package manager this project uses" }
+        }
+        manager = name.clone()
+        locked = true
+    }
+    match manager {
+        "npm" => ["npm", if locked { "ci" } else { "install" }, "--no-audit", "--no-fund"],
+        "yarn" | "bun" | "pnpm" => {
+            let cmd: Vec<str> = [manager.clone(), "install"]
+            if locked { cmd.push(if manager == "yarn" && !declared.starts_with("yarn@1.") { "--immutable" } else { "--frozen-lockfile" }) }
+            cmd
+        },
+        _ => fail invalid,
+    }
 }
 
 pub fn prepare(offline: bool) needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
