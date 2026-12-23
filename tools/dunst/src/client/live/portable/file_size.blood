@@ -48,7 +48,7 @@ needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
         if n > limit.cap {
             found.push(live.scan.Finding {
                 path: path.clone(), rule: "file-size", fact: "estimated $n tokens, over the cap of ${limit.cap}.",
-                fix: "Treat 5000 estimated tokens as a design signal. Don't trim to 4900 or move lines into helpers. What work can you delete? Can a better data model remove branches or a narrower interface hide decisions? Split only concepts that change independently. Give each its state, decisions and tests through its edge. If one concept must stay together, explain why and get maintainer approval for this path in $LIMITS, until YYYY-MM-DD (90 days max).",
+                fix: "5000 tokens is a design signal. Don't trim to 4900 or move lines into helpers.\nWhat can you delete? Can a better data model remove branches?\nWhich decisions can a narrower interface hide?\nSplit only concepts that change independently. Each should own its state\nand decisions, with tests through its edge.\nIf one concept must stay together, get maintainer approval. Record the path,\nreason and expiry in $LIMITS: until YYYY-MM-DD (90 days max).",
             })
         } else {
             found.push(live.scan.Finding { path: path.clone(), rule: "file-size", fix: "$n tokens. ${remedy(n, 5000)}" })

@@ -30,7 +30,7 @@ priv fn width(paths: Vec<str>, limits: Map<str, Limit>) -> Vec<live.scan.Finding
         let n = counts.lookup(dir) ?? 0
         let limit = limits.lookup(dir) ?? Limit { cap: 20, baseline: false }
         if n > limit.cap {
-            found.push(live.scan.Finding { path: dir.clone(), rule: "width", fact: "holds $n entries, over ${limit.cap}.", fix: "Which entries change together? Delete obsolete ones. Group by domain, not by count or file type. Keep each decision with its state and test it through the folder's edge. If the domain is indivisible, record this path, the reason and maintainer approval in $LIMITS, until YYYY-MM-DD (90 days max)." })
+            found.push(live.scan.Finding { path: dir.clone(), rule: "width", fact: "holds $n entries, over ${limit.cap}.", fix: "Delete obsolete entries. Which ones change together?\nGroup by domain, not by count or file type. Keep decisions with their state.\nTest each domain through its edge.\nIf the domain must stay together, get maintainer approval. Record the path,\nreason and expiry in $LIMITS: until YYYY-MM-DD (90 days max)." })
         } else if limit.baseline && n < limit.cap {
             found.push(live.scan.Finding { path: dir.clone(), rule: "width", fix: "holds $n entries. ${remedy(n, 20)}" })
         }

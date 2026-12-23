@@ -14,6 +14,21 @@ test "the report keeps distinct imports on one line without repeating advice" {
     assert report([other.clone()], false, "") == "tests: suites: Restore selection.\ndunst lint: 1 to fix"
 }
 
+test "the summary lists sites before shared advice and counts omitted sites once" {
+    let rows: Vec<live.scan.Finding> = []
+    for i in 0..8 {
+        rows.push(live.scan.Finding { path: "src/$i.txt", rule: "file-size", fact: "estimated ${5001 + i} tokens.", fix: "Check the design." })
+    }
+    let brief = report(rows.clone(), false, "")
+    assert brief.starts_with("file-size: 8 sites\n  src/0.txt: estimated 5001 tokens.\n")
+    assert brief.split("file-size").len() == 2 && brief.split("Check the design.").len() == 2
+    assert brief.contains("src/3.txt: estimated 5004 tokens.\n\n  Check the design.")
+    assert brief.contains("4 hidden") && !brief.contains("4 more") && !brief.contains("NAME")
+    let full = report(rows.clone(), true, "")
+    for i in 0..8 { assert full.contains("src/$i.txt: file-size: estimated ${5001 + i} tokens.") }
+    assert !full.contains("hidden") && full.split("Check the design.").len() == 2
+}
+
 test "many rules and oversized Unicode fields cannot displace the recovery command" {
     let huge = std.text.repeat("🍐", 3000)
     let one = live.scan.Finding { path: huge.clone(), rule: huge.clone(), fact: huge.clone(), fix: huge.clone() }
