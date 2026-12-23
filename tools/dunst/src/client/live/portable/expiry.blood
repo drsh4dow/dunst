@@ -1,6 +1,6 @@
 namespace live.portable
 
-priv const SETTINGS: Vec<str> = ["size-limits.txt", "pyproject.toml", "Cargo.toml", "clippy.toml", "deny.toml", "rust-owners.txt", "oxlint.config.ts", "required-tests.txt"]
+priv const SETTINGS: Vec<str> = ["size-limits.txt", "pyproject.toml", "Cargo.toml", "clippy.toml", "deny.toml", "rust-owners.txt", "ownership.ts", "required-tests.txt"]
 
 priv fn until_date(line: str) -> Option<str> {
     let start: u64 = 0

@@ -50,7 +50,7 @@ priv fn apply(chosen: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, exe
     }
     for (path, report, change) in plan {
         if change is .Some(text) {
-            std.sys.Fs.make_dir_all(std.path.parent("$root/$path") ?? root.clone())?
+            std.sys.Fs.make_dir_all(std.path.parent("$root/$path") ?? "")?
             std.sys.Fs.write_atomic("$root/$path", text)?
         }
         std.sys.Stdio.write_out("$report\n")?

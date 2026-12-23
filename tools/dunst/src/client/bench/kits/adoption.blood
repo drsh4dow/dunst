@@ -1,0 +1,47 @@
+namespace bench.kits
+
+priv fn repository(path: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    std.sys.Fs.make_dir_all(path)?
+    let _ = bench.host.ok(path, ["git", "init", "-q"], [])?
+}
+
+priv fn refusals(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let repo = "$root/refuse"
+    repository(repo)?
+    let typescript: Vec<str> = [bin.clone(), "init", "--language", "typescript"]
+    bench.host.refuse(repo, [bin.clone(), "init"], [], 1, "Choose one")?
+    bench.host.refuse(repo, [bin.clone(), "init", "--language", "../scripts"], [], 2, "usage")?
+    std.sys.Fs.create_dir("$repo/nested")?
+    bench.host.refuse("$repo/nested", typescript, [], 1, "root of a Git repository")?
+    std.sys.Fs.create_dir("$root/outside")?
+    for (target, link) in [("$root/outside", "tools"), ("$root/absent", "tsconfig.json")] {
+        std.sys.Fs.symlink(target, "$repo/$link")?
+        bench.host.refuse(repo, typescript, [], 1, "is a link or special file")?
+        std.sys.Fs.remove("$repo/$link")?
+    }
+    bench.host.require(std.sys.Fs.list(repo)?.len() == 2 && std.sys.Fs.list("$root/outside")?.is_empty(), "a refused init wrote files")?
+}
+
+priv fn existing(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let repo = "$root/existing"
+    repository(repo)?
+    let settings = "{\n // keep this comment\n \"compilerOptions\": {\"types\": [\"node\"]}\n}\n"
+    bench.host.write("$repo/tsconfig.json", settings)?
+    bench.host.write("$repo/package-lock.json", "{}\n")?
+    bench.host.write("$repo/turbo.json", "{}\n")?
+    bench.host.write("$repo/AGENTS.md", "Local guidance.\n")?
+    bench.host.write("$repo/package.json", r#"{"name":"demo","dependencies":{"effect":"4.2.1"},"scripts":{"test":"vitest"}}"#)?
+    bench.host.refuse(repo, [bin.clone(), "init", "--language", "rust"], [], 1, "this is a typescript project")?
+    let first = bench.host.ok(repo, [bin.clone(), "init"], [])?
+    bench.host.require(first.contains("merged package.json") && first.contains("kept AGENTS.md") && first.contains("kept tsconfig.json"), "unexpected report\n$first")?
+    let manifest = std.json.Value.parse(bench.host.read("$repo/package.json")?) ?? fail bench.host.Failed { reason: "init wrote invalid JSON" }
+    let scripts = manifest.get("scripts") ?? .Null
+    bench.host.require((scripts.get("test") ?? .Null).as_str() == .Some("vitest") && scripts.get_view("check").is_some(), "init lost the project's scripts")?
+    bench.host.require(manifest.get_view("packageManager").is_none() && !std.sys.Fs.exists("$repo/pnpm-workspace.yaml")?, "init replaced the package manager")?
+    bench.host.require(!std.sys.Fs.exists("$repo/src")? && bench.host.read("$repo/tsconfig.json")? == settings, "init changed existing sources")?
+    let second = bench.host.ok(repo, [bin.clone(), "init"], [])?
+    bench.host.require(!second.contains("wrote ") && !second.contains("merged "), "a second init changed files\n$second")?
+    std.sys.Fs.remove("$repo/AGENTS.md")?
+    let _ = bench.host.ok(repo, [bin.clone(), "init"], [])?
+    bench.host.require(bench.host.read("$repo/AGENTS.md")?.contains(bench.host.read("templates/effect-agents.md")?), "missing Effect guidance")?
+}

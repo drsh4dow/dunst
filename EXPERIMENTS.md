@@ -61,7 +61,7 @@ Use [local fixtures](#smoke-test-examples) for verification. Read the [security 
 
 ### Command syntax and flags
 
-Run `dunst pilot --help`. Choose exactly one of `--fixture <name>` and `--agent-cmd <argv>`. The latter needs separate authorization and an isolated environment. Supply a trusted executable and arguments. The pilot does not invoke a shell. It sends the task to stdin and substitutes literal `{prompt}` and `{prompt_file}` arguments.
+Run `dunst-bench pilot --help`. Choose exactly one of `--fixture <name>` and `--agent-cmd <argv>`. The latter needs separate authorization and an isolated environment. Supply a trusted executable and arguments. The pilot does not invoke a shell. It sends the task to stdin and substitutes literal `{prompt}` and `{prompt_file}` arguments.
 
 Use `--out <dir>` for a fresh output directory, `--timeout-ms <ms>` for a per-arm deadline, `--arms` to select the order, and `--keep-workspaces` to inspect retained files. The default deadline is 120000 ms.
 
@@ -70,9 +70,9 @@ Use `--out <dir>` for a fresh output directory, `--timeout-ms <ms>` for a per-ar
 Run both orders in distinct private directories:
 
 ```text
-dunst pilot --fixture correct --out <forward>
-dunst pilot --fixture correct --arms generic,actionable --out <reverse>
-dunst test:pilot
+dunst-bench pilot --fixture correct --out <forward>
+dunst-bench pilot --fixture correct --arms generic,actionable --out <reverse>
+dunst-bench test:pilot
 ```
 
 Expect the correct solution to pass in both arms. Verify that only diagnostic text differs between starting trees. Check [negative grades](.pi/skills/verify-dunst/features/pilot-negatives.md) independently of the command's exit status.
@@ -101,7 +101,7 @@ The compiled graders determine `allChecksPassed` independently of agent exit sta
 
 ## Reproduce controlled studies
 
-Run `dunst test:lab` with the local fixture transport. Require refusal if the isolation doctor cannot establish the sandbox. A verified receipt chain resumes without a second request. A missing middle receipt blocks replay. An interruption after request submission remains recorded without automatic retry.
+Run `dunst-bench test:lab` with the local fixture transport. Require refusal if the isolation doctor cannot establish the sandbox. A verified receipt chain resumes without a second request. A missing middle receipt blocks replay. An interruption after request submission remains recorded without automatic retry.
 
 Compare architecture, policy, evolution, and replication aggregates with the matching published rows in [study evidence](lab/evidence/). Keep held-out inputs and private receipts out of exports. See the [controlled study CLI](lab/README.md) for individual analysis and export commands.
 

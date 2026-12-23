@@ -1,0 +1,53 @@
+namespace bench.pilot
+
+pub fn generic(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, execution.Process } {
+    let argv: Vec<str> = [bench.host.dunst()]
+    argv.append_cloned(args.slice(1, args.len()))
+    let done = bench.host.run(".", argv, []) catch {
+        bench.host.Failed { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            return 1
+        },
+    }
+    std.sys.Stdio.write_out(done.out) catch { std.sys.IoError { .. } => return 1 }
+    for line in done.err.lines() { std.sys.Stdio.eprintln(vague(line)) }
+    if done.code == 0 { 0 } else { 1 }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
+    try {
+        if args == ["pilot", "--sleeper"] {
+            std.sys.Clock.sleep(std.time.millis(30_000))
+            return 0
+        }
+        if args.len() > 1 && args[1] == "--fixture-agent" { return fixture(args)? }
+        if args.contains("--help") || args.contains("-h") {
+            std.sys.Stdio.write_out(USAGE)?
+            return 0
+        }
+        let bin = bench.host.dunst()
+        if !args.is_empty() && args[0] == "test:pilot" {
+            suite(args, bin)?
+            return 0
+        }
+        let options = parse(args)?
+        if options.out.is_empty() { options.out = fresh("dunst-pilot-out-")? }
+        let report = paired(options, bin)?
+        for row in report.arms {
+            if !row.all_checks_passed {
+                std.sys.Stdio.eprintln("pilot: failed grade for ${label(row.arm)}; inspect ${options.out}/report.json")
+                return 1
+            }
+        }
+        0
+    } catch {
+        Invalid { reason } => {
+            std.sys.Stdio.eprintln("pilot: $reason\n$USAGE")
+            2
+        },
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("pilot: $path: ${kind.message()}; verify Git, the provisioned Python kit and the output directory")
+            1
+        },
+    }
+}

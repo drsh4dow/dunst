@@ -4,6 +4,9 @@ test "partial parser reports cannot erase an import" {
     let input = "import app\n"
     assert (try parse_tree(input, "(module [0, 0] - [1, 0])", true)).is_err()
     assert (try parse_tree(input, "(module [0, 0] - [1, 0]\n  (import_statement [0, 0] - [0, 10]))", true)).is_err()
+    assert (try parse_tree(input, "(module [0, 0] - [1, 0]\n  (import_statement [0, 0] - [0, 10])", true)).is_err()
+    assert (try parse_tree(input, "", true)).is_err()
+    assert (try parse_tree(input, "(module [0, 0] - [0, 5])", true)).is_err()
 }
 
 test "type-only imports do not introduce runtime edges" {
@@ -12,4 +15,13 @@ test "type-only imports do not introduce runtime edges" {
     let result = try parse_tree(input, tree, false)
     assert result.is_ok()
     if result is .Ok(parsed) { assert parsed.imports.is_empty() }
+}
+
+test "worker limits leave headroom for memory and running jobs" {
+    let memory: u64 = 34359738368
+    let cases: Vec<(Limits, u64, u64)> = [
+        (limits(16, memory, 2), 6, 2), (limits(4, memory, 2), 3, 1), (limits(4, memory, 4), 3, 0),
+        (limits(4, 2147483648, 1), 2, 0), (limits(1, memory, 1), 0, 0),
+    ]
+    for (found, readers, heavy) in cases { assert found.readers == readers && found.heavy == heavy }
 }

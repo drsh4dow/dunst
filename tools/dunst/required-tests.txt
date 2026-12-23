@@ -1,0 +1,22 @@
+bench.pilot.captures both exit status and output
+bench.pilot.only editable source and new tests enter the reference tree
+bench.pilot.prompt substitution does not interpret quotes or nested placeholder text
+bench.pilot.pytest must report passes without skips, failures or an early exit
+bench.pilot.terse diagnostics retain every banned import
+bench.pilot.the generic arm keeps the location and rule but drops the fix
+bench.pilot.the public runner rejects invalid arguments before setup
+bench.pilot.the saved timeout and checks use the original report schema
+bench.studies.protected edits, provider drift and ambiguous file maps fail without changing the source
+bench.studies.study decisions use task-weighted inference, complete telemetry and paired safety vetoes
+execution.argv is literal and only bytes above the shared budget fail
+execution.cwd and failure are reported by the process edge
+live.analysis.partial parser reports cannot erase an import
+live.analysis.type-only imports do not introduce runtime edges
+live.analysis.worker limits leave headroom for memory and running jobs
+live.budget.budget conformance
+live.budget.budget increase mutant
+live.budget.budget safety
+live.init.existing settings win and runtime dependencies stay where they are
+live.portable.expiry includes today and day ninety, rejects neighbors
+pins.file pins mask changing text and locate the first unmasked difference
+pins.usage and invalid input fail without writing a pin

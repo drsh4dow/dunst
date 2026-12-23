@@ -63,6 +63,9 @@ priv fn measure() -> Vec<Row> needs { std.sys.Fs, std.sys.Env, execution.Process
     let found = try {
         let kind = live.languages.kind()
         let paths = live.scan.visible(".")?
+        for f in live.languages.structure(kind, paths)? {
+            if f.rule == "ceiling" { fail Invalid { reason: f.show() } }
+        }
         let owned = live.languages.policy(kind, paths)?
         owned.append_cloned(native(kind)?)
         owned

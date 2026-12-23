@@ -5,6 +5,7 @@
 		"live"
 	],
 	"adapters": [
+		"bench",
 		"execution",
 		"pins",
 		"runtime"

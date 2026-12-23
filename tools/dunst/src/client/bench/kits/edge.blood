@@ -1,0 +1,98 @@
+namespace bench.kits
+
+priv const URL: str = "https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz"
+
+priv const TOOLS: Vec<str> = [
+    "node", "npm", "npx", "pnpm", "uv", "make", "git", "sh", "bash", "env", "uname", "mkdir", "rm", "cp", "mv", "ln", "cat", "ls", "sed",
+    "chmod", "dirname", "basename", "readlink", "realpath", "tar", "gzip", "find", "sort", "head", "tail", "tr", "cut", "grep", "xargs", "which", "mktemp",
+]
+
+priv const RUST: Vec<str> = [
+    "cargo", "rustc", "rustup", "rustfmt", "cargo-fmt", "cargo-clippy", "clippy-driver", "cargo-deny", "cargo-machete", "ast-grep", "cc", "gcc", "ld", "as",
+]
+
+priv fn blood_free(dir: str, language: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    std.sys.Fs.create_dir(dir)?
+    let names = TOOLS
+    if language == "rust" { names.append_cloned(RUST) }
+    let places = (std.sys.Env.var("PATH") ?? "").split(":")
+    for name in names {
+        for place in places {
+            if !place.starts_with("/") || !(std.sys.Fs.exists("$place/$name") ?? false) { continue }
+            std.sys.Fs.symlink("$place/$name", "$dir/$name")?
+            break
+        }
+    }
+    let found = bench.host.run(".", ["$dir/which", "blood", "clang", "clang-23", "ld.lld", "lld"], ["PATH=$dir"])?
+    bench.host.require(found.out.trim().is_empty(), "$dir still finds a Blood tool: ${found.out}")?
+    dir.clone()
+}
+
+priv fn sample(repo: str, language: str, env: Vec<str>) needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    match language {
+        "typescript" => (),
+        "python" => {
+            bench.host.require(bench.host.ok(repo, ["uv", "run", "python", "-m", "app", "tally", "pears"], env)? == "pears: 1\n", "the tallies sample is wrong")?
+        },
+        "rust" => {
+            let app: Vec<str> = ["cargo", "run", "--quiet", "--locked", "--", "target/notes.txt"]
+            let add = app.clone()
+            for word in ["add", "buy", "milk"] { add.push(word.clone()) }
+            let _ = bench.host.ok(repo, add, env)?
+            app.push("list")
+            bench.host.require(bench.host.ok(repo, app, env)? == "1. buy milk\n", "the notes sample is wrong")?
+        },
+        _ => {
+            let _ = bench.host.ok(repo, ["blood", "build", "app.main", "--release", "--frozen", "-o", "shop"], env)?
+            let _ = bench.host.ok(repo, ["./shop", "seed", "book", "1"], env)?
+            bench.host.require(bench.host.ok(repo, ["./shop", "checkout", "book", "1"], env)? == "receipt book 1 remaining 0\n", "the shop sample is wrong")?
+            bench.host.refuse(repo, ["./shop", "checkout", "book", "1"], env, 2, "shortage book 0")?
+        },
+    }
+}
+
+priv fn kit(root: str, package: str, tarball: str, language: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let repo = "$root/$language"
+    repository(repo)?
+    let path = if language == "blood" { std.sys.Env.var("PATH") ?? "" } else { blood_free("$root/$language-tools", language)? }
+    let env: Vec<str> = ["PATH=$package/bin:$path", "BLOOD_NO_VERDICT_CACHE=1"]
+    let _ = bench.host.ok(repo, ["$package/bin/dunst", "init", "--language", language.clone()], env)?
+    let bin = "$package/bin/dunst"
+    if language == "typescript" {
+        let manifest = "$repo/package.json"
+        let source = bench.host.read(manifest)?
+        bench.host.require(source.contains(URL), "package.json does not pin $URL")?
+        std.sys.write_text(manifest, source.replace(URL, "file:$tarball"))?
+        bin = "$repo/node_modules/.bin/dunst"
+    }
+    let _ = bench.host.ok(repo, ["$package/bin/dunst", "prepare"], env)?
+    let checks: Vec<Vec<str>> = match language {
+        "typescript" => [["pnpm", "run", "check"]],
+        "python" => [["make", "check"]],
+        "rust" => [["cargo", "xtask", "check"]],
+        _ => [["blood", "check"], ["blood", "lint", "--frozen"], ["blood", "test", "--frozen"], [bin.clone(), "lint"]],
+    }
+    for argv in checks { let _ = bench.host.ok(repo, argv, env)? }
+    sample(repo, language, env)?
+    std.sys.Stdio.write_out("$language\tpassed\tinit, prepare, native check, sample${if language == "blood" { "" } else { " without blood, clang or lld on PATH" }}\n")?
+    rules(repo, language, bin, env)?
+}
+
+pub fn run(chosen: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let languages: Vec<str> = ["typescript", "python", "rust", "blood"]
+    for name in chosen { bench.host.require(languages.contains(name), "unknown language $name")? }
+    let temp = std.r#test.TempDir.with_prefix("dunst-kits-")?
+    defer temp.close_quiet()
+    let root = temp.path()
+    let _ = bench.host.ok(".", ["tools/dunst/release/pack.sh", root.clone()], [])?
+    let tarball = "$root/${std.path.file_name(URL) ?? ""}"
+    let _ = bench.host.ok(root, ["tar", "-xzf", tarball.clone()], [])?
+    let package = "$root/package"
+    if chosen.is_empty() {
+        refusals(root, "$package/bin/dunst")?
+        existing(root, "$package/bin/dunst")?
+        std.sys.Stdio.write_out("init\tpassed\trefusals and existing project\n")?
+    }
+    for language in (if chosen.is_empty() { languages } else { chosen.clone() }) { kit(root, package, tarball, language)? }
+}

@@ -1,0 +1,203 @@
+namespace bench.studies
+
+priv struct Pair { control: Row, treatment: Row }
+
+@derive(std.Json)
+priv struct Outcome {
+    wins: u64, losses: u64, ties: u64,
+    taskEffects: Map<str, f64>,
+    taskWins: u64, taskLosses: u64, taskTies: u64,
+    effect: f64, ci95: Vec<f64>, p: f64
+}
+
+@derive(std.Json)
+priv struct Paired { success: Outcome, common: Outcome, regressions: Vec<str> }
+
+@derive(std.Json, Copy)
+priv struct Denominators { rows: u64, pairIds: u64, matchedPairs: u64, tasks: u64, models: u64 }
+
+@derive(std.Json)
+priv struct Comparison {
+    minimumEffect: f64, denominators: Denominators, issues: Vec<str>,
+    paired: Option<Paired>, decision: str,
+}
+
+priv fn sign_test(wins: u64, losses: u64) -> f64 {
+    let n = wins + losses
+    let log_p = -n.to_f64() * std.f64.ln(2.0)
+    let tail = log_p.exp()
+    let k = if wins < losses { wins } else { losses }
+    for i in 0..k {
+        log_p += ((n - i).to_f64() / (i + 1).to_f64()).ln()
+        tail += log_p.exp()
+    }
+    (2.0 * tail).min(1.0)
+}
+
+priv fn outcome(pairs: Vec<Pair>, common: bool) -> Outcome {
+    let wins: u64 = 0
+    let losses: u64 = 0
+    let counts: Map<str, u64> = Map.new()
+    let sums: Map<str, f64> = Map.new()
+    for pair in pairs {
+        let a = if common { pair.control.common } else { pair.control.success }
+        let b = if common { pair.treatment.common } else { pair.treatment.success }
+        let task = pair.control.task
+        count(mut counts, task)
+        let delta: f64 = if a == b { 0.0 } else if b { wins += 1; 1.0 } else { losses += 1; -1.0 }
+        let prev = sums.lookup(task) ?? 0.0
+        sums.insert(task.clone(), prev + delta)
+    }
+    let effects: Map<str, f64> = Map.new()
+    let total: f64 = 0.0
+    let positive: u64 = 0
+    let negative: u64 = 0
+    for task in counts.keys_view() {
+        let x = (sums.lookup(task) ?? 0.0) / (counts.lookup(task) ?? 1).to_f64()
+        total += x
+        if x > 0.0 { positive += 1 }
+        if x < 0.0 { negative += 1 }
+        effects.insert(task.clone(), x)
+    }
+    let n = counts.len().to_f64()
+    let effect = total / n
+    let radius = (2.0 * std.f64.ln(40.0) / n).sqrt()
+    Outcome {
+        wins, losses, ties: pairs.len() - wins - losses, taskEffects: effects,
+        taskWins: positive, taskLosses: negative, taskTies: counts.len() - positive - negative,
+        effect, ci95: [(effect - radius).max(-1.0), (effect + radius).min(1.0)], p: sign_test(positive, negative)
+    }
+}
+
+priv fn safety(row: Row) -> bool {
+    row.failure == .Some("regression") || row.failure == .Some("integrity")
+}
+
+priv fn regression(a: Row, b: Row) -> bool {
+    for code in b.violations {
+        if !a.violations.contains(code) { return true }
+    }
+    (a.success && !b.success) || (a.common && !b.common) || (safety(b) && a.failure != b.failure)
+}
+
+priv fn comparable(a: Row, b: Row) -> bool {
+    a.arm == "control" && b.arm == "treatment" && a.variant != b.variant && a.model == b.model &&
+    a.task == b.task && a.category == b.category && a.language == b.language && a.split == b.split
+}
+
+priv fn matched(rows: Vec<Row>, mut issues: Vec<str>, mut pairs: Vec<Pair>) -> Denominators {
+    let by_pair = group(rows) { row => row.pair.clone() }
+    let ids: Set<str> = Set.new()
+    let models: Set<str> = Set.new()
+    let tasks: Map<str, Row> = Map.new()
+    let variants: Map<str, str> = Map.new()
+    if rows.is_empty() { issues.push("No assignments") }
+    for row in rows {
+        if ids.contains(row.id) { issues.push("Duplicate assignment: ${row.id}") }
+        ids.insert(row.id.clone())
+        models.insert(row.model.clone())
+        let f = row.failure ?? ""
+        if f == "incomplete" || f == "transport" || f.starts_with("incomplete:") || f.starts_with("transport:") {
+            issues.push("Incomplete assignment: ${row.id}")
+        }
+        if row.success && (!row.common || !row.violations.is_empty() || row.failure.is_some()) {
+            issues.push("Contradictory success: ${row.id}")
+        }
+        if tasks.lookup(row.task) is .Some(first) {
+            if first.language != row.language || first.category != row.category || first.split != row.split {
+                issues.push("Inconsistent task: ${row.task}")
+            }
+        } else { tasks.insert(row.task.clone(), row.clone()) }
+        if variants.lookup(row.arm) is .Some(variant) {
+            if row.variant != variant { issues.push("Mixed variants: ${row.arm}") }
+        } else { variants.insert(row.arm.clone(), row.variant.clone()) }
+    }
+    for id in by_pair.keys_view() {
+        let cell = by_pair.lookup(id) ?? []
+        if cell.len() == 2 {
+            let a: u64 = if cell[0].arm == "control" { 0 } else { 1 }
+            if comparable(cell[a], cell[1 - a]) {
+                pairs.push(Pair { control: cell[a].clone(), treatment: cell[1 - a].clone() })
+                continue
+            }
+        }
+        issues.push("Missing, duplicate or mismatched arms: $id")
+    }
+    Denominators { rows: rows.len(), pairIds: by_pair.len(), matchedPairs: pairs.len(), models: models.len(), tasks: tasks.len() }
+}
+
+priv fn coverage(rows: Vec<Row>, mut issues: Vec<str>) {
+    let models = group(rows) { row => row.model.clone() }
+    if models.len() < 2 { issues.push("Need two model families") }
+    for split in ["development", "negative", "held-out"] {
+        let seen = rows.filter { r => r.split == split }
+        if seen.is_empty() { issues.push("Missing split: $split") }
+    }
+    let tasks = group(rows) { row => row.task.clone() }
+    for task in tasks.keys_view() {
+        let cells = group(tasks.lookup(task) ?? []) { row => row.model.clone() }
+        let n: u64 = 0
+        for model in models.keys_view() {
+            let size = (cells.lookup(model) ?? []).len()
+            if size == 0 || (n > 0 && n != size) {
+                issues.push("Incomplete or unbalanced models: $task")
+                break
+            }
+            n = size
+        }
+    }
+}
+
+priv fn compare(rows: Vec<Row>, minimum: f64) -> Comparison fails { Refused } {
+    require(minimum.is_finite() && minimum >= 0.0 && minimum <= 1.0, "invalid minimumEffect")?
+    for row in rows { require(valid(row), "invalid grade")? }
+    let issues: Vec<str> = []
+    let pairs: Vec<Pair> = []
+    let denominators = matched(rows, mut issues, mut pairs)
+    let result = Comparison { minimumEffect: minimum, denominators, issues, paired: .None, decision: "inconclusive" }
+    if !result.issues.is_empty() { return result }
+    let regressions: Vec<str> = []
+    let unsafe_grade = false
+    for pair in pairs {
+        if regression(pair.control, pair.treatment) { regressions.push(pair.control.pair.clone()) }
+        let b = pair.treatment
+        if safety(b) || !b.violations.is_empty() || (b.split == "negative" && !b.success) { unsafe_grade = true }
+    }
+    let veto = !regressions.is_empty()
+    let success = outcome(pairs, false)
+    let p = success.p
+    let effect = success.effect
+    result.paired = .Some(Paired { success, common: outcome(pairs, true), regressions })
+    coverage(rows, mut result.issues)
+    if !result.issues.is_empty() { return result }
+    if veto {
+        result.issues.push("Paired correctness or safety regression")
+        result.decision = "reject"
+        return result
+    }
+    if unsafe_grade { result.issues.push("Treatment safety or negative tasks not cleared") }
+    let models = group(rows) { row => row.model.clone() }
+    for model in models.keys_view() {
+        for split in ["development", "held-out"] {
+            let gain = pairs.filter { pair =>
+                pair.control.model == model && pair.control.split == split && !pair.control.success && pair.treatment.success
+            }
+            if gain.is_empty() { result.issues.push("No $split gain: $model") }
+        }
+    }
+    if p > 0.05 { result.issues.push("Task sign test p > 0.05") }
+    if effect < minimum { result.issues.push("Below minimum effect") }
+    if result.issues.is_empty() { result.decision = "accept" }
+    result
+}
+
+priv fn report(study: str, rows: Vec<Row>) -> str fails { Refused } {
+    let totals = describe(rows)
+    if study == "policy" { return join_objects(totals, std.json.encode(compare(rows, 0.15)?)) }
+    if study != "architecture" { return totals }
+    let issues: Vec<str> = []
+    let pairs: Vec<Pair> = []
+    let d = matched(rows, mut issues, mut pairs)
+    let common: Option<Outcome> = if issues.is_empty() { .Some(outcome(pairs, true)) } else { .None }
+    join_objects(totals, "{\"denominators\":${std.json.encode(d)},\"issues\":${std.json.encode(issues)},\"common\":${std.json.encode(common)}}")
+}
