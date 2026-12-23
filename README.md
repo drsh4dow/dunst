@@ -31,13 +31,11 @@ dunst lint
 
 The kit's `AGENTS.md` lists the project's own commands, such as `pnpm run check`, `make check` or `cargo xtask check`. Each one ends with `dunst lint`. After you add or remove a feature, run `dunst lint --fix` to regenerate the registry.
 
+`dunst lint` groups sites that share a remedy. The default report fits in 4 KiB. Use `dunst lint --rule file-size` to focus on one rule. Add `--all` to see every matching site and the full text. Run `dunst lint --all` for the complete report. The exit status always covers every rule.
+
 ## Example
 
-Checkout and bulk orders can both see the last book in stock before either one sells it. Give inventory one operation, `Stock.reserve`, that reads, decides and writes. When another feature reaches past it, `dunst lint` names the place and the fix:
-
-```text
-src/features/bulk/route.ts: edge-file: imports src/client/inventory/store.ts. Import a folder from outside it only through its edge file, index.ts.
-```
+Two checkouts can both see the last book before either sells it. Which operation does checkout need? The [Blood kit](templates/blood/src/features/checkout/command.blood) calls `Stock.reserve`. The [inventory client](templates/blood/src/client/inventory_file/edge.blood) holds the lock while it reads stock, decides whether to accept the order, and writes the new count. Exporting the storage handle would leave every caller responsible for that sequence.
 
 ## Rules
 
