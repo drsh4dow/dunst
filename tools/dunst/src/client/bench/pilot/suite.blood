@@ -47,18 +47,37 @@ priv fn script(name: str, own: str) -> Option<str> {
     }
 }
 
-priv fn run_case(spec: Case, bin: str, base: str) needs { std.sys.Env, execution.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv const PILOT_WORKERS: u64 = 4
+
+priv fn case_command(spec: Case, own: str, base: str) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let name = spec.name
     let out = "$base/$name"
     let arms = if spec.paired { "actionable,generic" } else { "actionable" }
     let timeout: u64 = if name == "timeout" { 500 } else { 120_000 }
-    let own = std.sys.Process.self_path()?
     let agent = script(name, own)
     let flag = if agent.is_some() { "--agent-cmd" } else { "--fixture" }
     let command = agent ?? name.clone()
-    let args: Vec<str> = [own, "pilot", flag, command, "--arms", arms.clone(), "--timeout-ms", "$timeout", "--out", out.clone()]
-    if name == "failing-exit-correct" { args.push("--keep-workspaces") }
-    let result = tool(".", args, 900_000)?
+    let cmd = std.sys.command(own)
+    cmd.args = ["pilot", flag, command, "--arms", arms, "--timeout-ms", "$timeout", "--out", out]
+    if name == "failing-exit-correct" { cmd.args.push("--keep-workspaces") }
+    cmd.cwd = "."
+    cmd.env = .Some(clean_env(false, ".")?)
+    cmd.timeout_ns = 900_000_000_000
+    cmd
+}
+
+priv fn verify_case(spec: Case, raw: std.sys.BytesOutput, base: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let name = spec.name
+    let out = "$base/$name"
+    let arms = if spec.paired { "actionable,generic" } else { "actionable" }
+    let timeout: u64 = if name == "timeout" { 500 } else { 120_000 }
+    let end: End = if raw.timed_out { .Timeout } else if raw.truncated { .Overflow } else { .Exited(raw.status) }
+    let result = Execution {
+        end,
+        out: captured(raw.stdout, raw.truncated, std.sys.MAX_CAPTURE_BYTES),
+        err: captured(raw.stderr, raw.truncated, std.sys.MAX_CAPTURE_BYTES),
+        ms: raw.elapsed_ms,
+    }
     std.sys.Stdio.write_out("$name: ${result.out}")?
     let exit: u8 = if spec.fails_checks.is_empty() { 0 } else { 1 }
     expect(result.end is .Exited(.Code(code)) && code == exit && result.out.contains("$out/report.json"), "$name: wrong pilot status: ${description(result)}")?
@@ -88,14 +107,26 @@ priv fn suite(args: Vec<str>, bin: str) needs { std.sys.Env, execution.Process, 
     std.sys.Fs.make_dir_all(out)?
     std.sys.Stdio.write_out("pilot evidence: $out\n")?
     verify_pair(bin, out)?
+    let ordered = cases.filter { row => row.paired }
+    ordered.append_cloned(cases.filter { row => !row.paired })
+    let own = std.sys.Process.self_path()?
     let failed: Vec<str> = []
-    for row in cases {
-        run_case(row, bin, out) catch {
-            std.sys.IoError { kind, path } => {
-                std.sys.Stdio.eprintln("${row.name}: $path: ${kind.message()}; inspect $out/${row.name}")
-                failed.push(row.name.clone())
-            },
+    let i: u64 = 0
+    while i < ordered.len() {
+        let stop = std.num.min(i + PILOT_WORKERS, ordered.len())
+        let commands: Vec<std.sys.Command> = []
+        for j in i..stop { commands.push(case_command(ordered[j], own, out)?) }
+        let outputs = execution.Runner.batch(commands)?
+        for j in i..stop {
+            let row = ordered[j]
+            verify_case(row, outputs[j - i], out) catch {
+                std.sys.IoError { kind, path } => {
+                    std.sys.Stdio.eprintln("${row.name}: $path: ${kind.message()}; inspect $out/${row.name}")
+                    failed.push(row.name.clone())
+                },
+            }
         }
+        i = stop
     }
     expect(failed.is_empty(), "failed fixtures: ${std.text.join(failed, ", ")}")?
     std.sys.Stdio.write_out("test:pilot passed ${cases.len()} fixtures\n")?
