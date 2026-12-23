@@ -124,6 +124,11 @@ priv fn activate(root: str, kind: str, mode: Mode) needs { Environment, std.sys.
                 fail Refusal { reason: "$cwd: blood pkg fetch failed: $cause; restore package.lock and provision the pinned packages" }
             }
         }
+        if kind == "repository" {
+            let marker = "$base/offline"
+            if offline { std.sys.Fs.write_atomic(marker, "offline\n")? }
+            else if std.sys.Fs.exists(marker)? { std.sys.Fs.remove(marker)? }
+        }
     }
 }
 

@@ -29,6 +29,14 @@ jobs:
               version: 0.0.19
               cache: false
          - run: blood pkg fetch
+           working-directory: tools/dunst
+         - run: blood check
+           working-directory: tools/dunst
+         - run: blood build --release --frozen -o dunst
+           working-directory: tools/dunst
+         - run: blood pkg fetch
+           working-directory: templates/blood
+         - run: ../../tools/dunst/dunst blood-gates
            working-directory: templates/blood
          - run: blood check
            working-directory: templates/blood

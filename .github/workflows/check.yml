@@ -40,6 +40,8 @@ jobs:
            working-directory: tools/dunst
          - run: ./dunst --version
            working-directory: tools/dunst
+         - run: ./dunst blood-gates
+           working-directory: tools/dunst
          - run: tools/dunst/dunst test:audit
          - run: tools/dunst/dunst audit sources
 
