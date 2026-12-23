@@ -1,0 +1,56 @@
+namespace bench
+
+priv const SUITES: Vec<str> = ["blood", "typescript", "python", "rust", "alchemy", "migration", "pilot", "lab"]
+
+priv fn affected(path: str) -> Vec<str> {
+    let docs: Vec<str> = ["README.md", "CONTRIBUTING.md", "EXPERIMENTS.md", "LICENSE", "markdown-paths.txt"]
+    if docs.contains(path) || path.starts_with("skills/") || path.starts_with(".pi/skills/") { return [] }
+    let bench = "tools/dunst/src/client/bench"
+    if path.starts_with("pilot/") || path.starts_with("$bench/pilot/") { return ["pilot"] }
+    if path.starts_with("lab/") || path.starts_with("$bench/studies/") { return ["lab"] }
+    if path.starts_with("examples/alchemy/") || path.starts_with("$bench/alchemy/") { return ["alchemy"] }
+    if path.starts_with("$bench/migration/") { return ["migration"] }
+    if path.starts_with("$bench/kits/") { return ["blood", "typescript", "python", "rust"] }
+    if path.starts_with("templates/fixtures/python/sample/") { return ["python", "lab", "migration", "pilot"] }
+    if path.starts_with("templates/python/") || path.starts_with("templates/fixtures/python/") { return ["python", "migration", "pilot"] }
+    if path.starts_with("templates/typescript/") || path.starts_with("templates/fixtures/typescript/") { return ["typescript", "migration"] }
+    if path == "templates/effect-agents.md" { return ["typescript"] }
+    if path.starts_with("templates/blood/") { return ["blood"] }
+    if path.starts_with("templates/rust/") || path.starts_with("templates/fixtures/rust/") { return ["rust"] }
+    for kit in ["blood", "typescript", "python", "rust"] {
+        if path == "tools/dunst/cases/$kit.json" { return [kit.clone()] }
+    }
+    SUITES.clone()
+}
+
+priv fn selected(files: str) -> Vec<str> {
+    let paths = files.strip_suffix("\0") ?? return SUITES.clone()
+    if paths.is_empty() { return SUITES.clone() }
+    let suites: Vec<str> = []
+    for path in paths.split("\0") {
+        for suite in affected(path) {
+            if !suites.contains(suite) { suites.push(suite.clone()) }
+        }
+    }
+    suites
+}
+
+priv fn ci_suites(base: str) needs { std.sys.Env, execution.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let files = bench.host.ok(".", ["git", "diff", "--name-only", "--no-renames", "-z", "--end-of-options", base.clone(), "HEAD", "--"], []) ?? ""
+    let suites = selected(files)
+    for suite in SUITES {
+        std.sys.Stdio.write_out("$suite=${suites.contains(suite)}\n")?
+    }
+}
+
+test "CI selects all consumers of the Python sample and combines unrelated edits" {
+    assert selected("templates/fixtures/python/sample/src/app.py\0") == ["python", "lab", "migration", "pilot"]
+    assert selected("README.md\0lab/test\nfile\0templates/rust/Cargo.toml\0lab/other\0") == ["lab", "rust"]
+    assert selected("skills/dunst/SKILL.md\0").is_empty()
+}
+
+test "CI keeps every suite on missing, incomplete, unknown or shared changes" {
+    for files in ["", "README.md", "README.md\0unknown\0", "tools/dunst/src/app/main.blood\0", ".github/workflows/check.yml\0"] {
+        assert selected(files) == SUITES
+    }
+}

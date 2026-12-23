@@ -3,6 +3,7 @@ namespace bench
 priv const HELP: str = """
 usage: dunst-bench <command>, from the repository root
 
+  ci-suites <base>  print GitHub Actions suite outputs for the PR merge
   pack <out>        write the Linux x86-64 tarball and checksum
   kits [language]   install the packed release, run the native check and every rule case
   alchemy           check the standalone example and reject cross-layer imports
@@ -20,9 +21,10 @@ pub fn main() -> u8 {
             "lab" | "test:lab" => bench.studies.run(args),
             "generic" => bench.pilot.generic(args),
             "notes" => bench.migration.serve(),
-            "pack" | "kits" | "alchemy" | "migration" => {
+            "ci-suites" | "pack" | "kits" | "alchemy" | "migration" => {
                 try {
                     match name {
+                        "ci-suites" => ci_suites(args.get_cloned(1) ?? "")?,
                         "pack" => {
                             bench.host.require(args.len() == 2 && !args[1].is_empty(), "usage: dunst-bench pack <out>")?
                             std.sys.Stdio.write_out(bench.pack.run(args[1])?)?
