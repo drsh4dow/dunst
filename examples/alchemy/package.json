@@ -7,6 +7,11 @@
 		"#server/*": "./packages/server/*",
 		"#web/*": "./packages/web/*"
 	},
+	"scripts": {
+		"test": "node --test --test-concurrency=1 --test-forbid-only \"packages/**/*.test.ts\" \"test/*.test.ts\"",
+		"build": "tsc",
+		"check": "node --run build && node --run test && dunst lint"
+	},
 	"dependencies": {
 		"@alchemy.run/ai": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",

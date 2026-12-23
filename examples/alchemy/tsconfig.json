@@ -4,7 +4,9 @@
 		"strict": true,
 		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"types": ["node"],
+		"types": [
+			"node"
+		],
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"noUncheckedIndexedAccess": true,
@@ -20,5 +22,9 @@
 		"verbatimModuleSyntax": true,
 		"isolatedModules": true,
 		"erasableSyntaxOnly": true
-	}
+	},
+	"exclude": [
+		"node_modules",
+		"test/invalid"
+	]
 }

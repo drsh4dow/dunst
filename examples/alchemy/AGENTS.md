@@ -1,10 +1,14 @@
 # Alchemy reference
 
-Put Node 26.15.1, pnpm 12.30.1 and the native `dunst` executable on PATH. Keep the three files under `patches/` when copying this directory.
+A small shop on Alchemy and Effect. Copy the directory with its `patches/`.
 
-1. Run `dunst prepare` to install the locked dependencies. Use `dunst prepare --offline` after provisioning the local store.
-2. Run `dunst gates` for the import and type checks.
-3. Run `dunst check:cold` before committing. Expect the boundary fixture and all Node tests to pass, including both buyer orders and Domain.Verify. The tests use a local shop and a scripted buyer.
+```text
+dunst prepare        install the locked dependencies
+pnpm run test        run the tests against a local shop and a scripted buyer
+pnpm run check       everything CI runs
+```
+
+Boundaries between `packages/domain`, `packages/server` and `packages/web` live in `.dependency-cruiser.json`.
 
 ## Learning more about Effect
 
