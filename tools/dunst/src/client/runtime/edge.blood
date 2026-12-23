@@ -5,7 +5,7 @@ pub layer Runtime: operations.Tasks needs {
 } {
     fn init(language: str) -> u8 { live.init.run(language) }
 
-    fn lint(fix: bool) -> u8 { live.lint.run(fix) }
+    fn lint(options: operations.Lint) -> u8 { live.lint.run(options) }
 
     fn prepare(offline: bool) -> u8 { live.init.prepare(offline) }
 

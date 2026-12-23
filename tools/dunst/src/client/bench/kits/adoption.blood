@@ -16,6 +16,7 @@ priv fn commands(help: str) -> Vec<str> {
 priv fn refusals(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
     let repo = "$root/refuse"
     repository(repo)?
+    lint_report("$root/findings", bin)?
     let help = bench.host.ok(repo, [bin.clone(), "--help"], [])?
     bench.host.require(commands(help) == ["init", "prepare", "lint"] && help == bench.host.ok(repo, [bin.clone()], [])?, "unexpected default help\n$help")?
     let advanced = bench.host.ok(repo, [bin.clone(), "help", "advanced"], [])?
@@ -35,6 +36,31 @@ priv fn refusals(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution
         std.sys.Fs.remove("$repo/$link")?
     }
     bench.host.require(std.sys.Fs.list(repo)?.len() == 2 && std.sys.Fs.list("$root/outside")?.is_empty(), "a refused init wrote files")?
+}
+
+priv fn lint_report(repo: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    repository(repo)?
+    bench.host.write("$repo/src/main.py", "")?
+    let lint: Vec<str> = [bin.clone(), "lint"]
+    let _ = bench.host.ok(repo, lint, [])?
+    bench.host.refuse(repo, [bin.clone(), "lint", "--rule"], [], 2, "usage")?
+    for i in 0..300 { bench.host.write("$repo/src/例$i.md", "")? }
+    for i in 0..2 { bench.host.write("$repo/large$i.txt", std.text.repeat("x", 20001 + i))? }
+    let brief = bench.host.run(repo, lint, [])?
+    let again = bench.host.run(repo, lint, [])?
+    bench.host.require(brief.code == 1 && brief.out.is_empty() && brief.err.len() <= 4096 && brief.err == again.err, "expected a bounded, deterministic lint failure")?
+    bench.host.require(brief.err.contains("303 to fix") && brief.err.contains("hidden") && brief.err.contains("dunst lint --all"), "missing totals or recovery command: ${brief.err}")?
+    let full = bench.host.run(repo, [bin.clone(), "lint", "--all"], [])?
+    bench.host.require(full.code == 1 && !full.err.contains("hidden"), "lint --all hid failures")?
+    for i in 0..300 { bench.host.require(full.err.contains("src/例$i.md"), "lint --all omitted src/例$i.md")? }
+    for text in [brief.err.clone(), full.err.clone()] {
+        for hint in ["design signal", "Group by domain", "Say it in a name"] {
+            bench.host.require(text.split(hint).len() == 2, "expected one '$hint'")?
+        }
+    }
+    let width = bench.host.run(repo, [bin.clone(), "lint", "--rule", "width", "--all"], [])?
+    bench.host.require(width.code == 1 && width.err.contains("holds 301 entries") && width.err.contains("302 hidden") && !width.err.contains("large0.txt"), "unexpected rule filter: ${width.err}")?
+    bench.host.refuse(repo, [bin.clone(), "lint", "--rule", "absent"], [], 1, "303 to fix")?
 }
 
 priv fn existing(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {

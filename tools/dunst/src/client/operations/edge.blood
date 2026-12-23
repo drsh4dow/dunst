@@ -6,9 +6,15 @@ pub struct Invalid {
     pub reason: str,
 }
 
+pub struct Lint {
+    pub fix: bool = false,
+    pub all: bool = false,
+    pub rule: str = "",
+}
+
 pub service Tasks {
     fn init(language: str) -> u8;
-    fn lint(fix: bool) -> u8;
+    fn lint(options: Lint) -> u8;
     fn migrate(args: Vec<str>) -> u8;
     fn prepare(offline: bool) -> u8;
 }
