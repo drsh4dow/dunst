@@ -1,3 +1,4 @@
+bench.kits.batched rule waves reject colliding paths, overlapping expectations and reused lines
 bench.pilot.captures both exit status and output
 bench.pilot.only editable source and new tests enter the reference tree
 bench.pilot.prompt substitution does not interpret quotes or nested placeholder text

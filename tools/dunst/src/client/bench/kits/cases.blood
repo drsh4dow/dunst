@@ -8,6 +8,7 @@ priv struct Case {
     expect: str,
     @std.Json(default) also: Vec<str>,
     @std.Json(default) uncheckable: bool,
+    @std.Json(default) batch: str,
 }
 
 @derive(std.Json)
@@ -41,27 +42,91 @@ priv fn plant(repo: str, edit: Edit) needs { std.sys.Fs } fails { std.sys.IoErro
     bench.host.write(file, text)?
 }
 
+priv fn waves(cases: Vec<Case>) -> Vec<Vec<Case>> {
+    let groups: Vec<Vec<Case>> = []
+    let index: Map<str, u64> = Map.new()
+    for item in cases {
+        if item.batch.is_empty() {
+            groups.push([item.clone()])
+            continue
+        }
+        if index.lookup(item.batch) is .Some(slot) {
+            groups[slot].push(item.clone())
+        } else {
+            index.insert(item.batch.clone(), groups.len())
+            groups.push([item.clone()])
+        }
+    }
+    groups
+}
+
+priv fn validate_wave(language: str, wave: Vec<Case>) fails { bench.host.Failed } {
+    if wave.len() <= 1 { return }
+    let name = wave[0].batch
+    bench.host.require(wave.len() <= 8, "$language batch $name exceeds 8 cases")?
+    let paths: Set<str> = Set.new()
+    for i in 0..wave.len() {
+        let item = wave[i]
+        bench.host.require(item.uncheckable == wave[0].uncheckable, "$language batch $name mixes checkable and uncheckable cases")?
+        let owned: Set<str> = Set.new()
+        for edit in item.edits { let _ = owned.insert(edit.path.clone()) }
+        for path in owned.items_view() {
+            bench.host.require(paths.insert(path.clone()), "$language batch $name collides on path $path")?
+        }
+        for j in (i + 1)..wave.len() {
+            let other = wave[j]
+            for detail in item.also {
+                bench.host.require(!other.also.contains(detail), "$language batch $name shares detail '$detail'")?
+            }
+            bench.host.require(!item.expect.contains(other.expect) && !other.expect.contains(item.expect),
+                "$language batch $name overlaps expect '${item.expect}' and '${other.expect}'")?
+        }
+    }
+}
+
+priv fn match_line(lines: Vec<str>, expect: str, mut claimed: Set<u64>) -> Option<str> {
+    for i in 0..lines.len() {
+        if !claimed.contains(i) && lines[i].contains(expect) {
+            let _ = claimed.insert(i)
+            return .Some(lines[i].clone())
+        }
+    }
+    .None
+}
+
 priv fn rules(repo: str, language: str, bin: str, env: Vec<str>)
 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
     let path = "tools/dunst/cases/$language.json"
     let cases: Vec<Case> = std.json.decode(bench.host.read(path)?) ?? fail bench.host.Failed { reason: "$path is unreadable" }
+    let plan = waves(cases)
+    for wave in plan { validate_wave(language, wave)? }
     let _ = bench.host.ok(repo, ["git", "add", "-A"], env)?
     let _ = bench.host.ok(repo, ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-qm", "kit"], env)?
     let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
     std.sys.Stdio.write_out("$language\taccept\tclean sample\n")?
     let missed: u64 = 0
-    for item in cases {
-        for edit in item.edits { plant(repo, edit)? }
-        if language == "blood" && !item.uncheckable && item.edits.any({ edit => edit.path.ends_with(".blood") }) {
+    for wave in plan {
+        let needs_check = false
+        for item in wave {
+            for edit in item.edits {
+                plant(repo, edit)?
+                if edit.path.ends_with(".blood") { needs_check = true }
+            }
+        }
+        if language == "blood" && !wave[0].uncheckable && needs_check {
             let _ = bench.host.ok(repo, ["blood", "check"], env)?
         }
-        let done = bench.host.run(repo, [bin.clone(), "lint"], env)?
-        let hit = done.err.lines().filter { line => line.contains(item.expect) }
-        if done.code == 1 && !hit.is_empty() && item.also.all({ detail => done.err.contains(detail) }) {
-            std.sys.Stdio.write_out("$language\treject\t${item.name}\t${hit[0]}\n")?
-        } else {
-            missed += 1
-            std.sys.Stdio.write_out("$language\tMISS\t${item.name}\texpected '${item.expect}' ${std.text.join(item.also, ", ")}, exit ${done.code}\n${done.err}\n")?
+        let done = bench.host.run(repo, [bin.clone(), "lint", "--all"], env)?
+        let lines = done.err.lines()
+        let claimed: Set<u64> = Set.new()
+        for item in wave {
+            let matched: Option<str> = if done.code == 1 { match_line(lines, item.expect, mut claimed) } else { .None }
+            if matched is .Some(line) && item.also.all({ detail => done.err.contains(detail) }) {
+                std.sys.Stdio.write_out("$language\treject\t${item.name}\t$line\n")?
+            } else {
+                missed += 1
+                std.sys.Stdio.write_out("$language\tMISS\t${item.name}\texpected '${item.expect}' ${std.text.join(item.also, ", ")}, exit ${done.code}\n${done.err}\n")?
+            }
         }
         let _ = bench.host.ok(repo, ["git", "reset", "-q", "--hard"], env)?
         let _ = bench.host.ok(repo, ["git", "clean", "-fdq"], env)?
@@ -69,4 +134,24 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.
     if language == "blood" { let _ = bench.host.ok(repo, ["blood", "check"], env)? }
     let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
     bench.host.require(missed == 0, "$language: $missed of ${cases.len()} mistakes were accepted")?
+}
+
+test "batched rule waves reject colliding paths, overlapping expectations and reused lines" {
+    let a = Case { name: "a", edits: [Edit { path: "src/a.ts", text: .Some("x"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule-a", also: [], uncheckable: false, batch: "g1" }
+    let b = Case { name: "b", edits: [Edit { path: "src/b.ts", text: .Some("y"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule-b", also: [], uncheckable: false, batch: "g1" }
+    validate_wave("typescript", [a.clone(), b.clone()])?
+    let first = a.clone()
+    first.also.push("advice")
+    b.also.push("advice")
+    assert (try validate_wave("typescript", [first, b])) is .Err(_)
+    let same_path = Case { name: "c", edits: [Edit { path: "src/a.ts", text: .Some("z"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule-c", also: [], uncheckable: false, batch: "g1" }
+    assert (try validate_wave("typescript", [a.clone(), same_path])) is .Err(_)
+    let overlap = Case { name: "d", edits: [Edit { path: "src/d.ts", text: .Some("z"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule", also: [], uncheckable: false, batch: "g1" }
+    assert (try validate_wave("typescript", [a.clone(), overlap])) is .Err(_)
+    let mixed = Case { name: "e", edits: [Edit { path: "src/e.ts", text: .Some("z"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule-e", also: [], uncheckable: true, batch: "g1" }
+    assert (try validate_wave("blood", [a, mixed])) is .Err(_)
+    let claimed: Set<u64> = Set.new()
+    let lines: Vec<str> = ["src/a.ts: rule-a: fix"]
+    assert match_line(lines, "rule-a", mut claimed).is_some()
+    assert match_line(lines, "rule-a", mut claimed).is_none()
 }
