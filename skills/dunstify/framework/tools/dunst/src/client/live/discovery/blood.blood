@@ -45,7 +45,7 @@ priv fn selection(raw: str) -> Set<str> fails { std.json.Bad, NotFound } {
     found
 }
 
-priv fn blood(root: str, visible: Vec<str>) -> bool needs { std.sys.Process, std.sys.Stdio } {
+priv fn blood(root: str, visible: Vec<str>) -> bool needs { execution.Process, std.sys.Stdio } {
     let prefix = if root == "." { "" } else { "$root/" }
     let expected = Set.new<str>()
     for path in visible {

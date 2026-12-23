@@ -1,6 +1,6 @@
 namespace live.pilot
 
-priv fn verify_start(workspace: Workspace, bin: str, generic: bool) needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+priv fn verify_start(workspace: Workspace, bin: str, generic: bool) needs { std.sys.Env, execution.Process, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
     let repo = workspace.repo
     let base = gates(repo, bin)?
     expect(base.passed, "baseline check failed: ${base.detail}")?
@@ -21,7 +21,7 @@ priv fn verify_start(workspace: Workspace, bin: str, generic: bool) needs { std.
     expect(!success(note) && note.err.contains(message), "expected comment diagnostic: $message\n${note.err}")?
 }
 
-priv fn verify_pair(bin: str, out: str) needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn verify_pair(bin: str, out: str) needs { std.sys.Env, execution.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let a = std.r#test.TempDir.with_prefix("tallies-start-")?
     defer { a.close_quiet() }
     let b = std.r#test.TempDir.with_prefix("tallies-start-")?
@@ -37,7 +37,7 @@ priv fn verify_pair(bin: str, out: str) needs { std.sys.Env, std.sys.Process, st
     std.sys.Stdio.write_out("starting trees: only diagnostic wording differs; both baselines pass and reject the same violations\n")?
 }
 
-priv fn run_case(spec: Case, bin: str, base: str) needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run_case(spec: Case, bin: str, base: str) needs { std.sys.Env, execution.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let name = spec.name
     let out = "$base/$name"
     let arms = if spec.paired { "actionable,generic" } else { "actionable" }
@@ -67,7 +67,7 @@ priv fn run_case(spec: Case, bin: str, base: str) needs { std.sys.Env, std.sys.P
     }
 }
 
-priv fn suite(args: Vec<str>, bin: str) needs { std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Invalid } {
+priv fn suite(args: Vec<str>, bin: str) needs { std.sys.Env, execution.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Invalid } {
     if args.len() != 1 && !(args.len() == 3 && args[1] == "--out" && !args[2].trim().is_empty()) {
         fail Invalid { reason: "usage: dunst test:pilot [--out DIR]" }
     }
@@ -99,7 +99,7 @@ test "the public runner rejects invalid arguments before setup" {
         ["pilot", "--agent-cmd", "true", "--arms", "actionable,actionable"],
         ["pilot", "--agent-cmd", "true", "--out", ""],
     ]
-    provide { std.sys.Host } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
         for args in bad {
             assert run(args) == 2
         }

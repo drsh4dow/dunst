@@ -1,12 +1,12 @@
 namespace live.kitapply
 
 priv fn install(bin: str, repo: str, language: str, code: u8) -> str
-needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     invoke(".", [bin.clone(), "kit", "apply", repo.clone(), "--language", language.clone()], code)?
 }
 
 priv fn refusals(root: str, bin: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = "$root/refuse"
     git_root(repo)?
     let _ = invoke(".", [bin.clone(), "kit", "apply", repo.clone()], 2)?
@@ -34,7 +34,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoEr
 }
 
 priv fn registries(root: str, bin: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     for (language, path) in [("typescript", "src/registry.ts"), ("python", "src/app/registry.py"), ("rust", "src/features/mod.rs")] {
         let repo = "$root/registry-$language"
         git_root(repo)?
@@ -50,7 +50,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoEr
 }
 
 priv fn configs(root: str, bin: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = "$root/config"
     git_root(repo)?
     let manifest = "$repo/package.json"
@@ -81,7 +81,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoEr
 }
 
 priv fn adoption_cases(root: str, bin: str)
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     registries(root, bin)?
     configs(root, bin)?
     let plain = read_text("templates/typescript/AGENTS.md")?

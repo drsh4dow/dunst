@@ -10,12 +10,12 @@ priv struct Report {
     err: str,
 }
 
-priv fn invoke(dir: str, argv: Vec<str>) -> Report needs { std.sys.Process } fails { Problem } {
+priv fn invoke(dir: str, argv: Vec<str>) -> Report needs { execution.Process } fails { Problem } {
     let cmd = std.sys.argv_command(argv)
     cmd.stdout = .Capture
     cmd.cwd = dir.clone()
     cmd.timeout_ns = 180_000_000_000
-    let result = std.sys.run_bytes(cmd, 8_388_608) catch {
+    let result = execution.Runner.capture(cmd, 8_388_608) catch {
         std.sys.IoError { path, .. } => fail Problem { message: "Cannot run $path. Run dunst prepare and check PATH." },
     }
     if result.truncated || result.timed_out || result.spawn is .Some(_) {
@@ -33,7 +33,7 @@ priv fn invoke(dir: str, argv: Vec<str>) -> Report needs { std.sys.Process } fai
     Report { code, out, err }
 }
 
-priv fn checked(dir: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Problem } {
+priv fn checked(dir: str, argv: Vec<str>) -> str needs { execution.Process } fails { Problem } {
     let result = invoke(dir, argv)?
     if result.code != 0 {
         fail Problem { message: "${std.text.join(argv, " ")} failed in $dir:\n${result.out}${result.err}\nFix the reported errors and rerun." }
@@ -55,10 +55,6 @@ priv fn write(path: str, content: str) needs { std.sys.Fs } fails { std.sys.IoEr
 priv fn unique(dir: str, suffix: str) -> str needs { std.sys.Fs } {
     let (pid, nonce) = std.sys.Fs.temp_seed(suffix)
     "$dir/dunst-ts-$pid-$nonce$suffix"
-}
-
-priv fn remove_temp(path: str) needs { std.sys.Fs, std.sys.Stdio } {
-    std.sys.Fs.remove(path) catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("Remove temporary file $path.") }
 }
 
 priv fn json(raw: str) -> std.json.Value fails { Problem } {

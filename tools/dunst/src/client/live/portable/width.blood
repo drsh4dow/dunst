@@ -1,6 +1,6 @@
 namespace live.portable
 
-priv fn ignored(paths: Vec<str>) -> Set<str> needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn ignored(paths: Vec<str>) -> Set<str> needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let skip: Set<str> = Set.new()
     let i: u64 = 0
     while i < paths.len() {
@@ -22,7 +22,7 @@ priv fn ignored(paths: Vec<str>) -> Set<str> needs { std.sys.Process } fails { s
     skip
 }
 
-priv fn width(roots: Vec<str>, limits: Map<str, Limit>, file: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
+priv fn width(roots: Vec<str>, limits: Map<str, Limit>, file: str) -> str needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
     let repo = in_repo()?
     let folders: Vec<str> = []
     let listed: Set<str> = Set.new()

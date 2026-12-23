@@ -1,7 +1,7 @@
 namespace live.studies
 
 priv fn frozen_arms(box: Provider, language: str, task: str, checks: Vec<Probe>, regressions: Vec<Probe>)
-needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     require(!checks.is_empty() && !regressions.is_empty(), "empty corpus task $task")?
     let a = grade_files(box, language, sources(language, "conventional")?, checks, regressions)?
     let b = grade_files(box, language, sources(language, "dunst")?, checks, regressions)?
@@ -9,7 +9,7 @@ needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoEr
     require(a.behavior == (task == "hours-project"), "$task: no measurable change")?
 }
 
-priv fn ports(box: Provider, language: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+priv fn ports(box: Provider, language: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
     let rust = language == "rust"
     let tasks: Vec<str> = if rust { ["hours-project", "hours-csv", "hours-selection"] } else { ["stock-sellout", "stock-shortages", "stock-dock"] }
     for task in tasks {
@@ -32,7 +32,7 @@ priv fn ports(box: Provider, language: str) needs { std.sys.Fs, std.sys.Process,
 }
 
 priv fn tally_mutants(box: Provider, files: Map<str, str>, layered: bool)
-needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let main = "src/app/__main__.py"
     let list = if layered { "src/app/features/list/_command.py" } else { "src/app/commands.py" }
     let show = if layered { "src/app/features/show/_command.py" } else { "src/app/commands.py" }
@@ -56,7 +56,7 @@ needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoEr
     }
 }
 
-priv fn python_corpus(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+priv fn python_corpus(box: Provider) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
     let tasks: Vec<str> = ["list", "show", "reset"]
     for task in tasks { frozen_arms(box, "python", task, tallies(task), tallies("tally"))? }
     for arm in ["conventional", "dunst"] {
@@ -81,7 +81,7 @@ priv fn python_corpus(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sy
     }
 }
 
-priv fn corpus(box: Provider, language: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+priv fn corpus(box: Provider, language: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
     match language {
         "python" => python_corpus(box)?,
         "typescript" | "rust" => ports(box, language)?,

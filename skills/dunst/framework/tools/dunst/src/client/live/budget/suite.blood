@@ -1,12 +1,12 @@
 namespace live.budget
 
 priv fn expect(cwd: str, bin: str, args: Vec<str>, status: u8, contains: str)
-needs { std.sys.Process } fails { std.sys.IoError, Invalid } {
+needs { execution.Process } fails { std.sys.IoError, Invalid } {
     let cmd = std.sys.command(bin)
     cmd.args = args.clone()
     cmd.cwd = cwd.clone()
     cmd.timeout_ns = 180_000_000_000
-    let result = std.sys.run_bytes(cmd, 1_048_576)?
+    let result = execution.Runner.capture(cmd, 1_048_576)?
     let out = std.text.from_utf8_lossy(result.stdout)
     let err = std.text.from_utf8_lossy(result.stderr)
     if result.truncated || result.timed_out || result.status != .Code(status) ||
@@ -23,7 +23,7 @@ priv fn require_text(path: str, expected: str) needs { std.sys.Fs } fails { std.
     }
 }
 
-priv fn reject_drift(bin: str, root: str, baseline: str) needs { std.sys.Fs, std.sys.Process }
+priv fn reject_drift(bin: str, root: str, baseline: str) needs { std.sys.Fs, execution.Process }
 fails { std.sys.IoError, Invalid } {
     let config = "$root/pyproject.toml"
     let raw = std.sys.Fs.read_regular_bounded_nofollow(config, 1_048_576)?.to_str() ?? fail Invalid { reason: "test:budget: restore UTF-8 pyproject.toml." }
@@ -38,7 +38,7 @@ fails { std.sys.IoError, Invalid } {
     std.sys.Fs.write_atomic(config, raw)?
 }
 
-priv fn suite(bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Invalid } {
+priv fn suite(bin: str) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { std.sys.IoError, Invalid } {
     let tmp = std.r#test.TempDir.with_prefix("dunst-budget")?
     defer std.r#test.TempDir.close_quiet(move tmp)
     let root = tmp.path()

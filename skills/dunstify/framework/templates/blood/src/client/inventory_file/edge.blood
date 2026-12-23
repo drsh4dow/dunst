@@ -2,10 +2,7 @@ namespace inventory_file
 
 priv const MAX_QUANTITY: u64 = 100
 
-@derive(Copy)
-pub enum Stop { Never, Before, After }
-
-pub layer Live(root: str, stop: Stop): inventory.Stock needs { std.sys.Fs, std.sys.Clock } {
+pub layer Live(root: str): inventory.Stock needs { std.sys.Fs, std.sys.Clock } {
     fn reserve(item: str, quantity: u64) -> inventory.Receipt fails { inventory.Shortage, inventory.Unavailable } {
         if item != "book" || quantity == 0 || quantity > MAX_QUANTITY {
             fail inventory.Unavailable { reason: "use book and a quantity of 1 through $MAX_QUANTITY" }
@@ -14,7 +11,7 @@ pub layer Live(root: str, stop: Stop): inventory.Stock needs { std.sys.Fs, std.s
             let lock = acquire(root)?
             defer std.sys.Fs.close_quiet(move lock)
             let receipt = decide(load(root)?, quantity)?
-            publish(root, receipt.remaining, stop)?
+            publish(root, receipt.remaining)?
             receipt
         } catch {
             std.sys.IoError { path, .. } => fail inventory.Unavailable { reason: "check stock at $path" },
@@ -32,7 +29,7 @@ pub fn seed(root: str, quantity: u64) needs { std.sys.Fs, std.sys.Clock } fails 
     if std.sys.Fs.exists("$root/.shop-stock")? {
         fail inventory.Unavailable { reason: "already seeded, use a fresh directory" }
     }
-    publish(root, quantity, .Never)?
+    publish(root, quantity)?
 }
 
 pub fn readback(root: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, inventory.Unavailable } {

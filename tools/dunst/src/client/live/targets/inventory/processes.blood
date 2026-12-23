@@ -22,68 +22,98 @@ priv fn shortage(output: std.sys.BytesOutput) -> bool {
     exact(output, 2, "", "shortage book 0\n")
 }
 
-priv fn seed(root: str, dir: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn seed(root: str, dir: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     std.sys.Fs.create_dir(dir)?
-    let output = std.sys.run_bytes(shop(root, dir, ["seed", "book", "1"]), 4096)?
+    let output = execution.Runner.capture(shop(root, dir, ["seed", "book", "1"]), 4096)?
     if !exact(output, 0, "seeded book 1\n", "") {
         fail Failure { reason: "seed failed; check the inventory fixture" }
     }
 }
 
-priv fn left(root: str, dir: str, expected: u64) needs { std.sys.Process } fails { Failure, std.sys.IoError } {
-    let output = std.sys.run_bytes(shop(root, dir, ["stock", "book"]), 4096)?
+priv fn left(root: str, dir: str, expected: u64) needs { execution.Process } fails { Failure, std.sys.IoError } {
+    let output = execution.Runner.capture(shop(root, dir, ["stock", "book"]), 4096)?
     if !exact(output, 0, "stock book $expected\n", "") {
         fail Failure { reason: "expected $expected after restart at $dir; check atomic publication" }
     }
 }
 
-priv fn race(root: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn race(root: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     let dir = "$root/race"
     seed(root, dir)?
     let checkout = shop(root, dir, ["checkout", "book", "1"])
     let bulk = shop(root, dir, ["bulk", "book", "1"])
-    let results = std.sys.run_capture_batch([checkout, bulk], 2)?
+    let results = execution.Runner.batch([checkout, bulk])?
     if results.len() != 2 || !((receipt(results[0]) && shortage(results[1])) || (shortage(results[0]) && receipt(results[1]))) {
         fail Failure { reason: "expected one receipt and one shortage; serialize both buyers through Stock.reserve" }
     }
     left(root, dir, 0)?
 }
 
-priv fn recovery(root: str, phase: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn crash_fixture(main: str) -> str fails { Failure } {
+    let live = "provide { inventory_file.Live"
+    if main.split(live).len() != 2 {
+        fail Failure { reason: "expected one live provider; check the crash fixture in app.main" }
+    }
+    let layer_source = """
+priv layer StopWriter: std.sys.Fs needs { std.sys.Fs, std.sys.Clock } {
+    fn rename(from: str, to: str) fails { std.sys.IoError } {
+        let after = std.sys.Fs.exists(".shop-after")?
+        if std.sys.Fs.exists(".shop-before")? { pause("before")? }
+        std.sys.Fs.rename(from, to)?
+        if after { pause("after")? }
+    }
+    ..
+}
+
+priv fn pause(phase: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.write_text(".shop-paused", phase)?
+    std.sys.Clock.sleep(std.time.seconds(30))
+    fail std.sys.io(.TimedOut, phase)
+}
+"""
+    let source = main.replace(live, "provide { StopWriter, inventory_file.Live")
+    source.push(layer_source)
+    source
+}
+
+priv fn recovery(root: str, phase: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     let dir = "$root/$phase"
     seed(root, dir)?
-    let writer = shop(root, dir, ["stop-$phase", "book", "1"])
+    let marker = "$dir/.shop-$phase"
+    std.sys.write_text(marker, phase)?
+    let writer = shop(root, dir, ["checkout", "book", "1"])
     writer.timeout_ns = 1500000000
-    let attempts = std.sys.run_capture_batch([writer], 1)?
+    let attempts = execution.Runner.batch([writer])?
     let .Some(killed) = attempts.get_view(0) else { fail Failure { reason: "missing stop result; check the writer launch" } }
     if !killed.timed_out || !(killed.status is .Signal { number: 9 }) || killed.truncated ||
     !killed.stdout.is_empty() || !killed.stderr.is_empty() || read("$dir/.shop-paused")? != phase {
         fail Failure { reason: "writer did not stop $phase publication; check the pause marker and SIGKILL" }
     }
+    std.sys.Fs.remove(marker)?
     left(root, dir, if phase == "before" { 1 } else { 0 })?
-    let retry = std.sys.run_bytes(shop(root, dir, ["checkout", "book", "1"]), 4096)?
+    let retry = execution.Runner.capture(shop(root, dir, ["checkout", "book", "1"]), 4096)?
     if !(if phase == "before" { receipt(retry) } else { shortage(retry) }) {
         fail Failure { reason: "bad retry $phase publication; recover only the committed stock" }
     }
     left(root, dir, 0)?
-    let second = std.sys.run_bytes(shop(root, dir, ["bulk", "book", "1"]), 4096)?
+    let second = execution.Runner.capture(shop(root, dir, ["bulk", "book", "1"]), 4096)?
     if !shortage(second) { fail Failure { reason: "sold twice; check restart after $phase publication" } }
 }
 
-priv fn smoke(root: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn smoke(root: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     let dir = "$root/checkout"
     seed(root, dir)?
     let initial = std.sys.Fs.stat("$dir/.shop-stock")?
     for quantity in ["0", "101"] {
-        let refused = std.sys.run_bytes(shop(root, dir, ["checkout", "book", quantity.clone()]), 4096)?
+        let refused = execution.Runner.capture(shop(root, dir, ["checkout", "book", quantity.clone()]), 4096)?
         if !exact(refused, 1, "", "unavailable: use book and a quantity of 1 through 100\n") || std.sys.Fs.stat("$dir/.shop-stock")? != initial {
             fail Failure { reason: "invalid quantity $quantity; refuse without writing" }
         }
         left(root, dir, 1)?
     }
-    let sale = std.sys.run_bytes(shop(root, dir, ["checkout", "book", "1"]), 4096)?
+    let sale = execution.Runner.capture(shop(root, dir, ["checkout", "book", "1"]), 4096)?
     if !receipt(sale) { fail Failure { reason: "missing receipt; check regenerated checkout" } }
     left(root, dir, 0)?
-    let retry = std.sys.run_bytes(shop(root, dir, ["checkout", "book", "1"]), 4096)?
+    let retry = execution.Runner.capture(shop(root, dir, ["checkout", "book", "1"]), 4096)?
     if !shortage(retry) { fail Failure { reason: "acknowledged sale lost; check persistence" } }
 }

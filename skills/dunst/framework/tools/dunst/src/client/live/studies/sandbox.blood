@@ -9,26 +9,26 @@ priv struct Observation {
     code: Option<u8>, out: str, err: str, failed: bool,
 }
 
-priv fn execute(program: str, args: Vec<str>, cwd: str, timeout: u64) -> std.sys.BytesOutput needs { std.sys.Process } fails { std.sys.IoError } {
+priv fn execute(program: str, args: Vec<str>, cwd: str, timeout: u64) -> std.sys.BytesOutput needs { execution.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(program)
     cmd.args = args.clone()
     cmd.cwd = cwd.clone()
     cmd.timeout_ns = timeout * 1000000
-    std.sys.run_bytes(cmd, 262144)?
+    execution.Runner.capture(cmd, 262144)?
 }
 
 priv fn successful(output: std.sys.BytesOutput) -> bool {
     output.status == .Code(0) && !output.truncated && !output.timed_out && output.spawn.is_none()
 }
 
-priv fn locate(program: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refused } {
+priv fn locate(program: str, args: Vec<str>) -> str needs { execution.Process } fails { Refused } {
     let result = execute(program, args, "", 5000) catch { _ => fail Refused { reason: "missing required tool $program" } }
     require(successful(result), "failed preflight: $program")?
     let value = std.text.from_utf8(result.stdout) ?? ""
     value.trim()
 }
 
-priv fn provider() -> Provider needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { Refused, std.sys.IoError } {
+priv fn provider() -> Provider needs { execution.Process, std.sys.Env, std.sys.Fs } fails { Refused, std.sys.IoError } {
     require(std.sys.Env.var_non_empty("DUNST_LAB_DISABLE_SANDBOX").is_none(), "sandbox disabled; unset DUNST_LAB_DISABLE_SANDBOX")?
     let node = locate("/usr/bin/which", ["node"])?
     require(node.starts_with("/") && locate(node, ["--version"])? == "v26.15.1", "install Node v26.15.1 on PATH")?
@@ -43,7 +43,7 @@ priv fn provider() -> Provider needs { std.sys.Process, std.sys.Env, std.sys.Fs 
     Provider { node, rust, worker, session }
 }
 
-priv fn inside(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError, std.Malformed } {
+priv fn inside(args: Vec<str>) -> str needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError, std.Malformed } {
     require(std.sys.Process.self_path()? == "/worker" && std.sys.Process.pid() <= 2 &&
         !std.sys.Fs.exists("/run")? && std.sys.Env.var_non_empty("PI_SESSION_FILE").is_none() &&
         std.sys.Env.var_non_empty("HOME") == .Some("/tmp"), "sandbox namespace or environment failed")?
@@ -78,7 +78,7 @@ priv fn inside(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.s
         })
 }
 
-priv fn linger() -> str needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, Refused } {
+priv fn linger() -> str needs { execution.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, Refused } {
     require(std.sys.Process.self_path()? == "/worker", "private deadline fixture")?
     std.sys.Fs.with_lock("/data/child.lock", .ExclusiveNonBlocking) {
         std.sys.write_text("/data/started", "ready")?
@@ -88,7 +88,7 @@ priv fn linger() -> str needs { std.sys.Process, std.sys.Fs, std.sys.Clock } fai
     "late"
 }
 
-priv fn isolate(box: Provider, repo: str, data: str, runtime: str, args: Vec<str>) -> std.sys.BytesOutput needs { std.sys.Process } fails { Refused } {
+priv fn isolate(box: Provider, repo: str, data: str, runtime: str, args: Vec<str>) -> std.sys.BytesOutput needs { execution.Process } fails { Refused } {
     let seconds: u64 = match runtime { "fixture" => 5, "deadline" => 2, _ => 15 }
     let argv: Vec<str> = [
         "--user", "--scope", "--quiet", "-p", "TasksMax=256", "-p", "MemoryMax=2G", "-p", "MemorySwapMax=0",
@@ -108,19 +108,19 @@ priv fn isolate(box: Provider, repo: str, data: str, runtime: str, args: Vec<str
     scope.args = move argv
     scope.env = .Some(["XDG_RUNTIME_DIR=${box.session}"])
     scope.timeout_ns = (seconds + 2) * 1000000000
-    std.sys.run_bytes(scope, 262144) catch {
+    execution.Runner.capture(scope, 262144) catch {
         _ => fail Refused { reason: "$runtime sandbox unavailable; install systemd-run and bwrap" }
     }
 }
 
-priv fn boxed(box: Provider, repo: str, data: str, runtime: str, args: Vec<str>) -> Observation needs { std.sys.Process } fails { Refused } {
+priv fn boxed(box: Provider, repo: str, data: str, runtime: str, args: Vec<str>) -> Observation needs { execution.Process } fails { Refused } {
     let result = isolate(box, repo, data, runtime, args)?
     require(successful(result), "$runtime sandbox setup failed; check user scopes, namespace isolation and runtimes")?
     let text = std.text.from_utf8(result.stdout) ?? ""
     std.json.decode<Observation>(text) catch { _ => fail Refused { reason: "$runtime sandbox launcher did not complete" } }
 }
 
-priv fn doctor(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+priv fn doctor(box: Provider) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("lab-doctor")?
     defer tmp.close_quiet()
     let root = tmp.path()

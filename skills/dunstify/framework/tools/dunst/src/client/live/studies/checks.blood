@@ -60,12 +60,12 @@ priv fn check_evidence() needs { std.sys.Fs } fails { Refused } {
     require(digest(read("lab/corpus/withheld/index.ts")?) == seal && digest(read("lab/PROTOCOL.md")?) != seal, "wrong held-out revision")?
 }
 
-priv fn refused_journal(root: str, box: Provider, interrupt: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+priv fn refused_journal(root: str, box: Provider, interrupt: str) -> bool needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
     let _ = journal(root, .Some(box.clone()), interrupt) catch { Refused { .. } => return true, _ => ? }
     false
 }
 
-priv fn check_receipts(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refused, std.sys.IoError } {
+priv fn check_receipts(box: Provider) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("lab-receipts")?
     defer tmp.close_quiet()
     let root = tmp.path()
@@ -81,7 +81,7 @@ priv fn check_receipts(box: Provider) needs { std.sys.Fs, std.sys.Process, std.s
     disabled.args = ["lab", "fixture", "$root/disabled"]
     disabled.env = .Some(["DUNST_LAB_DISABLE_SANDBOX=1"])
     disabled.timeout_ns = 5000000000
-    let refusal = std.sys.run_bytes(disabled, 4096)?
+    let refusal = execution.Runner.capture(disabled, 4096)?
     require(refusal.status == .Code(1) && !std.sys.Fs.exists("$root/disabled")?, "missing sandbox dispatched work")?
     let first = journal(out, .Some(box.clone()), "")?
     let received = std.sys.Fs.list("$out/requests")?
@@ -126,7 +126,7 @@ priv fn check_receipts(box: Provider) needs { std.sys.Fs, std.sys.Process, std.s
         resumed[3].failure == .Some("incomplete") && resumed[3].duration_ms.is_none() && !resumed[3].success, "retried interrupted request")?
 }
 
-priv fn check_sandbox(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+priv fn check_sandbox(box: Provider) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("lab-doctor-negative")?
     defer tmp.close_quiet()
     let repo = tmp.path()
@@ -161,7 +161,7 @@ priv fn check_sandbox(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sy
     }
 }
 
-priv fn check_lab() -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+priv fn check_lab() -> str needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refused, std.sys.IoError } {
     check_evidence()?
     check_inference()?
     check_transport()?

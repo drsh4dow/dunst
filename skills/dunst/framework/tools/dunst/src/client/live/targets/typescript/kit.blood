@@ -1,6 +1,6 @@
 namespace live.targets.typescript
 
-priv fn portable_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn portable_cases(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let folder = "$dir/src/gate-wide"
     std.sys.Fs.make_dir_all(folder)?
     for i in 0..21 { write("$folder/$i.ts", "export {};\n")? }
@@ -22,7 +22,7 @@ priv fn portable_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, 
     std.sys.Fs.remove("$dir/src/gate-fixture.md")?
 }
 
-priv fn budget_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn budget_cases(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let file = "src/planted.ts"
     let source = "// planted\nexport * from \"#src/features/links/route.ts\";\n\ndebugger;\n"
     write("$dir/$file", source)?
@@ -53,21 +53,21 @@ priv fn budget_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, st
     std.sys.Stdio.write_out("budget: increase, decrease, finish and raw enforcement passed\n")?
 }
 
-priv fn node_discovery(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn node_discovery(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let path = "$dir/src/links-api.test.ts"
     let original = read(path)?
     let valid = "import { test } from \"node:test\";\nawait test(\"ok\", async () => {});\n"
     write(path, valid)?
     let verify: Vec<str> = [bin.clone(), "verify-workspace"]
     let _ = checked(dir, verify)?
-    for narrowed in ["await test.only(\"one\", () => {});", "test(\"one\", { only: true }, () => {});", "void test.skip(\"later\", () => {});", "test(\"later\", { todo: true }, () => {});"] {
+    for narrowed in ["await test.only(\"one\", () => {});", "test(\"one\", { only: true }, () => {});", "test(\"one\", { skip: true }, () => {});", "void test.skip(\"later\", () => {});", "test(\"later\", { todo: true }, () => {});"] {
         write(path, "$valid$narrowed\n")?
         rejection(dir, verify, "narrowed Node tests")?
     }
     write(path, original)?
 }
 
-priv fn kit() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Env } fails { Problem, std.sys.IoError } {
+priv fn kit() needs { std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Clock, std.sys.Env } fails { Problem, std.sys.IoError } {
     let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? ""
     expect(bin.starts_with("/"), "set DUNST_BIN to the absolute path of dunst")?
     let dir = unique(std.sys.temp_dir(), "-links")

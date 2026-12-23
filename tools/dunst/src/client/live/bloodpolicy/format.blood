@@ -17,6 +17,14 @@ priv fn raw_quote(s: str, start: u64) -> Option<u64> {
     if i < s.len() && s.byte(i) == '"' { .Some(i) } else { .None }
 }
 
+priv fn reject_comment(s: str, i: u64) fails { Refusal } {
+    let line: u64 = 1
+    for j in 0..i {
+        if s.byte(j) == '\n' { line += 1 }
+    }
+    fail Refusal { reason: "comments: line $line; remove the comment and express the constraint in code or a test" }
+}
+
 priv fn quoted_end(s: str, start: u64, depth: u64) -> u64 fails { Refusal } {
     if depth > 32 { fail Refusal { reason: "$FORMAT: nested strings exceed 32; simplify interpolation" } }
     if raw_quote(s, start) is .Some(quote) {
@@ -32,6 +40,7 @@ priv fn quoted_end(s: str, start: u64, depth: u64) -> u64 fails { Refusal } {
     while i < s.len() {
         let c = s.byte(i)
         if braces > 0 {
+            if at(s, i, "//") { reject_comment(s, i)? }
             if c == '"' || c == '\'' || raw_quote(s, i).is_some() {
                 i = quoted_end(s, i, depth + 1)?
                 continue
@@ -61,7 +70,7 @@ priv fn end_token(s: str, i: u64) -> u64 fails { Refusal } {
     let c = s.byte(i)
     if c == '"' || c == '\'' || raw_quote(s, i).is_some() { return quoted_end(s, i, 0)? }
     if at(s, i, "..=") { return i + 3 }
-    if at(s, i, "//") { return s.find_from("\n", i) ?? s.len() }
+    if at(s, i, "//") || (i == 0 && at(s, i, "#!")) { return s.find_from("\n", i) ?? s.len() }
     if word(c) {
         let j = i + 1
         while j < s.len() && word(s.byte(j)) { j += 1 }
@@ -97,7 +106,10 @@ priv fn closing(t: str) -> bool {
     t == "}" || t == "]" || t == ")"
 }
 
-priv fn formatted(s: str) -> str fails { Refusal } {
+priv enum FormatMode { Write, Check, Gate }
+
+priv fn formatted(s: str, mode: FormatMode) -> str fails { Refusal } {
+    let header = true
     let out = ""
     let prev = ""
     let depth: u64 = 0
@@ -119,6 +131,16 @@ priv fn formatted(s: str) -> str fails { Refusal } {
         }
         let end = end_token(s, i)?
         let token = s[i..end].clone()
+        if token.starts_with("//") {
+            if mode is .Gate {
+                let body = std.text.trim(token[2..token.len()])
+                if !header || !(body.starts_with("Copyright ") || body.starts_with("SPDX-License-Identifier: ")) {
+                    reject_comment(s, i)?
+                }
+            }
+        } else if i != 0 || !token.starts_with("#!") {
+            header = false
+        }
         if closing(token) && depth > 0 { depth -= 1 }
         let minus = token == "-" && breaks == 0 && operand(prev)
         if breaks > 0 || prev.is_empty() {
@@ -142,15 +164,15 @@ priv fn formatted(s: str) -> str fails { Refusal } {
     out
 }
 
-priv fn format_files(root: str, files: Vec<str>, check: bool) needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+priv fn format_files(root: str, files: Vec<str>, mode: FormatMode) needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let paths = files.clone()
     paths.push("workspace.blood")
     if std.sys.Fs.exists("$root/package.blood")? { paths.push("package.blood") }
     for path in paths {
-        let expected = formatted(read(root, path)?) catch {
+        let expected = formatted(read(root, path)?, mode) catch {
             Refusal { reason } => fail Refusal { reason: "$path: $reason" },
             _ => ?,
         }
-        reconcile(root, path, expected, check, "$FORMAT drift; run dunst fmt")?
+        reconcile(root, path, expected, !(mode is .Write), "$FORMAT drift; run dunst fmt")?
     }
 }

@@ -79,7 +79,7 @@ priv fn fixture_transport() -> str needs { std.sys.Fs } fails { Refused, std.sys
 }
 
 priv fn ask(box: Provider, dir: str, request: Request) -> Option<Reply>
-needs { std.sys.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
+needs { execution.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
     let data = std.json.encode(request)
     std.sys.Fs.write_durable("$dir/request.json", std.bytes.of_str(data), .Stable)?
     let calls = std.sys.Fs.resolve("$dir/../requests")?

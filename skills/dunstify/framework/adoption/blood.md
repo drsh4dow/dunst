@@ -22,7 +22,9 @@ Reject unknown items and quantities outside 1 through 100 without writing. Keep 
 
 ## Configure a different Blood application
 
-Review `src/app/application.json` with the package manifests. Set `name` to the executable name and use that prefix for the Blood task IDs and build output in `dunst.tsv`. Set `contract` to the grant-free client package and list the allowed host clients in `live`. Other client packages have no host permissions. Set `service` and `errors` to exported names on the contract. The last failure must accept a `reason: str` for unknown commands. Each argument has a name and kind. Arguments and results accept `str`, `u8`, `u64`, `bool`, `Vec<str>`, or a qualified contract type. Run `dunst registry` and review the generated signature.
+Review `src/app/application.json` with the package manifests. Set `name` to the executable name and use that prefix for the Blood task IDs and build output in `dunst.tsv`. Set `contract` to the grant-free client package. List owners of modeled state in `live`. Use `adapters` for host integrations that own no modeled state, such as the CLI's process supervisor. Other client packages have no host permissions. Set `service` and `errors` to exported names on the contract. The last failure must accept a `reason: str` for unknown commands. Each argument has a name and kind. Arguments and results accept `str`, `u8`, `u64`, `bool`, `Vec<str>`, or a qualified contract type. Run `dunst registry` and review the generated signature.
+
+By default, `src/features/<name>/command.blood` registers `<name>`. For a command family, add `routes.json` beside that file. List the exact public spellings as an array of strings, such as `["check", "check:cold"]`. This list replaces the folder name. The registry rejects duplicate spellings.
 
 For every client model, review the full `model.tsv` independently of the discovered tests. In `src/app/proofs.json`, record the owner path relative to `src/client`, the SHA-256 of the reviewed file, and each exact test name and required stderr evidence. Include separate safety, conformance, and mutant claims. Cover each live package. Pin the SHA-256 of the reviewed `proofs.json` in the `proofs` field of `src/app/application.json`. Keep the corresponding files in the workspace inventory. Run `dunst prove` with verdict reuse disabled. Missing, extra, or changed models and claims must fail. Never refresh the pin from a failing run without reviewing the obligations.
 
@@ -43,7 +45,7 @@ Run the cold check and rebuild. Seed one book again in a fresh directory. Run `s
 
 Set `BLOOD_NO_VERDICT_CACHE=1` and run `blood test --frozen` at the application root. With one unit, two buyers, interruption, and retry, require separate proofs of conservation, at most one sale, and implementation agreement. A double-sale mutant must yield a replayable violation.
 
-Run `dunst test:inventory` from the Dunst checkout for the automated race and recovery cases. Test actual interruption separately. In two fresh directories, run `shop seed book 1`. In the first run `shop stop-before book 1`. In the second run `shop stop-after book 1`. When `.shop-paused` contains the respective phase, kill only that fixture process before its timeout. Restart with `shop stock book`. Expect one before publication and zero after it. Retry checkout in each. Only the first can succeed.
+Run `dunst test:inventory` from the Dunst checkout for the race and recovery cases. The test injects a filesystem layer into a disposable build. It stops checkout with SIGKILL immediately before or after the stock rename. On restart, expect one book before publication and zero after it. Only the first retry can succeed. The installed `shop` has no crash commands.
 
 ## Comment check
 

@@ -2,7 +2,7 @@ namespace live.kitapply
 
 priv const USAGE: str = "usage: dunst kit apply <git-root> --language <blood|typescript|python|rust> [--sample]"
 
-priv fn validate_root(root: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn validate_root(root: str) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal } {
     if std.sys.Fs.lstat(root)?.kind != .Dir || !std.sys.Fs.exists("$root/.git")? {
         fail Refusal { reason: "$root is not the root of a Git repo" }
     }
@@ -11,7 +11,7 @@ priv fn validate_root(root: str) needs { std.sys.Fs, std.sys.Process } fails { s
     git.stdout = .Capture
     git.env = .Some(["PATH=/usr/bin:/bin"])
     git.timeout_ns = 10_000_000_000
-    let result = std.sys.run_bytes(git, 65_536)?
+    let result = execution.Runner.capture(git, 65_536)?
     if result.status != .Code(0) || result.timed_out || result.truncated ||
     std.text.from_utf8_lossy(result.stdout) != "$root\n" {
         fail Refusal { reason: "$root is not the root of a Git repo" }
@@ -88,7 +88,7 @@ priv fn create(target: str, text: str) needs { std.sys.Fs } fails { std.sys.IoEr
 }
 
 priv fn apply(root: str, language: str, sample: bool)
-needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+needs { std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     validate_root(root)?
     let fd = std.sys.Fs.open(root, .ReadNonBlockNoFollow)?
     defer std.sys.Fs.close_quiet(move fd)
@@ -149,7 +149,7 @@ needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.
 }
 
 priv fn dispatch(args: Vec<str>)
-needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock }
+needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock }
 fails { std.sys.IoError, Refusal } {
     if args.len() == 1 && args[0] == "test:apply" { return acceptance()? }
     if (args.len() != 5 && args.len() != 6) || args[0] != "kit" || args[1] != "apply" ||
@@ -163,7 +163,7 @@ fails { std.sys.IoError, Refusal } {
     }
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
     try {
         dispatch(args)?
         0

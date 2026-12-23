@@ -1,14 +1,14 @@
 namespace live.targets.python
 
 test "Python kit refuses unexpected options before starting a tool" {
-    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty } {
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Clock.Fixed, std.sys.Stdio.Capture, std.sys.Env.Empty } {
         assert run(["registry", "--unknown"]) != 0
         assert std.sys.Stdio.Capture.stderr_text()?.contains("registry [--check]")
     }
 }
 
 test "Python rejects a plain module three levels inside a feature in either diagnostic mode" {
-    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty } {
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Clock.Fixed, std.sys.Stdio.Capture, std.sys.Env.Empty } {
         let config = "select = [\"ALL\"]\ntypeCheckingMode = \"all\"\n[tool.ruff.lint.flake8-tidy-imports.banned-api]\n"
         let dir = "src/app/features/tally/_storage/_inner"
         std.sys.Fs.make_dir_all(dir)?

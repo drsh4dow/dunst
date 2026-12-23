@@ -36,12 +36,12 @@ case	a664e1217c81908e7017ef924bb0b55ec4496780	scripts/kit.test.ts:114	tools/duns
 port	64121a2fe3a91cde57c087c6c78e705f780648ea	scripts/kit.ts	tools/dunst/src/client/live/kitapply/edge.blood	apply
 port	2243e4c5de039937ccd3442cb7463332cdc5b663	scripts/markdown.sh	tools/dunst/src/client/live/portable/edge.blood	portable
 port	ca3803f8a31e69122e38d3536ec9af23871a02e1	scripts/measure.ts	tools/dunst/src/client/live/analysis/edge.blood	analysis
-port	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts	tools/dunst/src/client/live/pins/edge.blood	pins
-case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:71	tools/dunst/src/client/live/pins/edge.blood	pins
-case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:100	tools/dunst/src/client/live/pins/edge.blood	pins
-case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:112	tools/dunst/src/client/live/pins/edge.blood	pins
-case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:127	tools/dunst/src/client/live/pins/edge.blood	pins
-port	9253a433d1251141cbddedc14f60d507447c65fb	scripts/pin.ts	tools/dunst/src/client/live/pins/edge.blood	pins
+port	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts	tools/dunst/src/client/pins/edge.blood	pins
+case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:71	tools/dunst/src/client/pins/edge.blood	pins
+case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:100	tools/dunst/src/client/pins/edge.blood	pins
+case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:112	tools/dunst/src/client/pins/edge.blood	pins
+case	57502f69cff5b7a36652d7e70d9a1c0b038abaf2	scripts/pin.test.ts:127	tools/dunst/src/client/pins/edge.blood	pins
+port	9253a433d1251141cbddedc14f60d507447c65fb	scripts/pin.ts	tools/dunst/src/client/pins/edge.blood	pins
 port	bdec90bf5161ab1caa24ac96c80eaa0c85182b62	scripts/prepare.sh	tools/dunst/src/client/live/workspace/edge.blood	workspace
 port	fa0467cad3809107039e94759f79cf43a65927aa	scripts/prepare.test.ts	tools/dunst/src/client/live/workspace/edge.blood	workspace
 case	fa0467cad3809107039e94759f79cf43a65927aa	scripts/prepare.test.ts:18	tools/dunst/src/client/live/workspace/edge.blood	workspace
@@ -93,7 +93,7 @@ case	06765c6f76bfeeb54de4ee3ade99705d62111362	scripts/workspace.test.ts:290	tool
 port	8557b231fde8e8e9d138eb0e3dc9b5ec7188937f	skills/dunst/framework/scripts/expiry.sh	skills/dunst/framework/tools/dunst/src/client/live/portable/edge.blood	portable
 port	5dd84845c69ce643b91c3bac94a77d01b4721d5c	skills/dunst/framework/scripts/file-size.sh	skills/dunst/framework/tools/dunst/src/client/live/portable/edge.blood	portable
 port	2243e4c5de039937ccd3442cb7463332cdc5b663	skills/dunst/framework/scripts/markdown.sh	skills/dunst/framework/tools/dunst/src/client/live/portable/edge.blood	portable
-port	9253a433d1251141cbddedc14f60d507447c65fb	skills/dunst/framework/scripts/pin.ts	skills/dunst/framework/tools/dunst/src/client/live/pins/edge.blood	pins
+port	9253a433d1251141cbddedc14f60d507447c65fb	skills/dunst/framework/scripts/pin.ts	skills/dunst/framework/tools/dunst/src/client/pins/edge.blood	pins
 port	e00927082fd4b083099f22b9daeab332c898e36c	skills/dunst/framework/scripts/width.sh	skills/dunst/framework/tools/dunst/src/client/live/portable/edge.blood	portable
 target	12d80d93247bf7817d2b31ffd628e328ac774a58	skills/dunst/framework/templates/fixtures/typescript/sample/src/client/links-store/index.ts	skills/dunstify/framework/templates/fixtures/typescript/sample/src/client/links-store/index.ts	typescript
 target	d1e4a6241557d928617a9767e3482a2586a4b860	skills/dunstify/framework/examples/alchemy/alchemy.run.ts	skills/dunstify/framework/examples/alchemy/alchemy.run.ts	alchemy

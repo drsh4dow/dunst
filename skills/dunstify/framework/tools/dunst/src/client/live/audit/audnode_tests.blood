@@ -46,6 +46,10 @@ test "package installs require the lock and reject scripts and additional flags"
 
 test "locked wrappers need the exact entry and matching same-pid handoff" {
     let tool = "node_modules/.bin/oxlint"
+    let lint = Launch { path: tool.clone(), argv: [tool.clone(), "--no-ignore", "--format=json", "-c", "/tmp/.dunst-ts-.blood-tmp-100-42/oxlint.json", "src"] }
+    assert approvedNode(lint, "dunst", "", false)
+    lint.argv[4] = "/repo/oxlint.json"
+    assert !approvedNode(lint, "dunst", "", false)
     let wrapper = Launch { path: tool.clone(), argv: [tool.clone(), "--debug=files", "src", "--no-ignore"] }
     assert approvedNode(wrapper, "dunst", "", false)
     assert !approvedNode(wrapper, "", "", false)
@@ -91,10 +95,14 @@ test "tree-sitter ties the pinned grammar to the input and ast-grep accepts only
     tree.argv[3] = "/tmp/policy.node"
     assert !approvedNode(tree, "dunst", "", true)
     let ast = "node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep"
-    let scan = Launch { path: ast.clone(), argv: [ast, "scan", "--json=compact", "--rule", "rules/no-comments.yml", "src"] }
+    let scan = Launch { path: ast.clone(), argv: [ast.clone(), "scan", "--json=compact", "--rule", "rules/no-comments.yml", "src"] }
     assert approvedNode(scan, "dunst", "", false)
     scan.argv[4] = "tools/policy.yml"
     assert !approvedNode(scan, "dunst", "", false)
+    let declarations = Launch { path: ast.clone(), argv: [ast.clone(), "scan", "--inline-rules", live.discovery.node_query(), "--json=compact", "packages", "test"] }
+    assert approvedNode(declarations, "dunst", "", false)
+    declarations.argv[6] = "other"
+    assert !approvedNode(declarations, "dunst", "", false)
     let rust = Launch { path: "/bin/ast-grep", argv: ["ast-grep", "scan", "--inline-rules", "id: rust-tests\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    pattern: \"#[test]\"\n    stopBy:\n      not:\n        kind: attribute_item\n  has:\n    field: name\n    pattern: $$NAME", "--json=compact", "src"] }
     assert approvedNode(rust, "dunst", "", true)
     rust.argv[3] = "id: other\nlanguage: Rust\nrule: {kind: source_file}"

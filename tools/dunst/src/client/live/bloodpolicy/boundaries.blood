@@ -50,7 +50,7 @@ priv fn check_reference(caller: Caller, owner: Site, target: Symbol, layout: Lay
     connect(mut graph, owner.module, dest.module)
 }
 
-priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
     if !std.sys.Fs.exists("$root/package.lock")? {
         fail Refusal { reason: "blood lock: missing $root/package.lock; restore the reviewed lock before running gates" }
     }

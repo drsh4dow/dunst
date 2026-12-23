@@ -22,7 +22,7 @@ port	5dd84845c69ce643b91c3bac94a77d01b4721d5c	skills/dunstify/framework/scripts/
 port	64121a2fe3a91cde57c087c6c78e705f780648ea	skills/dunstify/framework/scripts/kit.ts	skills/dunstify/framework/tools/dunst/src/client/live/kitapply/edge.blood	apply
 port	2243e4c5de039937ccd3442cb7463332cdc5b663	skills/dunstify/framework/scripts/markdown.sh	skills/dunstify/framework/tools/dunst/src/client/live/portable/edge.blood	portable
 port	ca3803f8a31e69122e38d3536ec9af23871a02e1	skills/dunstify/framework/scripts/measure.ts	skills/dunstify/framework/tools/dunst/src/client/live/analysis/edge.blood	analysis
-port	9253a433d1251141cbddedc14f60d507447c65fb	skills/dunstify/framework/scripts/pin.ts	skills/dunstify/framework/tools/dunst/src/client/live/pins/edge.blood	pins
+port	9253a433d1251141cbddedc14f60d507447c65fb	skills/dunstify/framework/scripts/pin.ts	skills/dunstify/framework/tools/dunst/src/client/pins/edge.blood	pins
 port	bdec90bf5161ab1caa24ac96c80eaa0c85182b62	skills/dunstify/framework/scripts/prepare.sh	skills/dunstify/framework/tools/dunst/src/client/live/workspace/edge.blood	workspace
 port	6a24f78f5140cbf860634b164a67aaf2a2bbd6cf	skills/dunstify/framework/scripts/python-facts.py	skills/dunstify/framework/tools/dunst/src/client/live/analysis/edge.blood	analysis
 port	858cb07857925346a346efee2d06ddf6e761c306	skills/dunstify/framework/scripts/survey/capacity.ts	skills/dunstify/framework/tools/dunst/src/client/live/analysis/edge.blood	analysis

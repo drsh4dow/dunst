@@ -1,0 +1,38 @@
+namespace pins
+
+test "usage and invalid input fail without writing a pin" {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
+        provide { std.sys.Stdio.Capture } {
+            let temp = std.test.TempDir.new()?
+            defer temp.close_quiet()
+            let input = temp.join("bad.scenario")?
+            assert run(["pin", "list", input.clone()]) == 2
+            assert std.sys.Stdio.Capture.stderr_text()?.contains("usage: ")
+            std.sys.write_text(input, "run true\nfetch /notes\n")?
+            assert run(["pin", "record", input.clone()]) == 1
+            assert std.sys.Stdio.Capture.stderr_text()?.contains("bad.scenario:2:")
+            assert !std.sys.Fs.exists(temp.join("bad.pin")?)?
+        }
+    }
+}
+
+test "file pins mask changing text and locate the first unmasked difference" {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
+        provide { std.sys.Stdio.Capture } {
+            let temp = std.test.TempDir.new()?
+            defer temp.close_quiet()
+            let input = temp.join("file.scenario")?
+            let value = temp.join("value.txt")?
+            std.sys.write_text(input, "mask [0-9]+\nread {dir}/missing\nread $value\n")?
+            std.sys.write_text(value, "data123\n")?
+            assert run(["pin", "record", input.clone()]) == 0
+            let transcript = std.sys.Fs.read_text(temp.join("file.pin")?)?
+            assert transcript == "step 1: read {dir}/missing\nmissing\nstep 2: read $value\nbytes \"data{masked}\\n\"\n"
+            std.sys.write_text(value, "data98765\n")?
+            assert run(["pin", "compare", input.clone()]) == 0
+            std.sys.write_text(value, "date98765\n")?
+            assert run(["pin", "compare", input.clone()]) == 1
+            assert std.sys.Stdio.Capture.stderr_text()?.contains("file.pin differs at line 4, column 11, in step 2: read")
+        }
+    }
+}

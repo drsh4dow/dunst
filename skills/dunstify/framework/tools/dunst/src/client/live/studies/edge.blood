@@ -20,7 +20,7 @@ priv fn digest(body: str) -> str {
     std.text.to_hex(bytes)
 }
 
-priv fn command(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refused, std.sys.IoError, std.Malformed } {
+priv fn command(args: Vec<str>) -> str needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refused, std.sys.IoError, std.Malformed } {
     if args.len() == 1 && args[0] == "test:lab" { return check_lab()? }
     require(!args.is_empty() && args[0] == "lab", "usage: dunst test:lab")?
     if args.len() == 3 && args[1] == "corpus" {
@@ -56,7 +56,7 @@ priv fn command(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.
     fail Refused { reason: "usage: dunst lab doctor | analyze ROWS.jsonl STUDY | fixture OUT [--interrupt ID] | rows OUT | replay OUT | corpus LANGUAGE" }
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
     let result = command(args) catch {
         std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("lab: I/O failure at $path; check permissions and sandbox setup."); return 1 },
         std.Malformed { .. } => { std.sys.Stdio.eprintln("lab: invalid UTF-8; check fixture inputs."); return 1 },

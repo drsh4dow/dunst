@@ -1,0 +1,138 @@
+namespace execution
+
+@derive(Copy)
+priv enum Limit { Shared(u64), Separate(u64) }
+
+@derive(Copy)
+priv enum Stop { Done(std.sys.Exit), Timeout, Overflow, Cancelled }
+
+priv struct Child {
+    io: std.sys.IoChild,
+    started: u64,
+    duration: u64,
+    out: std.bytes.Bytes,
+    err: std.bytes.Bytes,
+    stop: Option<Stop> = .None,
+}
+
+priv struct Wave {
+    outputs: Vec<std.sys.BytesOutput>,
+    cancelled: Option<u8>,
+}
+
+priv fn capture_one(cmd: std.sys.Command, input: str, limit: u64) -> std.sys.BytesOutput needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux } fails { std.sys.IoError } {
+    let wave = supervise([cmd.clone()], input, .Separate(limit))?
+    if wave.cancelled.is_some() { fail std.sys.io(.Other(4), "${cmd.program} cancelled") }
+    wave.outputs[0].clone()
+}
+
+priv fn supervise(commands: Vec<std.sys.Command>, input: str, limit: Limit) -> Wave needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux } fails { std.sys.IoError } {
+    if commands.is_empty() || commands.len() > 4 { fail std.sys.io(.Invalid, "batch width") }
+    for cmd in commands {
+        if cmd.timeout_ns == 0 { fail std.sys.io(.Invalid, "${cmd.program}: missing deadline") }
+    }
+    let group = begin()?
+    let children = Vec.new_linear<Child>()
+    let answer = try collect(mut children, group, commands, input, limit)
+    let outputs: Vec<std.sys.BytesOutput> = []
+    for child in move children {
+        let Child { io, started, duration: _, out, err, stop } = move child
+        let end = stop ?? Stop.Cancelled
+        let status = match end {
+            .Done(exit) => exit,
+            .Timeout => terminate(mut io),
+            _ => std.sys.Exit.Unknown,
+        }
+        io.abort()
+        outputs.push(output(status, end, started, move out, move err, limit))
+    }
+    let late = finish(move group)?
+    match answer {
+        .Ok(signal) => Wave { outputs, cancelled: if signal.is_some() { signal } else { late } },
+        .Err(error) => fail error,
+    }
+}
+
+priv fn terminate(mut child: std.sys.IoChild) -> std.sys.Exit needs { Linux, std.sys.Clock } {
+    let id = child.pid()
+    if id > 1 { let _ = Linux.kill(-id.to_i32(), 9) }
+    let start = std.sys.Clock.now()
+    while std.sys.Clock.now() - start < 1000000000 {
+        let exit = child.try_wait() ?? return .Unknown
+        if exit is .Some(status) { return status }
+        std.sys.Clock.sleep(std.time.millis(1))
+    }
+    .Unknown
+}
+
+priv fn output(status: std.sys.Exit, end: Stop, start: u64, move out: std.bytes.Bytes, move err: std.bytes.Bytes, limit: Limit) -> std.sys.BytesOutput needs { std.sys.Clock } {
+    if end is .Overflow {
+        match limit {
+            .Shared(max) => {
+                out.truncate(std.bytes.utf8_safe_prefix_len(out.view_of(), max))
+                err.truncate(std.bytes.utf8_safe_prefix_len(err.view_of(), max - out.len()))
+            },
+            .Separate(max) => {
+                if out.len() > max { out.truncate(max) }
+                if err.len() > max { err.truncate(max) }
+            },
+        }
+    }
+    std.sys.BytesOutput {
+        status,
+        stdout: std.bytes.Bytes.into_vec(move out),
+        stderr: std.bytes.Bytes.into_vec(move err),
+        truncated: end is .Overflow,
+        timed_out: end is .Timeout,
+        elapsed_ms: (std.sys.Clock.now() - start) / 1000000,
+    }
+}
+
+priv fn collect(mut children: Vec<Child>, group: Group, commands: Vec<std.sys.Command>, input: str, limit: Limit) -> Option<u8> needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    for cmd in commands {
+        if cancellation(group)? is .Some(code) { return .Some(code) }
+        let started = std.sys.Clock.now()
+        let io = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        let sent = try io.write_all(std.bytes.of_str(input).view_of())
+        io.close_stdin()
+        children.push_linear(Child { io, started, duration: cmd.timeout_ns, out: std.bytes.Bytes.new(), err: std.bytes.Bytes.new() })
+        if sent is .Err(error) {
+            if error.kind != .BrokenPipe { fail error }
+        }
+    }
+    loop {
+        let signal = cancellation(group)?
+        let busy = false
+        let pending = false
+        for child in mut children {
+            if child.stop.is_some() { continue }
+            let bytes = child.out.len() + child.err.len()
+            child.stop = poll(mut child, limit) catch {
+                error => if error.kind is .TimedOut { .Some(.Timeout) } else { fail error },
+            }
+            if child.stop is .Some(.Timeout) || child.stop is .Some(.Overflow) { return signal }
+            if child.stop.is_none() { pending = true }
+            if bytes != child.out.len() + child.err.len() { busy = true }
+        }
+        if signal.is_some() || !pending { return signal }
+        if !busy { std.sys.Clock.sleep(std.time.millis(1)) }
+    }
+}
+
+priv fn poll(mut child: Child, limit: Limit) -> Option<Stop> needs { std.sys.Clock } fails { std.sys.IoError } {
+    if std.sys.Clock.now() - child.started >= child.duration { return .Some(.Timeout) }
+    let status = child.io.try_wait()?
+    let out = child.io.read_stdout_within(mut child.out, 0) catch {
+        error => if error.kind is .TimedOut { 0 } else { fail error },
+    }
+    let err = child.io.read_stderr_within(mut child.err, 0) catch {
+        error => if error.kind is .TimedOut { 0 } else { fail error },
+    }
+    let over = match limit {
+        .Shared(max) => child.out.len() + child.err.len() > max,
+        .Separate(max) => child.out.len() > max || child.err.len() > max,
+    }
+    if over { return .Some(.Overflow) }
+    if out + err == 0 && status is .Some(exit) { return .Some(.Done(exit)) }
+    .None
+}

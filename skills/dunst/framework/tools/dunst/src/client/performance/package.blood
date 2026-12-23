@@ -1,0 +1,8 @@
+Package {
+    name: "performance"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+    ffi: Ffi { symbols: ["getrusage"] }
+    deps: [
+        Dep { name: "execution", caps: [.Fs, .Process, .Stdio, .Clock], allow_ffi: true }
+    ]
+}

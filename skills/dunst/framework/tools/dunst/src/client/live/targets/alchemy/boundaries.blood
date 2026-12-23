@@ -43,7 +43,7 @@ priv fn violation(source: str, target: str) -> str {
     ""
 }
 
-priv fn boundaries(root: str) -> str needs { std.sys.Process } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
+priv fn boundaries(root: str) -> str needs { execution.Process } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
     let graph: Graph = std.json.decode(invoke(root, "node", [
                 "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs", "packages", "alchemy.run.ts",
                 "--config", ".dependency-cruiser.json", "--output-type", "json",

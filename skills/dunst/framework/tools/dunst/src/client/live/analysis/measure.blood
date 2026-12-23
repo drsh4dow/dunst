@@ -15,7 +15,7 @@ priv fn directory(path: str) -> bool needs { std.sys.Fs } {
     try { std.sys.Fs.stat(path)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
 }
 
-priv fn options(args: Vec<str>) -> Options needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn options(args: Vec<str>) -> Options needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let opts = Options {}
     let i: u64 = 1
     while i < args.len() {
@@ -57,7 +57,7 @@ priv struct Tool {
     priv version: Option<str> = .None,
 }
 
-priv fn probe(name: str) -> Tool needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+priv fn probe(name: str) -> Tool needs { std.sys.Fs, std.sys.Env, execution.Process } {
     let tool = Tool { name: name.clone(), path: std.sys.which(name, .BinaryOnly) }
     if tool.path is .Some(path) {
         let r = try execute("", path, ["--version"], [], 2)
@@ -81,7 +81,7 @@ priv struct Inventory {
 }
 
 priv fn inventory(repo: str, files: Vec<str>, sources: Vec<Source>) -> Inventory
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let inv = Inventory { workspace: workspace(repo, files)? }
     let copies: Map<str, u64> = Map.new()
     let groups: Vec<Vec<str>> = []
@@ -129,7 +129,7 @@ priv fn argv(command: str) -> Vec<str> fails { Refusal } {
     fail Refusal { reason: "Invalid --run. Supply an executable and arguments, or a JSON string array." }
 }
 
-priv fn run_command(repo: str, command: str) -> Run needs { std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
+priv fn run_command(repo: str, command: str) -> Run needs { execution.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
     let args = argv(command)?
     let program = filename(args[0])
     let shells: Vec<str> = ["sh", "bash", "dash", "zsh", "fish", "ksh", "bun", "bunx", "turbo"]
@@ -180,7 +180,7 @@ priv struct Report {
 }
 
 priv fn measure(args: Vec<str>) -> Report
-needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
     let opts = options(args)?
     let repo = opts.repo.clone()
     let start = revision(repo)?

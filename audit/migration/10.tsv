@@ -70,7 +70,7 @@ vendor	45068ec5246b423cd44ec6329185e0a30267ba72	templates/typescript/tools/oxlin
 port	80a6f2f3fe538d6248dbfc31e0dca5efa741f788	templates/typescript/tools/registry.ts	tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
 port	eb37fb4eda5b1e7ddc5a1f7364bfc779817ad9c5	templates/typescript/tools/workspace.ts	tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
 port	4d8f382fe67fd659e5bccc1674d09832da79773e	templates/typescript/turbo.json	tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
-port	f4f6a7c56473ac0a2f58e4fc4a20668039ddf50f	tools/performance.py	tools/dunst/src/client/live/performance/edge.blood	performance
+port	f4f6a7c56473ac0a2f58e4fc4a20668039ddf50f	tools/performance.py	tools/dunst/src/client/performance/edge.blood	performance
 port	d1e6f2e243dc48eb5b74b0627beb2f597c2afa38	tools/skills.ts	tools/dunst/src/client/live/distribution/edge.blood	distribution
 port	c6306fbb856594e17b571988c333d74eb38194a4	tools/test.sh	tools/dunst/src/client/live/workspace/edge.blood	workspace
 port	830aa01e0b4b298a32f460218c065a0a98c26639	tools/verify-workspace.ts	tools/dunst/src/client/live/workspace/edge.blood	workspace

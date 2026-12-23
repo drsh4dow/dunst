@@ -1,0 +1,72 @@
+namespace pins
+
+priv struct Slots {
+    dir: str,
+    port: u16,
+}
+
+priv fn fill(text: str, slots: Slots) -> str {
+    text.replace("{dir}", slots.dir).replace("{port}", "${slots.port}")
+}
+
+priv fn redact(text: str, mask: regex.Matcher) -> str fails { BadPin } {
+    let result = ""
+    let start: u64 = 0
+    let search: u64 = 0
+    let scratch = mask.scratch()
+    while search <= text.len() {
+        let .Some(hit) = mask.find_bytes_at_scratch(text, search, mut scratch) else { break }
+        if !text.is_char_boundary(hit.lo) || !text.is_char_boundary(hit.hi) {
+            fail BadPin { message: "Mask split a UTF-8 character. Use a Unicode pattern." }
+        }
+        result.push(text[start..hit.lo])
+        result.push("{masked}")
+        start = hit.hi
+        search = start
+        if hit.lo == hit.hi {
+            search += 1
+            while search < text.len() && !text.is_char_boundary(search) { search += 1 }
+        }
+        if result.len() > 4194304 {
+            fail BadPin { message: "Mask output too large. Reduce the captured output." }
+        }
+    }
+    result.push(text[start..text.len()])
+    result
+}
+
+priv fn quoted(text: str, slots: Slots, scenario: Scenario) -> str fails { BadPin } {
+    let raw = text.replace(slots.dir, "{dir}").replace("${slots.port}", "{port}")
+    if scenario.mask is .Some(mask) {
+        return std.json.encode(redact(raw, mask)?)
+    }
+    std.json.encode(raw)
+}
+
+priv fn excerpt(line: str, at: u64) -> str {
+    let start = if at > 60 { line.floor_char_boundary(at - 60) } else { 0 }
+    let end = if at + 60 < line.len() { line.floor_char_boundary(at + 60) } else { line.len() }
+    line[start..end].clone()
+}
+
+priv fn difference(file: str, recorded: str, observed: str) -> str {
+    let before = recorded.split("\n")
+    let after = observed.split("\n")
+    let index: u64 = 0
+    let step = "the start"
+    while index < before.len() {
+        if before[index].starts_with("step ") { step = before[index].clone() }
+        if index >= after.len() || before[index] != after[index] { break }
+        index += 1
+    }
+    let was = before.get_cloned(index) ?? ""
+    let now = after.get_cloned(index) ?? ""
+    let byte: u64 = 0
+    while byte < was.len() && byte < now.len() && was.byte(byte) == now.byte(byte) { byte += 1 }
+    let at = was.floor_char_boundary(byte)
+    let column: u64 = 1
+    for c in was[0..at].chars() {
+        column += if c > 65535 { 2 } else { 1 }
+    }
+    "$file differs at line ${index + 1}, column $column, in $step\n  recorded: ${excerpt(was, at)}\n  now:      ${excerpt(now, at)}\nFind what changed the program's output and keep the recorded value. Rerun dunst pin record only for a change the user approved."
+}

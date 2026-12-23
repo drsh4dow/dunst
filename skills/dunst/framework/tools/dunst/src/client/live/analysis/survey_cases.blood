@@ -1,6 +1,6 @@
 namespace live.analysis
 
-priv fn verify_waves(root: str) needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
+priv fn verify_waves(root: str) needs { std.sys.Env, execution.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let memory: u64 = 34359738368
     let a = limits(16, memory, 2)
     let b = limits(4, memory, 2)
@@ -31,7 +31,7 @@ priv fn verify_waves(root: str) needs { std.sys.Env, std.sys.Process, std.sys.Fs
     refusal(root, args, 1, "duplicate")?
 }
 
-priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "checkpoint")?
     let state = "$root/state"
     let version = std.text.repeat("a", 64)

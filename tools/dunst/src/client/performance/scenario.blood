@@ -1,0 +1,116 @@
+namespace performance
+
+priv struct Experiment {
+    out: str
+    bin: str
+    rows: str = ""
+}
+
+@derive(std.Json)
+priv struct Observation {
+    scenario: str
+    start_ns: u64
+    wall_ns: u64
+    wall_s: f64
+    jobs: Vec<Job>
+}
+
+priv fn sample(mut run: Experiment, name: str, op: str, dirs: Vec<str>)
+needs { std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
+fails { Invalid, std.sys.IoError, std.json.Bad } {
+    let cmds: Vec<std.sys.Command> = []
+    for cwd in dirs {
+        cmds.push(worker(run.bin, cwd, op))
+    }
+    let start = std.sys.Clock.now()
+    let results = execution.Runner.batch(cmds)?
+    let elapsed = std.sys.Clock.now() - start
+    let jobs: Vec<Job> = []
+    let passed = results.len() == dirs.len() && elapsed > 0
+    for i in 0..results.len() {
+        let log = "$name-$i.log"
+        let path = "${run.out}/$log"
+        let result = results[i]
+        if result.timed_out || result.truncated || result.spawn.is_some() || result.stdout.is_empty() {
+            std.sys.Fs.write(path, result.stderr)?
+            fail Invalid { reason: "$name: measurement process failed or exceeded its limits; inspect $path" }
+        }
+        let capture: Capture = std.json.decode_bytes(result.stdout)?
+        std.sys.write_text(path, capture.output)?
+        let job = observe(capture, log, dirs[i], op, name == "dev")?
+        passed = passed && result.status == .Code(0) && job.valid
+        jobs.push(job)
+    }
+    let row = Observation {
+        scenario: name.clone(), start_ns: start, wall_ns: elapsed,
+        wall_s: elapsed.to_f64() / 1000000000.0, jobs,
+    }
+    let line = "${std.json.encode(row)}\n"
+    run.rows.push(line)
+    std.sys.Fs.write_atomic("${run.out}/results.jsonl", run.rows)?
+    std.sys.Stdio.write_out(line)?
+    if !passed {
+        fail Invalid { reason: "$name: failed, missing work or cache reuse; inspect ${run.out}/$name-*.log" }
+    }
+}
+
+priv struct Edit {
+    path: str
+    before: str
+    after: str
+    label: str
+    dev: str
+}
+
+priv fn edit(mut run: Experiment, root: str, change: Edit)
+needs { std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
+fails { Invalid, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let file = "$root/packages/${change.path}"
+    let text = std.sys.Fs.read_regular_bounded_nofollow(file, 1048576)?.to_str()?
+    if text.splitn(change.before, 3).len() != 2 {
+        fail Invalid { reason: "${change.label}: review the edit anchor in packages/${change.path}" }
+    }
+    std.sys.write_text(file, text.replace(change.before, change.after))?
+    sample(mut run, change.label, "check", [root.clone()])?
+    sample(mut run, change.dev, "dev", [root.clone()])?
+    std.sys.write_text(file, text)?
+}
+
+priv fn experiment(src: str, dest: str)
+needs { std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
+fails { Invalid, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let source = std.sys.Fs.resolve(src)?
+    let out = std.sys.Fs.resolve(dest)?
+    if out.starts_with("$source/") || out == source || source == "/" {
+        fail Invalid { reason: "choose a new output directory outside the source" }
+    }
+    let parent = std.path.parent(out) catch { std.NotFound { .. } => fail Invalid { reason: "specify a new output directory" } }
+    std.sys.Fs.make_dir_all(parent)?
+    std.sys.Fs.create_dir_mode(out, 448)?
+    let scratch = "$out/work"
+    std.sys.Fs.create_dir_mode(scratch, 448)?
+    defer {
+        std.sys.Fs.remove_tree(scratch) catch {
+            std.sys.IoError { .. } => std.sys.Stdio.eprintln("performance: cleanup failed; remove $scratch"),
+        }
+    }
+    let one = "$scratch/one"
+    let two = "$scratch/two"
+    worktrees(source, one, two)?
+    let run = Experiment { out, bin: std.sys.Process.self_path()? }
+    sample(mut run, "first-prepare", "prepare", [one.clone()])?
+    sample(mut run, "first-check", "check", [one.clone()])?
+    sample(mut run, "offline-prepare", "offline", [two.clone()])?
+    sample(mut run, "second-worktree", "check", [two.clone()])?
+    sample(mut run, "unchanged", "check", [two.clone()])?
+    edit(mut run, two, Edit {
+            path: "web/Reserve.ts", label: "function", dev: "dev",
+            before: "(_, { status }) => status,", after: "(_, { status }) => String(status),",
+        })?
+    edit(mut run, two, Edit {
+            path: "domain/Shop.model.ts", label: "shared", dev: "dev-shared",
+            before: "stock.remaining === 0", after: "0 === stock.remaining",
+        })?
+    sample(mut run, "concurrent", "check", [one, two.clone()])?
+    sample(mut run, "cold", "check:cold", [two])?
+}

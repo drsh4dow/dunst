@@ -17,7 +17,6 @@ pub struct Machine {
     priv outcome: Status,
 }
 
-/// Each row contains the task IDs that must pass first. The planner validates the DAG.
 pub fn Machine.new(prerequisites: Vec<Vec<u64>>, slots: u64) -> Machine {
     let phases: Vec<Phase> = []
     let outcome: Status = .Active
@@ -65,7 +64,6 @@ priv fn stop_run(mut m: Machine, status: Status) {
     }
 }
 
-/// Only an accepted Start authorizes a launch. Refusals leave the machine unchanged.
 pub fn apply(mut m: Machine, action: Action) -> bool {
     if m.outcome != .Active { return false }
     match action {

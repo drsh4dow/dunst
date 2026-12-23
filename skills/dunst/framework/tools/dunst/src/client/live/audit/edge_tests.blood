@@ -1,7 +1,7 @@
 namespace live.audit
 
 test "workflow copy rejects inline and misplaced target policy" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
         let dir = std.r#test.TempDir.with_prefix("audit")?
         defer { dir.close_quiet() }
         let copy = dir.join("check.yml")?
@@ -30,7 +30,7 @@ test "only Python package publication noise can be skipped in oversized traces" 
 }
 
 test "execution and workflow controls run through the CLI" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
         assert run(["test:audit"]) == 0
         assert run(["audit", "trace"]) != 0
     }

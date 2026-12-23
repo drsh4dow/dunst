@@ -1,8 +1,7 @@
 namespace features.workspace
 
-priv layer Selection: operations.Commands {
-    fn execute(request: operations.Request) -> u8 {
-        let .Workspace(mode) = request else { return 1 }
+priv layer Selection: operations.Workspace {
+    fn run(mode: operations.Mode) -> u8 {
         match mode {
             .Verify => 10,
             .Gates => 11,

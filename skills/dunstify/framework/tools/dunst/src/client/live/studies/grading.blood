@@ -63,7 +63,7 @@ priv fn data_matches(dir: str, expected: Map<str, str>) -> bool needs { std.sys.
 }
 
 priv fn probe(box: Provider, repo: str, language: str, p: Probe, regression: bool, mut grade: Grade)
-needs { std.sys.Fs, std.sys.Process } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, execution.Process } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.new_in("/dev/shm", "study")?
     defer tmp.close_quiet()
     let data = tmp.path()
@@ -81,7 +81,7 @@ needs { std.sys.Fs, std.sys.Process } fails { Refused, std.sys.IoError } {
 }
 
 priv fn grade_files(box: Provider, language: str, files: Map<str, str>, checks: Vec<Probe>, regressions: Vec<Probe>) -> Grade
-needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("study-grade")?
     defer tmp.close_quiet()
     let repo = tmp.path()

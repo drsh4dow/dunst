@@ -10,12 +10,12 @@ priv struct Output {
     err: str,
 }
 
-priv fn invoke(dir: str, argv: Vec<str>) -> Output needs { std.sys.Process } fails { Rejected } {
+priv fn invoke(dir: str, argv: Vec<str>) -> Output needs { execution.Process } fails { Rejected } {
     let cmd = std.sys.command(argv[0])
     cmd.args = argv.slice(1, argv.len())
     cmd.cwd = dir.clone()
     cmd.timeout_ns = 180_000_000_000
-    let raw = std.sys.run_bytes(cmd, 16_777_216) catch {
+    let raw = execution.Runner.capture(cmd, 16_777_216) catch {
         std.sys.IoError { path, .. } => fail Rejected { message: "$path: could not start ${argv[0]}. Check PATH and the working directory." },
     }
     if raw.timed_out {
@@ -36,7 +36,7 @@ priv fn invoke(dir: str, argv: Vec<str>) -> Output needs { std.sys.Process } fai
     Output { code, out, err }
 }
 
-priv fn require(dir: str, argv: Vec<str>) -> Output needs { std.sys.Process } fails { Rejected } {
+priv fn require(dir: str, argv: Vec<str>) -> Output needs { execution.Process } fails { Rejected } {
     let done = invoke(dir, argv)?
     if done.code != 0 {
         fail Rejected { message: "${std.text.join(argv, " ")} failed in $dir (${done.code}):\n${done.out}${done.err}\nFix the error above and rerun the command." }

@@ -6,8 +6,8 @@ priv struct Inventory {
     required: Set<str>,
 }
 
-priv fn inventory(suites: Map<str, Suite>) -> Inventory needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
-    let pins = checked("audit/inventory.lock", "33623327780e2745ea5bdce5aeb70cc2ccb30b34")?.lines()
+priv fn inventory(suites: Map<str, Suite>) -> Inventory needs { std.sys.Fs, execution.Process } fails { Refusal } {
+    let pins = checked("audit/inventory.lock", "836061a74fc9055c123bc9f450704a45e0d87555")?.lines()
     let ledger = Inventory { target: Set.new(), vendor: Map.new(), required: Set.new() }
     for name in [".gitignore", "package.blood", "workspace.blood", "package.lock"] {
         let _ = ledger.required.insert("tools/dunst/$name")
@@ -33,7 +33,7 @@ priv fn inventory(suites: Map<str, Suite>) -> Inventory needs { std.sys.Fs, std.
     ledger
 }
 
-priv fn file(path: str, ledger: Inventory) needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+priv fn file(path: str, ledger: Inventory) needs { std.sys.Fs, execution.Process } fails { Refusal } {
     let stat = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => fail Refusal { detail: "$path: missing Git-visible source" } }
     if stat.kind != .File || (stat.mode & 73) != 0 {
         fail Refusal { detail: "$path: unclassified executable, link or special file" }
@@ -98,7 +98,7 @@ priv fn mirrors(path: str, files: Set<str>) needs { std.sys.Fs } fails { Refusal
     }
 }
 
-priv fn sources(suites: Map<str, Suite>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Refusal } {
+priv fn sources(suites: Map<str, Suite>) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Refusal } {
     let ledger = inventory(suites)?
     let issues: u64 = 0
     let paths = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?

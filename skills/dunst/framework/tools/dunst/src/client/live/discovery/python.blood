@@ -32,7 +32,7 @@ priv fn python_tests(raw: str, tests: Set<str>) -> Set<str> fails { std.json.Bad
     found
 }
 
-priv fn python(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } {
+priv fn python(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env } {
     if !python_roots(content("pyproject.toml")) || std.sys.Env.var_non_empty("PYTEST_ADDOPTS").is_some() {
         return refuse("pyproject.toml: review basedpyright and pytest discovery; clear PYTEST_ADDOPTS")
     }

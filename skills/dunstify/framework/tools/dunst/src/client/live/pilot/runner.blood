@@ -1,6 +1,6 @@
 namespace live.pilot
 
-priv fn invoke_agent(command: AgentCommand, repo: str, scratch: str, timeout: u64) -> Execution needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn invoke_agent(command: AgentCommand, repo: str, scratch: str, timeout: u64) -> Execution needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let path = "$scratch/request.txt"
     std.sys.write_text(path, PROMPT)?
     let argv: Vec<str> = match command {
@@ -16,7 +16,7 @@ priv struct Grade {
     changes: Changes,
 }
 
-priv fn grade(original: Workspace, arm: Arm, bin: str, patch: str) -> Grade needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn grade(original: Workspace, arm: Arm, bin: str, patch: str) -> Grade needs { std.sys.Fs, std.sys.Clock, std.sys.Env, execution.Process } fails { std.sys.IoError } {
     let start = std.sys.Clock.now()
     let candidate = snapshot(original.repo)?
     let findings: Vec<Finding> = []
@@ -45,7 +45,7 @@ priv fn grade(original: Workspace, arm: Arm, bin: str, patch: str) -> Grade need
     Grade { integrity: Integrity { clean, findings }, checks, changes }
 }
 
-priv fn run_arm(arm: Arm, options: Options, bin: str, scratch: str) -> ArmReport needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+priv fn run_arm(arm: Arm, options: Options, bin: str, scratch: str) -> ArmReport needs { std.sys.Fs, std.sys.Clock, std.sys.Env, execution.Process } fails { std.sys.IoError } {
     let started_at = timestamp()
     let start = std.sys.Clock.now()
     let workspace = setup(scratch, arm, bin)?
@@ -89,7 +89,7 @@ priv fn describe(row: ArmReport) -> str {
     line
 }
 
-priv fn paired(options: Options, bin: str) -> Report needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn paired(options: Options, bin: str) -> Report needs { std.sys.Fs, std.sys.Clock, std.sys.Env, execution.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(options.out)?
     let report = Report { prompt: PROMPT, agent_cmd: options.display.clone(), timeout_ms: options.timeout, created_at: timestamp(), arms: [] }
     std.sys.Stdio.write_out("task ${report.task_id}\n")?

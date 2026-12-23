@@ -71,11 +71,17 @@ priv fn audnodeDeclarations(args: Vec<str>) -> bool {
     args == ["scan", "--inline-rules", live.discovery.node_query(), "--json=compact", "src"]
 }
 
+priv fn audnodeScratch(path: str, file: str) -> bool {
+    if !path.starts_with("/") || !audnodePath(path) || basename(path) != file { return false }
+    let parent = std.path.parent(path) ?? return false
+    audnodeTemp(basename(parent), ".dunst-ts-.blood-tmp-", "")
+}
+
 priv fn audnodeLint(args: Vec<str>) -> bool {
     if args == ["--debug=files", "src", "--no-ignore"] { return true }
     if args.len() < 5 || args.slice(0, 3) != ["--no-ignore", "--format=json", "-c"] { return false }
     let config = args[3]
-    if !config.starts_with("/") || !audnodePath(config) || !audnodeTemp(basename(config), "dunst-ts-", ".json") { return false }
+    if !audnodeScratch(config, "oxlint.json") { return false }
     for i in 4..args.len() {
         let path = args[i]
         if path != "src" && (!path.starts_with("src/") || !audnodePath(path)) { return false }
@@ -83,13 +89,12 @@ priv fn audnodeLint(args: Vec<str>) -> bool {
     true
 }
 
-priv fn audnodeDoc(args: Vec<str>, root: str) -> bool {
+priv fn audnodeDoc(args: Vec<str>) -> bool {
     if args.len() != 10 || args.slice(0, 3) != ["--plugin", "./tools/api/node_modules/typedoc-plugin-missing-exports/index.js", "--json"] ||
     args.slice(4, 9) != ["--excludeExternals", "--excludePrivate", "--excludeProtected", "--skipErrorChecking", "--disableSources"] { return false }
     let output = args[3]
     let file = args[9]
-    output.starts_with("/") && audnodePath(output) && audnodeTemp(basename(output), "dunst-ts-", ".json") &&
-    output.ends_with("/node_modules/${basename(output)}") && (root.is_empty() || output == "$root/node_modules/${basename(output)}") &&
+    audnodeScratch(output, "api.json") &&
     file.starts_with("src/client/") && file.ends_with("/index.ts") && file.split("/").len() == 4 && audnodePath(file)
 }
 
@@ -101,8 +106,8 @@ priv fn audnodeBin(path: str, args: Vec<str>) -> bool {
         "node_modules/.bin/depcruise" => args.len() == 5 && oneOf(args[2], ["src", "src/features/gate-reader/index.ts"]) &&
         args.slice(0, 2) == ["--config", ".dependency-cruiser.json"] && args.slice(3, 5) == ["--output-type", "json"],
         "node_modules/.bin/oxfmt" => args == ["--check", "--disable-nested-config", "-c", ".oxfmtrc.json", "src", "ceiling.json", ".dependency-cruiser.json", ".oxfmtrc.json"] ||
-        args == ["--check", "src/gate-fixture.ts"] || (args.len() == 3 && args[0] == "-c" && args[1] == ".oxfmtrc.json" && audnodeTemp(args[2], "./dunst-ts-", ".ts")),
-        "tools/api/node_modules/.bin/typedoc" => audnodeDoc(args, ""),
+        args == ["--check", "src/gate-fixture.ts"] || (args.len() == 3 && args[0] == "-c" && args[1] == ".oxfmtrc.json" && audnodeScratch(args[2], "registry.ts")),
+        "tools/api/node_modules/.bin/typedoc" => audnodeDoc(args),
         _ => false,
     }
 }
@@ -159,7 +164,7 @@ priv fn audnodeScript(node: str, args: Vec<str>, parent: str, prior: str) -> boo
         let cli = "/tools/api/node_modules/typedoc/bin/../dist/cli.js"
         if script.starts_with("/") && script.ends_with(cli) {
             let root = script[0..script.len() - cli.len()]
-            return audnodePath(root) && audnodeDoc(rest, root)
+            return audnodePath(root) && audnodeDoc(rest)
         }
         return args == ["node_modules/@tailwindcss/cli/dist/index.mjs", "-i", "packages/web/theme.css"] || audnodeWorker(args)
     }
@@ -208,6 +213,7 @@ priv fn approvedNode(launch: Launch, parent: str, prior: str, pinned: bool) -> b
     if !path.starts_with("/") {
         if !direct || launch.argv[0] != path { return false }
         if path == "node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep" {
+            if args == ["scan", "--inline-rules", live.discovery.node_query(), "--json=compact", "packages", "test"] { return true }
             return args.len() == 5 && args.slice(0, 3) == ["scan", "--json=compact", "--rule"] &&
             oneOf(args[3], ["rules/no-comments.yml", "rules/no-import-meta-env.yml"]) && oneOf(args[4], ["src", "src/gate-fixture.ts"])
         }

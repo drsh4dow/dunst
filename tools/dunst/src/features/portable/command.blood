@@ -1,8 +1,8 @@
 namespace features.portable
 
-pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
     if args.len() < 2 {
         fail operations.Invalid { reason: "supply the limits or Markdown paths file" }
     }
-    operations.Commands.execute(.Portable(args.clone()))
+    operations.Tasks.portable(args)
 }

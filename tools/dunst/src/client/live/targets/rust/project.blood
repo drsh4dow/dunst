@@ -1,6 +1,6 @@
 namespace live.targets.rust
 
-priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Rejected, std.sys.IoError } {
+priv fn registry(check: bool) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Rejected, std.sys.IoError } {
     let path = "src/features/mod.rs"
     let entries: Vec<str> = []
     for folder in std.sys.Fs.list("src/features")? {
@@ -38,14 +38,14 @@ priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     std.sys.Fs.write_atomic(path, expected)?
 }
 
-priv fn pin(tool: str, expected: str) needs { std.sys.Process } fails { Rejected } {
+priv fn pin(tool: str, expected: str) needs { execution.Process } fails { Rejected } {
     let version = require(".", [tool.clone(), "--version"])?.out.trim()
     if version != expected && !version.starts_with("$expected (") {
         fail Rejected { message: "$tool reported $version. Install $expected." }
     }
 }
 
-priv fn tools() needs { std.sys.Process } fails { Rejected } {
+priv fn tools() needs { execution.Process } fails { Rejected } {
     pin("rustc", "rustc 1.99.1")?
     pin("cargo", "cargo 1.99.1")?
     pin("rustfmt", "rustfmt 1.10.0-stable")?
@@ -55,7 +55,7 @@ priv fn tools() needs { std.sys.Process } fails { Rejected } {
     pin("cargo-deny", "cargo-deny 0.20.2")?
 }
 
-priv fn prepare(offline: bool) needs { std.sys.Process } fails { Rejected } {
+priv fn prepare(offline: bool) needs { execution.Process } fails { Rejected } {
     tools()?
     let argv: Vec<str> = ["cargo", "fetch", "--locked"]
     if offline {

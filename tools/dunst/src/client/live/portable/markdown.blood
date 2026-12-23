@@ -64,7 +64,7 @@ priv fn matches(path: Vec<std.text.Char>, pattern: Vec<std.text.Char>) -> bool {
     p == pattern.len()
 }
 
-priv fn markdown(file: str, source: str) -> str needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn markdown(file: str, source: str) -> str needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let listed = files(["-coz", "--exclude-standard"], [])?
     if listed.is_empty() {
         let out = git("check-ignore", ["-q"], [file.clone()])?

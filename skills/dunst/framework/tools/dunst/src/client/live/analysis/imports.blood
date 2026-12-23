@@ -142,7 +142,7 @@ priv struct Graph {
     priv prose: u64,
 }
 
-priv fn graph(repo: str, sources: Vec<Source>) -> Graph needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn graph(repo: str, sources: Vec<Source>) -> Graph needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let paths: Map<str, str> = Map.new()
     let names: Map<str, str> = Map.new()
     let supported = false

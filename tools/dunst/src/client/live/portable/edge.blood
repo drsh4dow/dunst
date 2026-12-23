@@ -4,7 +4,7 @@ priv struct Refusal {
     message: str,
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
     try {
         let findings = check(args)?
         if findings.is_empty() { return 0 }
@@ -30,7 +30,7 @@ priv fn input(path: str, usage: str) -> str needs { std.sys.Fs } fails { Refusal
     }
 }
 
-priv fn check(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
+priv fn check(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
     let command = args.get_cloned(0) ?? ""
     if command == "test:portable" {
         if args.len() != 1 { fail Refusal { message: "usage: dunst test:portable" } }

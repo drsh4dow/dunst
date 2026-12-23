@@ -54,7 +54,15 @@ priv fn message(owner: str, operation: str) -> str {
     std.json.encode("Call $operation from src/client/$owner/index.ts.")
 }
 
-priv fn restrict(p: Project, file: str, exempt: Vec<str>, offs: Vec<str>) -> str {
+priv fn lint_path(root: str, file: str) -> str {
+    let base = root.clone()
+    for mark in ["\\", "[", "]", "{", "}", "*", "?"] {
+        base = base.replace(mark, "\\$mark")
+    }
+    std.json.encode("$base/$file")
+}
+
+priv fn restrict(p: Project, root: str, file: str, exempt: Vec<str>, offs: Vec<str>) -> str {
     let imports: Vec<str> = []
     let rules: Vec<str> = []
     let props: Vec<str> = []
@@ -101,20 +109,21 @@ priv fn restrict(p: Project, file: str, exempt: Vec<str>, offs: Vec<str>) -> str
     rules.push(if imports.is_empty() { "\"no-restricted-imports\":\"off\"" } else {
             "\"no-restricted-imports\":[\"error\",{\"paths\":[${std.text.join(imports, ",")}]}]"
         })
-    let plugins = if file.ends_with(".test.ts") { "\"plugins\":[\"jest\"]," } else { "" }
-    "{$plugins\"files\":[${std.json.encode(file)}],\"rules\":{${std.text.join(rules, ",")}}}"
+    "{\"files\":[${lint_path(root, file)}],\"rules\":{${std.text.join(rules, ",")}}}"
 }
 
 priv fn collisions() -> Vec<str> {
     ["import/no-named-export", "import/prefer-default-export", "node/no-top-level-await", "oxc/no-async-await", "eslint/no-duplicate-imports"]
 }
 
-priv fn config(p: Project, restored: str, extra: Vec<str>) -> str {
-    let overrides: Vec<str> = [restrict(p, "src/**", [], [])]
+priv fn config(dir: str, p: Project, restored: str, extra: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.sys.Fs.resolve(dir)?
+    let ceiling = std.json.encode("$root/ceiling.json")
+    let overrides: Vec<str> = [restrict(p, root, "src/**", [], [])]
     for owner in [p.server.clone(), p.store.clone(), p.config.clone(), p.fetch.clone()] {
-        overrides.push(restrict(p, "src/client/$owner/**", [], []))
+        overrides.push(restrict(p, root, "src/client/$owner/**", [], []))
     }
-    for ex in p.exemptions { overrides.push(restrict(p, ex.file, ex.owners, ex.offs)) }
+    for ex in p.exemptions { overrides.push(restrict(p, root, ex.file, ex.owners, ex.offs)) }
     overrides.append_cloned(extra)
     let plugins: Vec<str> = []
     let rules: Vec<str> = []
@@ -125,7 +134,8 @@ priv fn config(p: Project, restored: str, extra: Vec<str>) -> str {
         rules.push("${std.json.encode(rule)}:$setting")
     }
     if p.usesEffect {
-        plugins.push("{\"name\":\"anti-slop-effect\",\"specifier\":\"./tools/oxlint/anti-slop/effect/index.ts\"}")
+        let plugin = std.json.encode("$root/tools/oxlint/anti-slop/effect/index.ts")
+        plugins.push("{\"name\":\"anti-slop-effect\",\"specifier\":$plugin}")
         for rule in ["no-manual-effect-error-tag", "no-manual-tag-comparison", "no-manual-tagged-construction", "no-service-constructor-imports"] {
             rules.push("\"anti-slop-effect/$rule\":\"error\"")
         }
@@ -133,5 +143,5 @@ priv fn config(p: Project, restored: str, extra: Vec<str>) -> str {
             rules.push("\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Schema.Struct\"]}]")
         }
     }
-    "{\"extends\":[\"./ceiling.json\"],\"jsPlugins\":[${std.text.join(plugins, ",")}],\"rules\":{${std.text.join(rules, ",")}},\"overrides\":[${std.text.join(overrides, ",")}]}"
+    "{\"extends\":[$ceiling],\"jsPlugins\":[${std.text.join(plugins, ",")}],\"rules\":{${std.text.join(rules, ",")}},\"overrides\":[${std.text.join(overrides, ",")}]}"
 }

@@ -16,7 +16,7 @@ priv fn copy_sources(src: str, dest: str, depth: u64) needs { std.sys.Fs } fails
     }
 }
 
-priv fn test_boundaries(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
+priv fn test_boundaries(root: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
     let (_, nonce) = std.sys.Fs.temp_seed("shop")
     let fixture = "$root/.dunst/shop-$nonce"
     std.sys.Fs.make_dir_all("$root/.dunst")?
@@ -46,7 +46,7 @@ priv fn test_boundaries(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.
     std.sys.Stdio.write_out("alchemy: passed reject runtime crossings, session work at init and writes on a read-only client\n")?
 }
 
-priv fn test_shop(root: str) needs { std.sys.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed } {
+priv fn test_shop(root: str) needs { execution.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed } {
     let tap = invoke(root, "node", ["--test", "--test-concurrency=1", "--test-reporter=tap", "--test-forbid-only"], .Success)?
     std.sys.Stdio.write_out(tap)?
     let passed: Vec<str> = []

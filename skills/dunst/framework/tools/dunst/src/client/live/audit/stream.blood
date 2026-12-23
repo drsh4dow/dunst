@@ -1,7 +1,5 @@
 namespace live.audit
 
-// uv publishes thousands of package files per disposable Python environment.
-// Keep their bytes in the hashed original. None can publish a Blood executable.
 priv fn packageRename(line: str) -> bool {
     let parts = line.split(" rename(\"")
     if parts.len() != 2 || !decimal(parts[0].trim()) || !line.ends_with("\") = 0") { return false }

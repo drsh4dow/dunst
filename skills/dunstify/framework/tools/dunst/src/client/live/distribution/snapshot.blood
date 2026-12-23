@@ -1,6 +1,6 @@
 namespace live.distribution
 
-priv fn check_links(paths: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+priv fn check_links(paths: Vec<str>) needs { execution.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
     let cmd = command(".", "/usr/bin/stat", ["-c", "%h", "--"])
     for path in paths { cmd.args.push(path.clone()) }
     let counts = std.text.split(output(cmd)?, "\n")
@@ -10,7 +10,7 @@ priv fn check_links(paths: Vec<str>) needs { std.sys.Process } fails { std.sys.I
     }
 }
 
-priv fn verify_tree(root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+priv fn verify_tree(root: str, files: Vec<Blob>) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
     let dirs: Set<str> = Set.new()
     let expected: Set<str> = Set.new()
     for file in files {
@@ -53,7 +53,7 @@ priv fn verify_tree(root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sys.Pro
     if batch.len() > 0 { check_links(batch)? }
 }
 
-priv fn stage(dest: str, root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+priv fn stage(dest: str, root: str, files: Vec<Blob>) needs { std.sys.Fs, execution.Process, std.sys.Clock } fails { std.sys.IoError, Refusal, std.Malformed } {
     materialize(root, files, true)?
     let .Some(complete) = advance(.Staging, .Finish) else { fail Refusal { reason: "incomplete snapshot" } }
     verify_tree(root, files)?
@@ -64,7 +64,7 @@ priv fn stage(dest: str, root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sy
     }
 }
 
-priv fn install(pin: str, cache: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+priv fn install(pin: str, cache: str) -> str needs { std.sys.Fs, execution.Process, std.sys.Clock } fails { std.sys.IoError, Refusal, std.Malformed } {
     check(cache != "" && !std.text.contains(cache, "\n"), "expected a private cache path without newlines")?
     let files = release(pin)?
     let parent = cache.clone()

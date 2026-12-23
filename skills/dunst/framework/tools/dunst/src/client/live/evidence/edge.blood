@@ -101,8 +101,8 @@ priv fn inventory() -> Vec<Claim> needs { std.sys.Fs } fails { Refused, std.sys.
     required
 }
 
-priv fn invoke(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refused } {
-    let result = live.execution.execute(argv, ".", 540000, 33554432)
+priv fn invoke(argv: Vec<str>) -> str needs { std.sys.Fs, execution.Process, std.sys.Clock, execution.Linux } fails { Refused } {
+    let result = execution.execute(argv, ".", 540000, 33554432)
     if result.code != 0 || result.overflow || result.timed_out || result.cancelled {
         fail Refused { reason: "blood test failed (${result.code}): ${result.err}\n${result.out}" }
     }
@@ -163,7 +163,7 @@ priv fn results(json: str, selection: Vec<str>, required: Vec<Claim>) needs { st
     std.sys.Stdio.write_out("Blood store $revision: ${seen.len()} exact cases executed without verdict reuse\n")?
 }
 
-pub fn run(proofs: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, live.execution.Linux } {
+pub fn run(proofs: bool) -> u8 needs { std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, execution.Linux } {
     try {
         if std.sys.Env.var("BLOOD_NO_VERDICT_CACHE") != .Some("1") {
             fail Refused { reason: "set BLOOD_NO_VERDICT_CACHE=1 before running proof or cold cases" }

@@ -18,13 +18,13 @@ priv fn expect_lines(output: str, expected: Vec<(str, u64)>) fails { Rejected } 
     }
 }
 
-priv fn negative(dir: str, argv: Vec<str>, expected: Vec<(str, u64)>) needs { std.sys.Process } fails { Rejected } {
+priv fn negative(dir: str, argv: Vec<str>, expected: Vec<(str, u64)>) needs { execution.Process } fails { Rejected } {
     let done = invoke(dir, argv)?
     check(done.code != 0, "Expected ${std.text.join(argv, " ")} to fail.")?
     expect_lines("${done.out}${done.err}", expected)?
 }
 
-priv fn parsed(dir: str, root: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Rejected } {
+priv fn parsed(dir: str, root: str) -> str needs { std.sys.Fs, execution.Process } fails { Rejected } {
     let output = ""
     for hit in syntax(dir, root, [])? {
         output.push("${hit.message}\n")
@@ -32,7 +32,7 @@ priv fn parsed(dir: str, root: str) -> str needs { std.sys.Fs, std.sys.Process }
     output
 }
 
-priv fn fixtures(dir: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Rejected, std.sys.IoError } {
+priv fn fixtures(dir: str) needs { std.sys.Fs, std.sys.Stdio, execution.Process } fails { Rejected, std.sys.IoError } {
     let base = "gates/fixtures"
     negative(dir, ["cargo", "fmt", "--check", "--manifest-path", "$base/format/Cargo.toml"], [("Diff in", 1)])?
     negative(dir, ["cargo", "clippy", "--frozen", "--manifest-path", "$base/types/Cargo.toml"], [("error[E0308]: mismatched types", 1)])?

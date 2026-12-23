@@ -45,18 +45,16 @@ After adding bulk, seed another fresh directory. Start `shop checkout book 1`
 and `shop bulk book 1` concurrently there. Expect one receipt and one shortage.
 Restart with `shop stock book` and expect zero.
 
-For crash tests use a fresh directory per case. Seed one book. Run
-`shop stop-before book 1` or `shop stop-after book 1`. When `.shop-paused`
-contains `before` or `after`, send SIGKILL to that process before the 30-second
-pause expires. Restart with `shop stock book`. Expect one before publication
-and zero after. Retry checkout. Only the before case should issue a receipt.
-Both directories should now report zero. The owner locks the working
-directory for reads and writes. It reads only `.shop-stock`, never a stranded
-`.shop-next`. Use a local filesystem with advisory locks and atomic rename.
+Use a local filesystem with advisory locks and atomic rename. The owner locks
+the working directory for reads and writes. It reads only `.shop-stock`, never
+a stranded `.shop-next`.
 
 From the Dunst source checkout, set `DUNST_BIN` to the absolute CLI path and
-`TMPDIR` to a private directory. Run `dunst test:inventory` for the automated
-bulk, registry, race and crash fixtures.
+`TMPDIR` to a private directory. Run `dunst test:inventory` for the bulk,
+registry, race and crash fixtures. Only the disposable build pauses checkout
+for SIGKILL before or after publication. On restart, expect one book before
+publication and zero after. Only the first retry should issue a receipt.
+Both directories should then report zero.
 
 ## Review the inventory proof
 

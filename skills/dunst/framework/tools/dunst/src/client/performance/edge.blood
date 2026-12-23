@@ -1,0 +1,101 @@
+namespace performance
+
+@repr(C)
+pub struct Usage {
+    words: [i64; 18]
+}
+
+pub extern service Accounting {
+    fn children(who: i32, mut usage: Usage) -> i32 = "getrusage";
+}
+
+priv struct Invalid {
+    reason: str
+}
+
+priv fn help() -> str {
+    std.text.join([
+            "dunst test:performance NEW_DIR",
+            "dunst performance examples/alchemy NEW_DIR",
+            "dunst performance capture dunst COMMAND [ARGS...]",
+            "dunst performance capture blood test --frozen",
+            "dunst performance compare FILE.jsonl",
+            "",
+            "The Alchemy probe writes results.jsonl and job logs in a new directory outside the source.",
+            "Capture measures one command in the current directory. Keep its JSON and the task receipts private.",
+            "Use the original workflow as baseline, or the underlying tools directly for new work.",
+            "Run 5 to 100 alternating baseline/candidate pairs on one idle host with matched pins and cache state.",
+            "Compare one workflow per file. Record cold compilation separately.",
+            "Reject either arm if max minus min exceeds 25% of median wall time. Overlap supports no speed claim.",
+            "",
+            "First JSON line: the independent plan. Use these string fields and a list of unique task IDs:",
+            "workflow, phase (workflow or cold-compilation), host, pins, cache, inputs, output, effects, tasks.",
+            "Each following line needs arm, observed (actual plan fields), start_ns, wall_ns, cpu_ns,",
+            "max_rss_kib, exit, limiter and evidence (a distinct receipt reference). Use monotonic timestamps.",
+            "Check each receipt and side effect before entering observed values. Compare does not open receipts.",
+            "",
+        ], "\n")
+}
+
+priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock, execution.Linux, Accounting } fails { Invalid, std.sys.IoError, std.Malformed, std.json.Bad } {
+    if args.len() == 2 && args[1] == "--help" {
+        return std.sys.Stdio.write_out(help())?
+    }
+    if !std.os.linux() || std.os.uname_arch() != .Some(.X86_64) {
+        fail Invalid { reason: "use Linux x86-64 for process measurements" }
+    }
+    if args == ["test:performance"] {
+        let runner = std.sys.Env.var_non_empty("RUNNER_TEMP") ?? fail Invalid { reason: "supply NEW_DIR or set RUNNER_TEMP for the standalone Alchemy run" }
+        if !runner.starts_with("/") { fail Invalid { reason: "use an absolute RUNNER_TEMP outside the checkout" } }
+        let (pid, nonce) = std.sys.Fs.temp_seed("observations")
+        let dest = "$runner/observations-$pid-$nonce"
+        std.sys.Stdio.write_out("Alchemy observations: $dest\n")?
+        return experiment("examples/alchemy", dest)?
+    }
+    if args.len() < 2 {
+        fail Invalid { reason: "use dunst test:performance NEW_DIR, dunst performance SOURCE NEW_DIR, capture TOOL ARGS or compare FILE.jsonl" }
+    }
+    std.sys.Stdio.eprintln("Noise rule: reject if either wall range exceeds 25% of its median.")
+    if args[1] == "capture" {
+        let capture = measure(args.slice(2, args.len()))?
+        std.sys.Stdio.write_out("${std.json.encode(capture)}\n")?
+        if capture.exit != 0 { fail Invalid { reason: "command failed: inspect the job log" } }
+        return
+    }
+    if args[1] == "compare" {
+        if args.len() != 3 { fail Invalid { reason: "use dunst performance compare FILE.jsonl" } }
+        let file = std.sys.Fs.read_regular_bounded(args[2], 4194304)?
+        let result = compare(file.to_str()?)?
+        std.sys.Stdio.write_out("${std.json.encode(result)}\n")?
+        if noisy(result.baseline.wall_ns) || noisy(result.candidate.wall_ns) {
+            fail Invalid { reason: "excessive noise: rerun the entire comparison on an idle host" }
+        }
+        return
+    }
+    for i in 1..args.len() {
+        if args[i].starts_with("-") || args[i].is_empty() {
+            fail Invalid { reason: "invalid path or option: use dunst performance --help" }
+        }
+    }
+    if args.len() == 2 {
+        return experiment("examples/alchemy", args[1])?
+    }
+    if args.len() == 3 {
+        return experiment(args[1], args[2])?
+    }
+    fail Invalid { reason: "use dunst test:performance NEW_DIR, dunst performance SOURCE NEW_DIR or dunst performance compare FILE.jsonl" }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock, execution.Linux, Accounting } {
+    let message = try {
+        dispatch(args)?
+        return 0
+    } catch {
+        Invalid { reason } => reason,
+        std.sys.IoError { path, .. } => "I/O failed at $path: check paths, limits and permissions",
+        std.Malformed { .. } => "invalid text: use UTF-8",
+        std.json.Bad { .. } => "invalid observation: supply a plan and complete trial JSON lines",
+    }
+    std.sys.Stdio.eprintln("performance: $message")
+    1
+}

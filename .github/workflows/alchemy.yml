@@ -32,8 +32,5 @@ jobs:
            working-directory: tools/dunst
          - run: ./dunst --version
            working-directory: tools/dunst
-         - run: ../../tools/dunst/dunst prepare
-           working-directory: examples/alchemy
-         - run: ../../tools/dunst/dunst check:cold
-           working-directory: examples/alchemy
-         - run: tools/dunst/dunst performance examples/alchemy .dunst/observations
+         - name: Prepare and cold-check isolated Alchemy worktrees
+           run: tools/dunst/dunst test:performance

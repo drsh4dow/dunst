@@ -99,7 +99,7 @@ priv fn no_gaps(root: str, plan: Protocol) needs { std.sys.Fs } fails { Refused,
 }
 
 priv fn attempt(box: Provider, path: str, run: Fixture, parent: str, interrupt: bool) -> Receipt
-needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { Refused, std.sys.IoError } {
     let files = sources("python", run.variant)?
     require(digest(std.json.encode(files)) == run.source, "source drift before dispatch")?
     let request = Request { id: run.id.clone(), task: run.task.clone(), files: files.clone(), interrupt }
@@ -137,7 +137,7 @@ priv fn verify_receipt(path: str, run: Fixture, parent: str) -> Export needs { s
 }
 
 priv fn study(root: str, box: Option<Provider>, interrupt: str) -> Vec<Export>
-needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
     let plan = fixture_plan()?
     let manifest = std.json.encode(plan)
     let protocol = "$root/protocol.json"
@@ -190,7 +190,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refuse
 }
 
 priv fn journal(root: str, box: Option<Provider>, interrupt: str) -> Vec<Export>
-needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
+needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { Refused, std.sys.IoError } {
     require(root.starts_with("/") && std.path.normalize(root) == root, "use an absolute private study directory")?
     if box.is_some() && !std.sys.Fs.exists(root)? {
         let dir = std.path.parent(root) catch { _ => fail Refused { reason: "missing study parent" } }

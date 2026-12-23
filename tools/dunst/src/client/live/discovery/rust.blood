@@ -49,7 +49,7 @@ priv fn rust_cases(raw: str, files: Set<str>) -> Vec<str> fails { std.json.Bad, 
     cases
 }
 
-priv fn rust(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn rust(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, execution.Process, std.sys.Stdio } {
     let files = Set.new<str>()
     let required = Set.new<str>()
     let _ = required.insert("src/main.rs")

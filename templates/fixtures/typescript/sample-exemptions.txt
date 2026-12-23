@@ -2,8 +2,8 @@
 	{
 		"file": "src/links-api.test.ts",
 		"owners": ["link-check", "config", "links-store"],
-		"offs": ["node/no-process-env", "jest/require-hook"],
-		"reason": "The Node test uses after for cleanup, sets LINKS_FILE and drives real HTTP until UNTIL"
+		"offs": ["node/no-process-env"],
+		"reason": "The Node test sets LINKS_FILE and drives real HTTP until UNTIL"
 	},
 	{
 		"file": "src/client/links-store/index.ts",

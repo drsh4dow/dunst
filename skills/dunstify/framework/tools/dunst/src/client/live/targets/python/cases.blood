@@ -1,6 +1,6 @@
 namespace live.targets.python
 
-priv fn collisions(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn collisions(root: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let pairs = std.sys.Fs.list("$FIXTURES/collisions")?
     let ledger: Vec<str> = []
     for line in read("$root/pyproject.toml")?.lines() {
@@ -30,7 +30,7 @@ priv fn collisions(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio
     std.sys.Stdio.write_out("python: D--no-comments collision proved\n")?
 }
 
-priv fn bans(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn bans(root: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let n: u64 = 0
     for line in read("$root/pyproject.toml")?.lines() {
         if !line.contains("\".msg = \"") { continue }
@@ -46,7 +46,7 @@ priv fn bans(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fai
     require(n == 6 && n == std.sys.Fs.list("$root/gate_fixtures/bans")?.len(), "missing ban or spelling fixture")?
 }
 
-priv fn native_cases(s: Sample) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn native_cases(s: Sample) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let dir = "${s.root}/gate_fixtures"
     let project = "${s.root}/pyproject.toml"
     let raw = read(project)?
@@ -98,7 +98,7 @@ priv fn native_cases(s: Sample) needs { std.sys.Fs, std.sys.Process, std.sys.Std
     std.sys.Fs.remove(failing)?
 }
 
-priv fn portable_cases(s: Sample) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn portable_cases(s: Sample) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let limits = "${s.root}/size-limits.txt"
     let raw = read(limits)?
     for (fixture, message) in [("expired", "expired on 2020-01-01"), ("far", "An exception lasts at most 90 days")] {

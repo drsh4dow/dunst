@@ -54,7 +54,7 @@ priv fn validate_skill(root: str, skill: str) needs { std.sys.Fs } fails { std.s
     }
 }
 
-priv fn generation_suite(root: str, bin: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn generation_suite(root: str, bin: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let build = command(root, bin, ["build:skills"])
     let verify = command(root, bin, ["build:skills", "--check"])
     let _ = output(build)?
@@ -81,13 +81,13 @@ priv fn generation_suite(root: str, bin: str) needs { std.sys.Fs, std.sys.Proces
     let _ = output(verify)?
 }
 
-priv fn build_command(dir: str, argv: Vec<str>) needs { std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn build_command(dir: str, argv: Vec<str>) needs { execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let cmd = command(dir, "blood", argv)
     cmd.timeout_ns = 900_000_000_000
     let _ = output(cmd)?
 }
 
-priv fn bootstrap(dir: str, binary: str, manifest: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn bootstrap(dir: str, binary: str, manifest: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let lock = std.sys.Fs.read("$dir/package.lock")?
     build_command(dir, ["pkg", "fetch", "--offline"])?
     build_command(dir, ["check"])?
@@ -99,7 +99,7 @@ priv fn bootstrap(dir: str, binary: str, manifest: str) needs { std.sys.Fs, std.
     check(actual == "dunst 1.0.0\n" && std.text.starts_with(manifest, "cli\t$actual"), "wrong CLI version from $binary: $actual")?
 }
 
-priv fn skill_suite(base: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn skill_suite(base: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Refusal, std.sys.IoError, std.Malformed } {
     skills(true)?
     let root = "$base/distribution"
     init_repo(root)?

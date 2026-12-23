@@ -4,7 +4,7 @@ priv struct Failure {
     reason: str,
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, execution.Process, std.sys.Stdio } {
     let message = try {
         dispatch(args)?
         return 0
@@ -18,7 +18,7 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.St
     1
 }
 
-priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
+priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
     let suite = args == ["test:alchemy"]
     let root = if suite { "examples/alchemy" } else { "." }
     let prepare = args == ["prepare"] || args == ["prepare", "--offline"]
@@ -90,12 +90,12 @@ priv enum Expect {
     TypeErrors,
 }
 
-priv fn invoke(root: str, program: str, args: Vec<str>, expect: Expect) -> str needs { std.sys.Process } fails { Failure, std.sys.IoError, std.Malformed } {
+priv fn invoke(root: str, program: str, args: Vec<str>, expect: Expect) -> str needs { execution.Process } fails { Failure, std.sys.IoError, std.Malformed } {
     let cmd = std.sys.command(program)
     cmd.cwd = root.clone()
     cmd.args = args.clone()
     cmd.timeout_ns = 180_000_000_000
-    let result = std.sys.run_bytes(cmd, 4_194_304)?
+    let result = execution.Runner.capture(cmd, 4_194_304)?
     if result.truncated || result.timed_out || result.spawn is .Some(_) {
         fail Failure { reason: "$program failed to start or exceeded 180 seconds or 4 MiB; inspect the tool and inputs" }
     }

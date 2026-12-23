@@ -1,0 +1,103 @@
+namespace execution
+
+priv fn fixture(mode: str, parent: str) -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio, Linux } fails { std.sys.IoError } {
+    let owner = Linux.getppid()
+    if owner <= 1 || parent != "$owner" || std.sys.Fs.read_link("/proc/$owner/exe")? != std.sys.Fs.read_link("/proc/self/exe")? {
+        return 2
+    }
+    if mode == "streams" {
+        std.sys.Stdio.write_out("abc")?
+        std.sys.Stdio.write_err_bytes("de")?
+        return 0
+    }
+    if mode == "sleep" {
+        std.sys.Stdio.write_out("ready")?
+        std.sys.Clock.sleep(std.time.Duration { ns: 5000000000 })
+        return 0
+    }
+    let pid = Linux.getpid()
+    let cmd = std.sys.command("/proc/self/exe")
+    std.sys.arg(mut cmd, "test:process")
+    std.sys.arg(mut cmd, "sleep")
+    std.sys.arg(mut cmd, "$pid")
+    std.sys.timeout(mut cmd, 5000000000)
+    let ids = "$pid"
+    for detached in [false, true] {
+        let opts = std.sys.SpawnOptions {
+            stdin: .Null,
+            stdout: .Capture,
+            stderr: .Null,
+            own_group: false,
+            reset_sigpipe: true,
+            detached,
+        }
+        let child = std.sys.spawn_io(cmd, opts)?
+        let ready = std.bytes.Bytes.new()
+        let count = child.read_stdout_within(mut ready, 1000000000) catch {
+            e => {
+                child.abort()
+                fail e
+            },
+        }
+        if count != 5 || (ready.to_str() ?? "") != "ready" {
+            child.abort()
+            return 2
+        }
+        let detached_child = child.detach()
+        let id = match move detached_child {
+            .Ok(value) => value,
+            .Err(std.sys.IoDetachError { child: failed, error }) => {
+                failed.abort()
+                fail error
+            },
+        }
+        ids.push(" $id")
+    }
+    std.sys.Stdio.write_out(ids)?
+    match mode {
+        "exit" => return 17,
+        "int" => { let _ = Linux.kill(owner, 2) },
+        "term" => { let _ = Linux.kill(owner, 15) },
+        "overflow" => std.sys.Stdio.write_err_bytes("01234567890123456789012345678901234567890123456789012345678901234")?,
+        "timeout" => (),
+        _ => return 2,
+    }
+    std.sys.Clock.sleep(std.time.Duration { ns: 5000000000 })
+    0
+}
+
+priv fn verify() -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio, Linux } fails { std.sys.IoError } {
+    let owner = Linux.getpid()
+    let streams: Vec<str> = ["/proc/self/exe", "test:process", "streams", "$owner"]
+    let exact = execute(streams, ".", 2000, 5)
+    let excess = execute(streams, ".", 2000, 4)
+    if exact.code != 0 || exact.out != "abc" || exact.err != "de" || excess.code == 0 || !excess.overflow {
+        std.sys.Stdio.write_err_bytes("stream budget mismatch; inspect the combined stdout and stderr count\n")?
+        return 1
+    }
+    std.sys.Stdio.write_out("control: 5 bytes accepted, 4-byte limit rejected\n")?
+    for mode in ["exit", "timeout", "int", "term", "overflow"] {
+        let ms: u64 = if mode == "timeout" { 500 } else { 2000 }
+        let result = execute(["/proc/self/exe", "test:process", mode.clone(), "$owner"], ".", ms, 64)
+        let expected = match mode {
+            "exit" => result.code == 17,
+            "timeout" => result.code == 124 && result.timed_out,
+            "int" => result.code == 130 && result.cancelled,
+            "term" => result.code == 143 && result.cancelled,
+            _ => result.code != 0 && result.overflow,
+        }
+        let ids = result.out.split(" ")
+        if !expected || ids.len() != 3 {
+            std.sys.Stdio.write_err_bytes("$mode: code ${result.code}, ${result.out} ${result.err}; check the process fixture and limits\n")?
+            return 1
+        }
+        for id in ids {
+            if id == "" || std.sys.Fs.exists("/proc/$id")? {
+                std.sys.Stdio.write_err_bytes("$mode: descendant $id remains; inspect group termination and orphan reaping\n")?
+                return 1
+            }
+        }
+        std.sys.Stdio.write_out("$mode: code ${result.code}, reaped ${result.out}\n")?
+    }
+    0
+}

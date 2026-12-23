@@ -5,7 +5,7 @@ priv struct Kit {
     priv bin: str,
 }
 
-priv fn apply_kit(kit: Kit, target: str, language: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn apply_kit(kit: Kit, target: str, language: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let root = kit.framework
     let _ = output(command(root, kit.bin, ["kit", "apply", target.clone(), "--language", language.clone(), "--sample"]))?
     check(std.sys.Fs.read_text("$target/.dunst-kit")? == "$language\n", "incorrect kit marker: $target")?
@@ -30,7 +30,7 @@ priv struct RevisionPair {
     priv next: str,
 }
 
-priv fn upgrade(repo: str, pins: RevisionPair, app: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, Refusal } {
+priv fn upgrade(repo: str, pins: RevisionPair, app: str) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, std.Malformed, Refusal } {
     let gate = "tools/dunst/src/client/live/distribution/objects.blood"
     let patch = output(git(repo, ["diff", pins.first.clone(), pins.next.clone(), "--", gate.clone()]))?
     check(std.text.contains(patch, "expected a reviewed lowercase Git commit SHA"), "reviewed change did not update the installer")?
@@ -43,7 +43,7 @@ priv fn upgrade(repo: str, pins: RevisionPair, app: str) needs { std.sys.Fs, std
     let _ = output(git(app, ["commit", "-qm", "Review offline installation", "--", gate.clone(), "AGENTS.md"]))?
 }
 
-priv fn rollback_suite(base: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn rollback_suite(base: str) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refusal, std.sys.IoError, std.Malformed } {
     let repo = "$base/dunstify/framework"
     let bin = "$base/build-dunstify/dunst"
     for language in ["python", "typescript", "rust", "blood"] {

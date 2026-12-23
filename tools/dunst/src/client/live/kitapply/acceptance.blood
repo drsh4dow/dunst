@@ -5,7 +5,7 @@ priv fn require(ok: bool, reason: str) fails { Refusal } {
 }
 
 priv fn invoke(cwd: str, argv: Vec<str>, code: u8) -> str
-needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let cmd = std.sys.argv_command(argv)
     cmd.stdout = .Capture
     cmd.cwd = cwd.clone()
@@ -20,7 +20,7 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
     }
     if cmd.program.starts_with("/") { env.push("DUNST_BIN=${cmd.program}") }
     cmd.env = .Some(env)
-    let result = std.sys.run_bytes(cmd, 8_388_608)?
+    let result = execution.Runner.capture(cmd, 8_388_608)?
     let out = std.text.from_utf8_lossy(result.stdout)
     let err = std.text.from_utf8_lossy(result.stderr)
     if result.status != .Code(code) || result.timed_out || result.truncated || result.spawn.is_some() {
@@ -29,12 +29,12 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
     if code == 0 { out } else { err }
 }
 
-priv fn git_root(root: str) needs { std.sys.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
+priv fn git_root(root: str) needs { execution.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
     let _ = invoke(".", ["git", "init", "-q", root.clone()], 0)?
 }
 
 priv fn smoke(root: str, language: str)
-needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     match language {
         "typescript" => {
             let report = invoke(root, ["node", "--test", "--test-reporter=tap", "src/links-api.test.ts"], 0)?
@@ -61,7 +61,7 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
 }
 
 priv fn standalone(root: str, language: str, bin: str)
-needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
     git_root(root)?
     let command: Vec<str> = [bin.clone(), "kit", "apply", root.clone(), "--language", language.clone(), "--sample"]
     let _ = invoke(".", command, 0)?
@@ -97,7 +97,7 @@ needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refusa
     std.sys.Stdio.write_out("test:apply $language: offline build, registry, check:cold, smoke and reapply passed\n")?
 }
 
-priv fn acceptance() needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env }
+priv fn acceptance() needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Env }
 fails { Refusal, std.sys.IoError } {
     let .Some(bin) = std.sys.Env.var("DUNST_BIN") else { fail Refusal { reason: "set DUNST_BIN to the absolute CLI path" } }
     require(bin.starts_with("/"), "set DUNST_BIN to an absolute path")?

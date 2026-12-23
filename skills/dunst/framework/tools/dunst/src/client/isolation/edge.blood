@@ -1,0 +1,168 @@
+namespace isolation
+
+pub extern service Environment {
+    fn set(name: std.ffi.CStr, value: std.ffi.CStr, overwrite: i32) -> i32 = "setenv"
+    fn unset(name: std.ffi.CStr) -> i32 = "unsetenv"
+}
+
+@derive(Copy)
+priv enum Mode {
+    Enter,
+    Prepare { offline: bool },
+}
+
+priv struct Refusal {
+    reason: str,
+}
+
+priv fn reject(reason: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("isolation: $reason")
+    1
+}
+
+priv fn set(name: str, value: str) needs { Environment } fails { Refusal } {
+    provide { std.mem.Arena } {
+        let key = std.ffi.CStr.from_str(name) catch { std.Malformed { .. } => fail Refusal { reason: "invalid key; check environment" } }
+        let data = std.ffi.CStr.from_str(value) catch { std.Malformed { .. } => fail Refusal { reason: "invalid $name; check environment" } }
+        if Environment.set(key, data, 1) != 0 {
+            fail Refusal { reason: "cannot set $name; check process limits" }
+        }
+    }
+}
+
+priv fn binary() needs { Environment, execution.Process } fails { Refusal, std.sys.IoError } {
+    let path = std.sys.Process.self_path()?
+    if !path.starts_with("/") { fail Refusal { reason: "cannot locate dunst; invoke an installed Linux binary" } }
+    set("DUNST_BIN", path)?
+}
+
+pub fn identify() -> u8 needs { Environment, execution.Process, std.sys.Stdio } {
+    binary() catch {
+        Refusal { reason } => return reject(reason),
+        std.sys.IoError { .. } => return reject("cannot locate dunst; check /proc/self/exe"),
+    }
+    0
+}
+
+pub fn prepare(kind: str, offline: bool) -> u8 needs { Environment, std.sys.Fs, std.sys.Env, execution.Process, std.sys.Stdio } {
+    configure(kind, .Prepare { offline: offline })
+}
+
+pub fn enter(kind: str) -> u8 needs { Environment, std.sys.Fs, std.sys.Env, execution.Process, std.sys.Stdio } {
+    configure(kind, .Enter)
+}
+
+priv fn configure(kind: str, mode: Mode) -> u8 needs { Environment, std.sys.Fs, std.sys.Env, execution.Process, std.sys.Stdio } {
+    try {
+        let root = std.sys.Fs.resolve(".")?
+        activate(root, kind, mode)?
+    } catch {
+        Refusal { reason } => return reject(reason),
+        std.sys.IoError { path, .. } => return reject("cannot access $path; check worktree permissions and blood on PATH"),
+    }
+    0
+}
+
+priv fn activate(root: str, kind: str, mode: Mode) needs { Environment, std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
+    let workspaces: Vec<str> = match kind {
+        "repository" => ["tools/dunst", "templates/blood"],
+        "blood" => ["."],
+        "rust" | "python" | "typescript" | "alchemy" => [],
+        _ => fail Refusal { reason: "unknown workspace $kind; run dunst at a supported project root" },
+    }
+    for path in ["node_modules", ".venv", "target", ".dunst"] {
+        local_dir("$root/$path", false)?
+    }
+    for workspace in workspaces {
+        validate("$root/$workspace")?
+    }
+    let seed = std.sys.Env.var("XDG_CACHE_HOME").unwrap_or("")
+    let base = "$root/.dunst"
+    local_dir(base, true)?
+    for name in ["cache", "cache/blood", "tmp", "run"] {
+        local_dir("$base/$name", true)?
+    }
+    verify_tree("$base/cache/blood")?
+    binary()?
+    for key in [c"BLOOD_DB", c"BLOOD_CACHE_DIR", c"BLOOD_OBJ_CACHE", c"BLOOD_PKG_CACHE", c"BLOOD_STD_STORE", c"BLOOD_WS_TEST_DB"] {
+        if Environment.unset(key) != 0 {
+            fail Refusal { reason: "cannot clear Blood paths; check process environment" }
+        }
+    }
+    if !workspaces.is_empty() {
+        if kind == "repository" && std.sys.Env.var_non_empty("HOME") is .Some(home) {
+            for (key, dir) in [("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo"), ("npm_config_cache", ".npm")] {
+                if std.sys.Env.var_non_empty(key) is .None { set(key, "$home/$dir")? }
+            }
+        }
+        set("HOME", "$base/cache/blood")?
+    }
+    set("XDG_CACHE_HOME", "$base/cache")?
+    set("TMPDIR", "$base/tmp")?
+    if kind == "repository" && std.sys.Env.var_non_empty("XDG_RUNTIME_DIR") is .Some(session) {
+        set("DUNST_SCOPE_RUNTIME_DIR", session)?
+    }
+    set("XDG_RUNTIME_DIR", "$base/run")?
+    set("BLOOD_NO_VERDICT_CACHE", "1")?
+    set("MISE_AUTO_INSTALL", "false")?
+    set("MISE_OFFLINE", "true")?
+    set("RUSTUP_AUTO_INSTALL", "0")?
+    set("UV_PYTHON_DOWNLOADS", "never")?
+    if kind == "rust" { set("CARGO_TARGET_DIR", "$root/target")? }
+    if kind == "python" { set("UV_PROJECT_ENVIRONMENT", "$root/.venv")? }
+    compiler(root)?
+    if mode is .Prepare { offline } {
+        if !workspaces.is_empty() { provision(root, seed)? }
+        if kind == "alchemy" && offline { provision_pnpm(root)? }
+        for workspace in workspaces {
+            let cwd = "$root/$workspace"
+            let args: Vec<str> = ["pkg", "fetch"]
+            if offline { args.push("--offline") }
+            let result = command("blood", args, cwd)?
+            if (result.status != .Code { code: 0 }) {
+                let cause = (std.text.from_utf8(result.stderr) ?? "invalid diagnostic").trim()
+                fail Refusal { reason: "$cwd: blood pkg fetch failed: $cause; restore package.lock and provision the pinned packages" }
+            }
+        }
+    }
+}
+
+priv fn compiler(root: str) needs { execution.Process } fails { Refusal, std.sys.IoError } {
+    let pin = "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)"
+    let result = command("blood", ["--version"], root)?
+    let version = std.text.from_utf8(result.stdout) ?? ""
+    if (result.status != .Code { code: 0 }) || version.trim() != pin {
+        fail Refusal { reason: "wrong compiler: ${version.trim()}; put $pin on PATH" }
+    }
+}
+
+priv fn command(program: str, args: Vec<str>, cwd: str) -> std.sys.BytesOutput needs { execution.Process } fails { Refusal, std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.cwd = cwd.clone()
+    if program == "git" {
+        cmd.env = .Some(["PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"])
+    }
+    cmd.timeout_ns = 120_000_000_000
+    let result = execution.Runner.capture(cmd, 1_048_576)?
+    if result.truncated || result.timed_out || result.spawn is .Some(_) {
+        fail Refusal { reason: "$program exceeded 120s or 1 MiB, or could not start; check PATH and run it in $cwd" }
+    }
+    result
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { Environment, std.sys.Fs, std.sys.Env, execution.Process, std.sys.Stdio } {
+    if args.len() != 1 || args[0] != "test:cache" {
+        return reject("usage: dunst test:cache")
+    }
+    try {
+        let temp = std.r#test.TempDir.with_prefix("dunst-cache-")?
+        defer { temp.close_quiet() }
+        exercise(temp.path())?
+        std.sys.Stdio.write_out("test:cache: linked worktrees isolated; source, dependency, generated input, environment and toolchain invalidated; fresh checks caught failure\n")?
+    } catch {
+        Refusal { reason } => return reject(reason),
+        std.sys.IoError { path, .. } => return reject("test:cache: cannot access $path; check Git, Blood and TMPDIR"),
+    }
+    0
+}

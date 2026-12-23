@@ -1,0 +1,5 @@
+Package {
+    name: "execution"
+    caps: [.Fs, .Process, .Stdio, .Clock]
+    ffi: Ffi { symbols: ["prctl", "kill", "waitpid", "getppid", "getpid"] }
+}

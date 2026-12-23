@@ -12,7 +12,7 @@ priv struct Receipt {
     digest: str,
 }
 
-priv fn plans() -> Map<str, Suite> needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+priv fn plans() -> Map<str, Suite> needs { std.sys.Fs, execution.Process } fails { Refusal } {
     let suites: Map<str, Suite> = Map.new()
     let raw = checked("audit/suites.tsv", "700a31ba3cf93764e4ec2517af756bb470c3475c")?
     for row in raw.lines() {
@@ -63,8 +63,6 @@ priv fn receipt(raw: str, id: str, suite: Suite) -> Receipt fails { Refusal } {
     Receipt { argv: args, code, digest: col[2].clone() }
 }
 
-// strace writes non-ASCII bytes as octal escapes. Preserve JSON escapes
-// (including literal backslashes) and reject non-UTF-8 command lines.
 priv fn traceText(raw: str) -> str fails { Refusal } {
     if !raw.contains("\\") { return raw.clone() }
     let bytes = std.bytes.Bytes.new()
@@ -210,7 +208,7 @@ priv fn observe(mut state: Provenance, pid: str, launch: Launch, approved: Map<s
     if state.published.contains(path) && !oneOf(name, ["cohort.bin", "selected.bin"]) {
         if args[0] != path || !oneOf(image, ["dunst", "project-cli"]) { fail Refusal { detail: "$path: unexpected build consumer" } }
         if name == "shop" && (args.len() < 3 || args.len() > 4 ||
-            !oneOf(args[1], ["stock", "checkout", "bulk", "seed", "stop-before", "stop-after"])) {
+            !oneOf(args[1], ["stock", "checkout", "bulk", "seed"])) {
             fail Refusal { detail: "$path: invalid shop arguments" }
         }
         if name != "shop" { state.images.insert(pid.clone(), "dunst") }
@@ -266,8 +264,6 @@ priv fn childEvent(event: str) -> bool {
     event.starts_with("clone3(") || event.starts_with("clone(") || event.starts_with("vfork(") || event.starts_with("fork(")
 }
 
-// strace -z prints completed calls. A vfork child's exec can precede the
-// parent's return, so index the edges before checking launch order.
 priv fn parents(raw: str) -> Map<str, str> fails { Refusal } {
     let result: Map<str, str> = Map.new()
     for line in raw.lines() {
@@ -353,7 +349,7 @@ priv fn trace(raw: str, expected: Receipt, approved: Map<str, Role>) fails { Ref
     if !completed || !active.is_empty() || !stopping.is_empty() { fail Refusal { detail: "empty or incomplete trace" } }
 }
 
-priv fn evidence(dir: str, suites: Map<str, Suite>) needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+priv fn evidence(dir: str, suites: Map<str, Suite>) needs { std.sys.Fs, execution.Process } fails { Refusal } {
     let approved = origins(dir)?
     let seen: Set<str> = Set.new()
     for id in suites.keys_view() {
