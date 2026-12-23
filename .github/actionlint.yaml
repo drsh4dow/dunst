@@ -1,0 +1,4 @@
+self-hosted-runner:
+   labels:
+      - ephemeral
+      - blood-0.0.19

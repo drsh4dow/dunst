@@ -11,16 +11,31 @@ permissions:
 
 env:
    BLOOD_NO_VERDICT_CACHE: "1"
+   RAYON_NUM_THREADS: "1"
 
 jobs:
    verify:
-      runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]
+      runs-on: ubuntu-24.04
       timeout-minutes: 120
       steps:
-         - uses: actions/checkout@v5
+         - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
            with:
               persist-credentials: false
-         - run: blood pkg fetch --offline
+         - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
+           with:
+              packages: clang-23 lld-23 libclang-rt-23-dev
+         - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
+           with:
+              version: 0.0.19
+              cache: false
+         - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+           with:
+              node-version: 26.15.1
+              package-manager-cache: false
+         - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+           with:
+              version: 12.30.1
+         - run: blood pkg fetch
            working-directory: tools/dunst
          - run: blood check
            working-directory: tools/dunst
