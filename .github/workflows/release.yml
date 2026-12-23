@@ -30,6 +30,7 @@ jobs:
         run: |
           blood pkg fetch
           blood check
+          blood lint --frozen
           blood test --frozen
           blood build --release --frozen -o dunst
           blood build bench.main --release --frozen -o dunst-bench
