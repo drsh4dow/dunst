@@ -5,6 +5,8 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  BLOOD_NO_VERDICT_CACHE: "1"
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -25,3 +27,4 @@ jobs:
       - run: blood lint --frozen
       - run: blood test --frozen
       - run: dunst lint
+      - run: blood build app.main --release --frozen -o shop
