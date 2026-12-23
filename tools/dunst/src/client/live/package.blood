@@ -3,10 +3,8 @@ Package {
     caps: [.Fs, .Process, .Env, .Stdio, .Clock]
     ffi: Ffi { symbols: [] }
     deps: [
-        Dep { name: "scheduler", caps: [] }
         Dep { name: "operations", caps: [] }
         Dep { name: "execution", caps: [.Fs, .Process, .Stdio, .Clock], allow_ffi: true }
-        Dep { name: "isolation", caps: [.Fs, .Process, .Env, .Stdio, .Clock], allow_ffi: true }
         Dep { name: "regex", source: .Blood }
         Dep { name: "toml", source: .Blood }
         Dep { name: "yaml", source: .Blood }

@@ -2,13 +2,12 @@ namespace app
 
 priv const HELP: str = """
 usage: dunst <command> [arguments]
-workspace: prepare [--offline], verify-workspace, dev, gates, check, check:cold
-adoption: install, kit apply, registry, budget, measure, survey, pin, build:skills
-verification: test:scripts, test:kits, test:pilot, test:lab, test:cache, audit
+project: prepare [--offline], gates per kit, registry
+adoption: kit apply, budget, measure, survey, pin
 """
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, execution.Linux, execution.Supervised, isolation.Environment, performance.Accounting, runtime.Runtime, runtime.Workspace } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised, runtime.Runtime } {
         let args: Vec<str> = []
         let bytes: u64 = 0
         for i in 0..257 {

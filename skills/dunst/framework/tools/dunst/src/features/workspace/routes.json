@@ -1,7 +1,0 @@
-[
-	"check",
-	"check:cold",
-	"dev",
-	"gates",
-	"verify-workspace"
-]

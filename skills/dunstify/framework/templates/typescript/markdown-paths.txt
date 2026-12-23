@@ -1,4 +1,0 @@
-README.md
-AGENTS.md
-CODING_STANDARDS.md
-tools/oxlint/anti-slop/*

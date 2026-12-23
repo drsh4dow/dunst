@@ -1,5 +1,0 @@
-Package {
-    name: "features"
-    caps: []
-    deps: [Dep { name: "operations", caps: [] }]
-}

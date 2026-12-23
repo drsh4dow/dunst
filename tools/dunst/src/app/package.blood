@@ -8,7 +8,5 @@ Package {
         Dep { name: "operations", caps: [] }
         Dep { name: "runtime", caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net], allow_ffi: true }
         Dep { name: "execution", caps: [.Fs, .Process, .Stdio, .Clock], allow_ffi: true }
-        Dep { name: "isolation", caps: [.Fs, .Process, .Env, .Stdio, .Clock], allow_ffi: true }
-        Dep { name: "performance", caps: [.Fs, .Process, .Env, .Stdio, .Clock], allow_ffi: true }
     ]
 }

@@ -21,17 +21,6 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Pr
     }
 }
 
-pub struct Review {
-    pub name: str,
-    pub proofs: str,
-    pub live: Vec<str>,
-}
-
-pub fn review() -> Option<Review> needs { std.sys.Fs } {
-    let app = application(".") ?? return .None
-    .Some(Review { name: app.name, proofs: app.proofs, live: app.live })
-}
-
 priv fn execute(root: str, args: Vec<str>) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
     let check = args.len() == 2 && args[1] == "--check"
     if args.len() == 1 || check {

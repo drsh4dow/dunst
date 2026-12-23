@@ -1,39 +1,18 @@
 namespace runtime
 
-pub layer Workspace: operations.Workspace needs {
-    std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock,
-    execution.Linux, isolation.Environment,
-} {
-    fn run(mode: operations.Mode) -> u8 { live.workspace.run(mode) }
-}
-
 pub layer Runtime: operations.Tasks needs {
     std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net,
-    execution.Linux, isolation.Environment, performance.Accounting,
+    execution.Linux, 
 } {
-    fn audit(args: Vec<str>) -> u8 {
-        live.audit.run(args)
-    }
-
     fn budget(args: Vec<str>) -> u8 {
-        if isolation.identify() != 0 { return 1 }
         live.budget.run(args)
-    }
-
-    fn distribution(args: Vec<str>) -> u8 {
-        live.distribution.run(args)
     }
 
     fn evaluation(args: Vec<str>) -> u8 {
         match args[0] {
             "lab" => live.studies.run(args),
-            "pilot" => live.pilot.run(args),
-            _ => performance.run(args),
+            _ => live.pilot.run(args),
         }
-    }
-
-    fn evidence(proofs: bool) -> u8 {
-        live.evidence.run(proofs)
     }
 
     fn kit(args: Vec<str>) -> u8 {
@@ -49,15 +28,13 @@ pub layer Runtime: operations.Tasks needs {
     }
 
     fn prepare(offline: bool) -> u8 {
-        let kind = live.workspace.kind()
-        let status = isolation.prepare(kind, offline)
-        if status != 0 || kind == "blood" || kind == "repository" { return status }
+        let kind = kind()
         let args: Vec<str> = if offline { ["prepare", "--offline"] } else { ["prepare"] }
         target(kind, args)
     }
 
     fn registry(args: Vec<str>) -> u8 {
-        let kind = live.workspace.kind()
+        let kind = kind()
         if args[0] == "blood-gates" { return live.bloodpolicy.run(["gates"]) }
         if kind == "repository" { return invoke("tools/dunst", args) }
         if kind == "blood" { return live.bloodpolicy.run(args) }
@@ -65,13 +42,11 @@ pub layer Runtime: operations.Tasks needs {
     }
 
     fn suite(args: Vec<str>) -> u8 {
-        if isolation.identify() != 0 { return 1 }
         suite(args)
     }
 
     fn target(args: Vec<str>) -> u8 {
-        if isolation.identify() != 0 { return 1 }
-        let kind = live.workspace.kind()
+        let kind = kind()
         match args[0] {
             "target-gates" => {
                 if (std.sys.Fs.exists("budget.txt") ?? false) && live.budget.run(["budget", "check"]) != 0 { return 1 }
@@ -133,23 +108,20 @@ priv fn kits(args: Vec<str>) -> u8 needs { std.sys.Fs, execution.Process, std.sy
 
 priv fn suite(args: Vec<str>) -> u8 needs {
     std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net,
-    execution.Linux, isolation.Environment, performance.Accounting,
+    execution.Linux, 
 } {
     match args[0] {
         "test:scripts" if args.len() == 1 => {
-            for command in ["test:workspace", "test:process", "test:portable", "test:cache", "test:discovery", "test:boundaries", "test:distribution", "test:analysis", "test:pins", "test:audit"] {
+            for command in ["test:process", "test:portable", "test:discovery", "test:boundaries", "test:analysis", "test:pins"] {
                 let status = invoke(".", [command.clone()])
                 if status != 0 { return status }
             }
             0
         }
-        "test:workspace" => live.workspace.fixtures(),
         "test:process" => execution.run(args),
         "test:portable" => live.portable.run(args),
         "test:boundaries" => live.bloodpolicy.run(args),
         "test:apply" => live.kitapply.run(args),
-        "test:distribution" => live.distribution.run(args),
-        "test:cache" => isolation.run(args),
         "test:discovery" => live.discovery.run(args),
         "test:budget" => live.budget.run(args),
         "test:inventory" => live.targets.inventory.run(args),
@@ -159,11 +131,18 @@ priv fn suite(args: Vec<str>) -> u8 needs {
         "test:pins" => pins.run(args),
         "test:pilot" => live.pilot.run(args),
         "test:lab" => live.studies.run(args),
-        "test:audit" => live.audit.run(args),
-        "test:performance" => performance.run(args),
         _ => {
             std.sys.Stdio.eprintln("unknown test suite: ${args[0]}")
             2
         }
     }
+}
+
+priv fn kind() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("workspace.blood") ?? false { return "blood" }
+    if std.sys.Fs.exists("pyproject.toml") ?? false { return "python" }
+    if std.sys.Fs.exists("Cargo.toml") ?? false { return "rust" }
+    if std.sys.Fs.exists("packages/domain") ?? false { return "alchemy" }
+    if std.sys.Fs.exists("package.json") ?? false { return "typescript" }
+    "repository"
 }

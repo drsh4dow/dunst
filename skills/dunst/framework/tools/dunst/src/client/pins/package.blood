@@ -1,9 +1,0 @@
-Package {
-    name: "pins"
-    caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net]
-    ffi: Ffi { symbols: [] }
-    deps: [
-        Dep { name: "execution", caps: [.Fs, .Process, .Stdio, .Clock], allow_ffi: true }
-        Dep { name: "regex", source: .Blood }
-    ]
-}

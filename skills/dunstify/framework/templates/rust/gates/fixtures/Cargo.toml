@@ -1,3 +1,0 @@
-[workspace]
-members = ["bans", "boundaries", "format", "tests", "types"]
-resolver = "3"
