@@ -5,9 +5,24 @@ priv fn repository(path: str) needs { std.sys.Fs, std.sys.Env, execution.Process
     let _ = bench.host.ok(path, ["git", "init", "-q"], [])?
 }
 
+priv fn commands(help: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for line in help.lines() {
+        if line.starts_with("  ") && !line.trim().is_empty() { names.push(std.text.split_whitespace(line)[0].clone()) }
+    }
+    names
+}
+
 priv fn refusals(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
     let repo = "$root/refuse"
     repository(repo)?
+    let help = bench.host.ok(repo, [bin.clone(), "--help"], [])?
+    bench.host.require(commands(help) == ["init", "prepare", "lint"] && help == bench.host.ok(repo, [bin.clone()], [])?, "unexpected default help\n$help")?
+    let advanced = bench.host.ok(repo, [bin.clone(), "help", "advanced"], [])?
+    bench.host.require(commands(advanced) == ["survey", "measure", "pin", "budget"], "unexpected advanced help\n$advanced")?
+    for name in ["dev", "check", "check:cold", "gates", "test", "verify-workspace", "kit", "install", "audit", "pilot", "lab", "test:pilot", "test:lab"] {
+        bench.host.refuse(repo, [bin.clone(), name.clone()], [], 2, "unknown command: $name")?
+    }
     let typescript: Vec<str> = [bin.clone(), "init", "--language", "typescript"]
     bench.host.refuse(repo, [bin.clone(), "init"], [], 1, "Choose one")?
     bench.host.refuse(repo, [bin.clone(), "init", "--language", "../scripts"], [], 2, "usage")?
@@ -67,10 +82,11 @@ priv fn listing(repo: str, bin: str, env: Vec<str>) needs { std.sys.Fs, std.sys.
     let done = bench.host.run(repo, [bin.clone(), "lint"], env)?
     bench.host.require(!std.sys.Fs.exists("$repo/ran-test")?, "lint executed scripts.test")?
     bench.host.require(done.code == 1 && done.err.contains("unsupported scripts.test"), "lint accepted a shell script\n${done.err}")?
-    bench.host.write(manifest, original)?
+    bench.host.write(manifest, original.replace("src/**/*.test.ts", "./src/links-api.test.ts"))?
     let suite = "$repo/src/links-api.test.ts"
     let source = bench.host.read(suite)?
     bench.host.write(suite, "throw new Error('lint loaded a test module');\n$source")?
     let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
     bench.host.write(suite, source)?
+    bench.host.write(manifest, original)?
 }
