@@ -1,6 +1,7 @@
 bench.kits.batched rule waves reject colliding paths, overlapping expectations and reused lines
 bench.pilot.captures both exit status and output
 bench.pilot.only editable source and new tests enter the reference tree
+bench.pilot.pilot shards cover every fixture and the starting pair exactly once
 bench.pilot.prompt substitution does not interpret quotes or nested placeholder text
 bench.pilot.pytest must report passes without skips, failures or an early exit
 bench.pilot.terse diagnostics retain every banned import

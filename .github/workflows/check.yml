@@ -260,6 +260,10 @@ jobs:
   pilot:
     needs: build
     if: needs.build.outputs.pilot != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -289,7 +293,7 @@ jobs:
           "$GITHUB_WORKSPACE/tools/dunst/dunst" init --language python
           "$GITHUB_WORKSPACE/tools/dunst/dunst" prepare
           echo "UV_CACHE_DIR=$(uv cache dir)" >> "$GITHUB_ENV"
-      - run: tools/dunst/dunst-bench test:pilot --out "$RUNNER_TEMP/pilot"
+      - run: tools/dunst/dunst-bench test:pilot --shard "${{ strategy.job-index }}/${{ strategy.job-total }}" --out "$RUNNER_TEMP/pilot"
 
   lab:
     needs: build
