@@ -1,6 +1,6 @@
 # Paired policy pilot
 
-Run `dunst lab analyze lab/evidence/policy.jsonl policy` from the checkout root after all assignments. `minimumEffect` is a preregistered absolute success-rate difference in [0, 1] (0.1 = ten percentage points). Run the synthetic checks with `dunst test:lab`; they are not evidence for a policy.
+Run `dunst-bench lab analyze lab/evidence/policy.jsonl policy` from the checkout root after all assignments. `minimumEffect` is a preregistered absolute success-rate difference in [0, 1] (0.1 = ten percentage points). Run the synthetic checks with `dunst-bench test:lab`; they are not evidence for a policy.
 
 ## Input contract
 

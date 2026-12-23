@@ -1,0 +1,66 @@
+namespace bench.kits
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Case {
+    name: str,
+    edits: Vec<Edit>,
+    expect: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Edit {
+    path: str,
+    @std.Json(default) text: Option<str>,
+    @std.Json(default) append: Option<str>,
+    @std.Json(default) find: Option<str>,
+    @std.Json(default) replace: str,
+    @std.Json(default) files: u64,
+    @std.Json(default) bytes: u64,
+    @std.Json(default) remove: bool,
+}
+
+priv fn plant(repo: str, edit: Edit) needs { std.sys.Fs } fails { std.sys.IoError, bench.host.Failed } {
+    let file = "$repo/${edit.path}"
+    if edit.remove {
+        std.sys.Fs.remove(file)?
+        return
+    }
+    for i in 0..edit.files { bench.host.write("$file/entry_$i.txt", "")? }
+    if edit.files > 0 { return }
+    let text = if edit.bytes > 0 { std.text.repeat("x", edit.bytes) }
+    else if edit.append is .Some(tail) { "${bench.host.read(file)?}$tail" }
+    else if edit.find is .Some(old) {
+        let source = bench.host.read(file)?
+        bench.host.require(source.contains(old), "${edit.path} lacks '$old'. Update the case")?
+        source.replace(old, edit.replace)
+    } else { (edit.text ?? "").clone() }
+    bench.host.write(file, text)?
+}
+
+priv fn rules(repo: str, language: str, bin: str, env: Vec<str>)
+needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let path = "tools/dunst/cases/$language.json"
+    let cases: Vec<Case> = std.json.decode(bench.host.read(path)?) ?? fail bench.host.Failed { reason: "$path is unreadable" }
+    let _ = bench.host.ok(repo, ["git", "add", "-A"], env)?
+    let _ = bench.host.ok(repo, ["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-qm", "kit"], env)?
+    let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
+    std.sys.Stdio.write_out("$language\taccept\tclean sample\n")?
+    let missed: u64 = 0
+    for item in cases {
+        for edit in item.edits { plant(repo, edit)? }
+        let done = bench.host.run(repo, [bin.clone(), "lint"], env)?
+        let hit = done.err.lines().filter { line => line.contains(item.expect) }
+        if done.code == 1 && !hit.is_empty() {
+            std.sys.Stdio.write_out("$language\treject\t${item.name}\t${hit[0]}\n")?
+        } else {
+            missed += 1
+            std.sys.Stdio.write_out("$language\tMISS\t${item.name}\texpected '${item.expect}', exit ${done.code}\n${done.err}\n")?
+        }
+        let _ = bench.host.ok(repo, ["git", "reset", "-q", "--hard"], env)?
+        let _ = bench.host.ok(repo, ["git", "clean", "-fdq"], env)?
+    }
+    let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
+    bench.host.require(missed == 0, "$language: $missed of ${cases.len()} mistakes were accepted")?
+}

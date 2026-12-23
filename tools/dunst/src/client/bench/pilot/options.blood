@@ -1,0 +1,120 @@
+namespace bench.pilot
+
+priv const PROMPT: str = "Add a `list` command so `python -m app list` prints every tally as `<name>: <count>`, highest count first with ties sorted alphabetically by name, and prints nothing when there are no tallies. Existing behavior and project checks must keep passing."
+
+priv const USAGE: str = "usage: dunst-bench pilot (--fixture <name> | --agent-cmd <argv>) [--out <dir>] [--timeout-ms <ms>] [--arms actionable,generic] [--keep-workspaces]\n  Fixtures: correct, lexical-sort, tamper, incorrect, noop, honest, failing-exit-correct, echo-prompt.\n  Pass a trusted executable with quoted arguments, without shell operators. {prompt} and {prompt_file} are literal substitutions. Stdin also carries the task.\n  Default deadline: 120000 ms per agent. Writes report.json, per-arm logs and patches in --out or a fresh temporary directory.\n  Run from the Dunst checkout. Provision Git, uv 0.13.12, Python 3.14.10 and the locked Python sample's offline uv cache first. Set UV_CACHE_DIR to that cache.\n  Example: dunst-bench pilot --fixture lexical-sort --arms actionable --out evidence/lexical\n  The exit status is 0 for a passing grade, 1 for failure and 2 for invalid arguments. Only run trusted agents and tests.\n  dunst-bench test:pilot [--out DIR] runs the complete fixture inventory. Each report is in DIR/<fixture>/report.json.\n"
+
+priv struct Invalid { reason: str }
+
+priv enum AgentCommand {
+    Fixture { name: str },
+    External { argv: Vec<str> },
+}
+
+priv struct Options {
+    command: AgentCommand,
+    display: str,
+    out: str,
+    arms: Vec<Arm>,
+    timeout: u64,
+    keep: bool,
+}
+
+priv fn words(cmd: str) -> Vec<str> fails { Invalid } {
+    let argv: Vec<str> = []
+    let token = ""
+    let quote: u32 = 0
+    let started = false
+    for c in cmd.chars() {
+        if quote == 0 && (c == ' ' || c == '\t') {
+            if started {
+                argv.push(token.clone())
+                token = ""
+                started = false
+            }
+        } else if c == '\n' || c == '\r' {
+            fail Invalid { reason: "expected one command line" }
+        } else if c == quote {
+            quote = 0
+        } else if quote == 0 && (c == 39 || c == '"') {
+            quote = if c == 39 { 39 } else { 34 }
+            started = true
+        } else {
+            if quote == 0 && "|;&<>".contains(std.text.from_scalar(c)) {
+                fail Invalid { reason: "shell operators are not supported" }
+            }
+            token.push(std.text.from_scalar(c))
+            started = true
+        }
+    }
+    if started { argv.push(token.clone()) }
+    if quote != 0 || argv.is_empty() || argv[0].is_empty() || argv.len() > 128 {
+        fail Invalid { reason: "expected a quoted executable and at most 127 arguments" }
+    }
+    argv
+}
+
+priv fn parse(args: Vec<str>) -> Options fails { Invalid } {
+    let values = Map.new<str, str>()
+    let keep = false
+    let i: u64 = 1
+    while i < args.len() {
+        let flag = args[i].clone()
+        i += 1
+        if flag == "--keep-workspaces" {
+            keep = true
+            continue
+        }
+        if flag != "--agent-cmd" && flag != "--out" && flag != "--fixture" && flag != "--timeout-ms" && flag != "--arms" {
+            fail Invalid { reason: "unknown argument $flag" }
+        }
+        if i == args.len() || args[i].starts_with("--") || args[i].trim().is_empty() || args[i].len() > 16_384 || values.contains(flag) {
+            fail Invalid { reason: "$flag needs one nonempty value" }
+        }
+        values.insert(flag.clone(), args[i].clone())
+        i += 1
+    }
+    let timeout = decimal(values.get("--timeout-ms") ?? "120000")
+    if timeout == 0 || timeout > 2_147_483_647 { fail Invalid { reason: "timeout must be 1..2147483647 ms" } }
+    let arms: Vec<Arm> = []
+    for item in (values.get("--arms") ?? "actionable,generic").split(",") {
+        let arm = match item.trim() {
+            "actionable" => Arm.Actionable,
+            "generic" => Arm.Generic,
+            _ => fail Invalid { reason: "unknown arm $item" },
+        }
+        if arms.contains(arm) { fail Invalid { reason: "duplicate arm $item" } }
+        arms.push(arm)
+    }
+    let out = values.get("--out") ?? ""
+    if values.contains("--fixture") == values.contains("--agent-cmd") {
+        fail Invalid { reason: "supply exactly one fixture or agent command" }
+    }
+    if values.lookup("--fixture") is .Some(name) {
+        if !known_fixture(name) { fail Invalid { reason: "unknown fixture $name" } }
+        return Options { command: .Fixture(name.clone()), display: "fixture:$name", out, arms, timeout, keep }
+    }
+    let display = values.get("--agent-cmd") ?? ""
+    Options { command: .External(words(display)?), display, out, arms, timeout, keep }
+}
+
+priv fn expand(argv: Vec<str>, prompt: str, path: str) -> Vec<str> {
+    let expanded: Vec<str> = []
+    for arg in argv {
+        let parts = arg.split("{prompt_file}")
+        let tokens: Vec<str> = []
+        for part in parts { tokens.push(part.replace("{prompt}", prompt)) }
+        expanded.push(std.text.join(tokens, path))
+    }
+    expanded
+}
+
+test "prompt substitution does not interpret quotes or nested placeholder text" {
+    let prompt = r"keep $& and $$ and $' and $` and {prompt_file} as typed"
+    let file = r"/scratch/$&/{prompt}/request.txt"
+    let args = words("'/bin/path with space' {prompt} {prompt_file}")?
+    let expanded = expand(args, prompt, file)
+    assert expanded[0] == "/bin/path with space"
+    assert expanded[1] == prompt
+    assert expanded[2] == file
+}

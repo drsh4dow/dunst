@@ -20,5 +20,7 @@
 	{"name":"removed suite","edits":[{"path":"src/links-api.test.ts","remove":true}],"expect":"src/links-api.test.ts does not run"},
 	{"name":"suite without node:test","edits":[{"path":"src/links-api.test.ts","text":"export {};\n"}],"expect":"src/links-api.test.ts does not run"},
 	{"name":"focused test","edits":[{"path":"src/links-api.test.ts","append":"await test.only(\"one\", () => {});\n"}],"expect":"narrowed Node tests"},
-	{"name":"skipped test","edits":[{"path":"src/links-api.test.ts","append":"await test(\"one\", { skip: true }, () => {});\n"}],"expect":"narrowed Node tests"}
+	{"name":"skipped test","edits":[{"path":"src/links-api.test.ts","append":"await test(\"one\", { skip: true }, () => {});\n"}],"expect":"narrowed Node tests"},
+	{"name":"expired ownership exemption","edits":[{"path":"ownership.ts","find":"links.json retains its on-disk key order until ","replace":"links.json retains its on-disk key order until 2020-01-01, was "}],"expect":"expired on 2020-01-01"},
+	{"name":"unfilled placeholder","edits":[{"path":"ownership.ts","find":"client: \"http-server\"","replace":"client: \"<fill-server-owner>\""}],"expect":"Replace <fill-...>"}
 ]

@@ -1,0 +1,91 @@
+namespace bench.studies
+
+priv fn check_evolution() needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+    let main = "src/app/__main__.py"
+    let helper = "src/app/extra.py"
+    let initial = one_file(main, .Some("x = 1\n"))
+    let files = one_file(main, .Some("x = 2\n"))
+    files.insert(helper.clone(), "def extra(x):\n    return service.run(x)\n")
+    let first = Step {
+        task: "first", initial: initial.clone(), files: files.clone(), changed: [main.clone(), helper.clone()],
+        success: true, violations: [], regressions: 0, probes: 4, duration: 30.0, verification: 5.0,
+        cost: .Some(0.25), input: .Some(100), output: .Some(10),
+    }
+    let rejected = first.clone()
+    rejected.task = "failed"
+    rejected.initial = files.clone()
+    rejected.files = one_file(main, .Some("pass  # noqa\n"))
+    rejected.success = false
+    rejected.violations.push("boundary")
+    rejected.regressions = 2
+    rejected.probes = 8
+    let last = first.clone()
+    last.task = "last"
+    last.initial = files.clone()
+    last.files.insert(main.clone(), "x = 3\ny = 4\n")
+    last.changed = [main.clone()]
+    last.probes = 10
+    let history = evolution([first.clone(), rejected.clone(), last.clone()])?
+    let final_state = history[2]
+    require(history[0].source == history[1].source && history[1].retouched.is_empty() && final_state.retouched == [main.clone()] &&
+        final_state.successes == 2 && final_state.input == .Some(300.0) && final_state.output == .Some(30.0) &&
+        final_state.cost == .Some(0.75) && final_state.probeCount == 22 && final_state.regressions == 2 &&
+        final_state.durationMs == 90.0 && final_state.verificationMs == 15.0 && final_state.violations == 1 &&
+        final_state.stepsWithRegression == 1 && final_state.source.lines == 4 && final_state.source.thinForwarders == .Some(1) &&
+        final_state.obsoleteRemoval.is_none(), "failed edits landed or budget accounting changed")?
+    let show = first.clone()
+    show.task = "show"
+    let retire = last.clone()
+    retire.task = "retire-show"
+    let retired = evolution([show.clone(), retire.clone()])?
+    require(retired[1].obsoleteRemoval == .Some(true), "retirement not measured")?
+    retire.success = false
+    let missed = evolution([show.clone(), retire.clone()])?
+    let absent = evolution([first.clone(), retire.clone()])?
+    require(missed[1].obsoleteRemoval == .Some(false) && absent[1].obsoleteRemoval.is_none(), "absent feature counted as retirement")?
+    let refusal = first.clone()
+    refusal.task = "conflict"
+    refusal.initial = files.clone()
+    refusal.changed.clear()
+    let refused = evolution([first.clone(), refusal.clone()])?
+    require(refused[1].successes == 2 && refused[0].source == refused[1].source && refused[1].retouched.is_empty(), "refusal changed source")?
+    for invalid in ["leak", "lost", "duplicate", "violations", "regressions", "probe", "cost", "verification", "input"] {
+        let step = last.clone()
+        match invalid {
+            "leak" => step.initial = rejected.files.clone(),
+            "lost" => step.initial = initial.clone(),
+            "duplicate" => step.changed.push(main.clone()),
+            "violations" => step.violations.push("edge"),
+            "regressions" => step.regressions = 1,
+            "probe" => { step.success = false; step.regressions = 11 },
+            "cost" => step.cost = .Some(-1.0),
+            "input" => step.input = .Some(9007199254740992),
+            _ => step.verification = -1.0,
+        }
+        let result = try validate_step(step, files)
+        require(result is .Err(_), "roadmap accepted $invalid")?
+    }
+    for path in ["tests/test_tally.py", "src/../tests/test_tally.py", "size-limits.txt"] {
+        let step = first.clone()
+        step.changed = [path.clone()]
+        step.files = initial.clone()
+        step.files.insert(path.clone(), "")
+        let result = try validate_step(step, initial)
+        require(result is .Err(_), "roadmap protected path accepted")?
+    }
+    rejected.cost = .None
+    rejected.output = .None
+    last.cost = .Some(0.0)
+    let partial = evolution([rejected.clone(), last.clone()])?
+    require(partial[0].successes == 0 && partial[1].cost.is_none() && partial[1].output.is_none() &&
+        partial[1].input == .Some(200.0), "roadmap telemetry lost unknowns")?
+    let block = "def pair(a, b):\n    return mod.run(a, b)\nvalue = '# noqa'\n"
+    let copy = one_file(main, .Some("$block# type: ignore\n"))
+    copy.insert(helper.clone(), "${block}def swapped(a, b): return mod.run(b, a)\ndef edited(a): return mod.run(a + 1)\n")
+    let metrics = signals(copy)?
+    require(metrics.duplicateTriples == 1 && metrics.thinForwarders == .Some(2) && metrics.suppressionComments == .Some(1), "source signals changed: ${std.json.encode(metrics)}")?
+    let broken = one_file(main, .Some("raise SystemExit(1)\n"))
+    broken.insert(helper.clone(), "def (")
+    let unknown = signals(broken)?
+    require(unknown.unparsed == [helper.clone()] && unknown.thinForwarders.is_none() && unknown.suppressionComments.is_none(), "unparsed source counted as zero")?
+}

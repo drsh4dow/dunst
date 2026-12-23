@@ -1,0 +1,94 @@
+namespace bench.migration
+
+priv fn git(repo: str, args: Vec<str>) -> str needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let argv: Vec<str> = ["git"]
+    argv.append_cloned(args)
+    bench.host.ok(repo, argv, GIT)?
+}
+
+priv const GIT: Vec<str> = ["GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"]
+
+priv fn field(doc: std.json.Value, key: str) -> std.json.Value { doc.get(key) ?? .Null }
+
+priv fn json(source: str, site: str) -> std.json.Value fails { bench.host.Failed } {
+    std.json.Value.parse(source) ?? fail bench.host.Failed { reason: "invalid JSON from $site" }
+}
+
+priv fn strings(value: std.json.Value) -> Vec<str> {
+    let items: Vec<str> = []
+    for i in 0..value.len() {
+        if (value.at(i) ?? .Null).as_str() is .Some(item) { items.push(item.clone()) }
+    }
+    items
+}
+
+priv fn repo_at(root: str, name: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = "$root/$name"
+    std.sys.Fs.make_dir_all(repo)?
+    let _ = git(repo, ["init", "-q", "-b", "main"])?
+    repo
+}
+
+priv fn commit(repo: str, days: u64, subject: str) needs { execution.Process, std.sys.Env, std.sys.Clock } fails { bench.host.Failed } {
+    let _ = git(repo, ["add", "-A"])?
+    let date = "${std.sys.Clock.wall().ns / 1000000000 - days.to_i64() * 86400} +0000"
+    let env: Vec<str> = ["GIT_AUTHOR_DATE=$date", "GIT_COMMITTER_DATE=$date"]
+    env.append_cloned(GIT)
+    let argv: Vec<str> = ["git", "-c", "user.name=test", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-qm", subject.clone()]
+    let _ = bench.host.ok(repo, argv, env)?
+}
+
+priv fn invoke(root: str, args: Vec<str>, code: u64) -> bench.host.Output needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let argv: Vec<str> = [bench.host.dunst()]
+    argv.append_cloned(args)
+    let run = bench.host.run(root, argv, ["DUNST=$root", "TMPDIR=$root/tmp"])?
+    bench.host.require(run.code == code, "${std.text.join(args, " ")} expected $code, got ${run.code}: ${run.err}")?
+    run
+}
+
+priv fn report(root: str, args: Vec<str>) -> std.json.Value needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let result = invoke(root, args, 0)?
+    json(result.out, args[0])?
+}
+
+priv fn refusal(root: str, args: Vec<str>, code: u64, detail: str) needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let result = invoke(root, args, code)?
+    bench.host.require(result.out.is_empty() && result.err.contains(detail), "expected no report and '$detail': ${result.err}")?
+}
+
+priv fn matches(actual: std.json.Value, expected: std.json.Value, site: str) fails { bench.host.Failed } {
+    if expected is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let key = keys[i].clone()
+            bench.host.require(actual.get_view(key).is_some(), "$site missing $key")?
+            matches(field(actual, key), values[i], "$site.$key")?
+        }
+    } else if expected.is_array() {
+        bench.host.require(actual.is_array() && actual.len() == expected.len(), "$site expected ${expected.encode()}, got ${actual.encode()}")?
+        for i in 0..expected.len() {
+            matches(actual.at(i) ?? .Null, expected.at(i) ?? .Null, "$site[$i]")?
+        }
+    } else if expected.is_number() {
+        bench.host.require(actual.as_f64() == expected.as_f64(), "$site expected ${expected.encode()}, got ${actual.encode()}")?
+    } else {
+        bench.host.require(actual == expected, "$site expected ${expected.encode()}, got ${actual.encode()}")?
+    }
+}
+
+priv fn expect_json(actual: std.json.Value, expected: str, site: str) fails { bench.host.Failed } {
+    matches(actual, json(expected, site)?, site)?
+}
+
+priv fn analysis(root: str) needs { std.sys.Env, execution.Process, std.sys.Fs, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$root/tmp")?
+    verify_waves(root)?
+    verify_ts(root)?
+    verify_python(root)?
+    verify_mixed(root)?
+    verify_graph(root)?
+    verify_workspace(root)?
+    verify_history(root)?
+    verify_errors(root)?
+    verify_ceiling(root)?
+    verify_checkpoint(root)?
+}

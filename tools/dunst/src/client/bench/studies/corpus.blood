@@ -1,0 +1,90 @@
+namespace bench.studies
+
+priv fn frozen_arms(box: Provider, language: str, task: str, checks: Vec<Probe>, regressions: Vec<Probe>)
+needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+    require(!checks.is_empty() && !regressions.is_empty(), "empty corpus task $task")?
+    let a = grade_files(box, language, sources(language, "conventional")?, checks, regressions)?
+    let b = grade_files(box, language, sources(language, "dunst")?, checks, regressions)?
+    require(!a.regression && !b.regression && a.observations == b.observations, "$task: starting arms differ or failed regressions")?
+    require(a.behavior == (task == "hours-project"), "$task: no measurable change")?
+}
+
+priv fn ports(box: Provider, language: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    let rust = language == "rust"
+    let tasks: Vec<str> = if rust { ["hours-project", "hours-csv", "hours-selection"] } else { ["stock-sellout", "stock-shortages", "stock-dock"] }
+    for task in tasks {
+        let checks = if rust { hours_checks(task) } else { stock_checks(task) }
+        let regressions = if rust { hours_regressions(task) } else { stock_regressions(task) }
+        frozen_arms(box, language, task, checks, regressions)?
+        for arm in ["conventional", "dunst"] {
+            let base = sources(language, arm)?
+            if rust { require(!structure(base, task), "starting arm already satisfies $task")? }
+            for mutant in [false, true] {
+                let files = if rust { solve_hours(base, task, mutant)? } else { solve_stock(base, task, mutant)? }
+                if arm == "dunst" { layout(files, language)? }
+                require(structure(files, task), "missing structural change for $task/$arm")?
+                let grade = grade_files(box, language, files, checks, regressions)?
+                require(grade.behavior != mutant && !grade.regression, "$task/$arm: wrong behavior or regression grade, mutant=$mutant")?
+            }
+        }
+        std.sys.Stdio.write_out("$task: both frozen arms, solutions, compiling mutants and regressions passed\n")?
+    }
+}
+
+priv fn tally_mutants(box: Provider, files: Map<str, str>, layered: bool)
+needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+    let main = "src/app/__main__.py"
+    let list = if layered { "src/app/features/list/_command.py" } else { "src/app/commands.py" }
+    let show = if layered { "src/app/features/show/_command.py" } else { "src/app/commands.py" }
+    let store = if layered { "src/app/client/tallies/_store.py" } else { "src/app/store.py" }
+    let client = if layered { "app.client.tallies" } else { "app.store" }
+    let edits: Vec<(str, str, str, str)> = [
+        ("list", list.clone(), "read().items(), key=lambda row: (-row[1], row[0])", "sorted(read().items()), key=lambda row: str(row[1]), reverse=True"),
+        ("list", list.clone(), "(-row[1], row[0])", "-row[1]"),
+        ("list", main.clone(), "if output: print(output)", "print(output)"),
+        ("list", main.clone(), "usage:", "unknown command:"),
+        ("list", store.clone(), "    lines =", "    Path('backup.txt').touch()\n    lines ="),
+        ("show", show.clone(), "    return f\"{name}: {read().get(name, 0)}\"", "    from $client import add_tally\n    return f\"{name}: {add_tally(name) - 1}\""),
+        ("reset", store.clone(), "del rows[name]", "rows[name] = 0"),
+    ]
+    for (task, path, from, to) in edits {
+        let mutant = files.clone()
+        change(mut mutant, path, from, to)?
+        if layered { layout(mutant, "python")? }
+        let grade = grade_files(box, "python", mutant, tallies(task), [])?
+        require(grade.status && !grade.behavior, "$task: mutant did not fail behavior with expected status")?
+    }
+}
+
+priv fn python_corpus(box: Provider) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    let tasks: Vec<str> = ["list", "show", "reset"]
+    for task in tasks { frozen_arms(box, "python", task, tallies(task), tallies("tally"))? }
+    for arm in ["conventional", "dunst"] {
+        let base = sources("python", arm)?
+        let variants: Vec<Vec<str>> = [["list"], ["show"], ["reset"], ["show", "reset"], ["list", "reset"], ["list", "show"], tasks.clone()]
+        for ids in variants {
+            let files = solve_tallies(base, ids)?
+            if arm == "dunst" { layout(files, "python")? }
+            let checks: Vec<Probe> = []
+            for task in ids {
+                for p in tallies(task) { checks.push(p.clone()) }
+            }
+            let grade = grade_files(box, "python", files, checks, tallies("tally"))?
+            require(grade.behavior && !grade.regression, "$arm: wrong solution grade for ${std.text.join(ids,",")}")?
+            if ids.len() == 3 { tally_mutants(box, files, arm == "dunst")? }
+        }
+        let retired = solve_tallies(base, ["list", "reset"])?
+        require(structure(retired, "retire-show"), "obsolete implementation retained")?
+        let grade = grade_files(box, "python", retired, tallies("retire-show"), tallies("tally"))?
+        require(grade.behavior && !grade.regression, "$arm: retired command regression")?
+        std.sys.Stdio.write_out("python/$arm: independent and cumulative tasks, skipped steps, seven mutants and retirement passed\n")?
+    }
+}
+
+priv fn corpus(box: Provider, language: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    match language {
+        "python" => python_corpus(box)?,
+        "typescript" | "rust" => ports(box, language)?,
+        _ => fail Refused { reason: "name python, typescript or rust" },
+    }
+}

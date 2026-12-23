@@ -1,0 +1,99 @@
+namespace bench.migration
+
+priv fn verify_workspace(root: str) needs { std.sys.Env, execution.Process, std.sys.Fs, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "inventory")?
+    let code = "export const tax = (amount: number) => amount / 10;\n"
+    bench.host.write("$repo/package.json", r#"{"workspaces":["packages/*"],"scripts":{"gates":"true"}}"#)?
+    bench.host.write("$repo/packages/app/package.json", r#"{"name":"app","dependencies":{"core":"*"}}"#)?
+    bench.host.write("$repo/packages/core/package.json", r#"{"name":"core"}"#)?
+    bench.host.write("$repo/outside/package.json", r#"{"name":"unregistered"}"#)?
+    bench.host.write("$repo/src/app/index.ts", code)?
+    bench.host.write("$repo/src/core/index.ts", code)?
+    bench.host.write("$repo/tests/app.test.ts", code)?
+    bench.host.write("$repo/Cargo.toml", "[package]\nname = \"example\"\nrust-version = \"1.81\"\n[dependencies]\nserde = \"1\"\n")?
+    bench.host.write("$repo/pyproject.toml", "[project]\nname = \"cli\"\nrequires-python = \">=3.12\"\n[project.scripts]\nstart = \"cli:main\"\n")?
+    bench.host.write("$repo/Makefile", "gates:\n\ttrue\n")?
+    commit(repo, 0, "inventory")?
+    let args: Vec<str> = ["measure", repo.clone(), "--root", "src", "--root", "tests"]
+    let first = report(root, args)?
+    bench.host.require(first == report(root, args)?, "identical inventory on repeat")?
+    let rev = field(first, "revision")
+    bench.host.require(field(rev, "clean").as_bool() == .Some(true) && (field(rev, "commit").as_str() ?? "").len() == 40, "clean commit")?
+    let inv = field(first, "inventory")
+    expect_json(inv, r#"{"sourceRoots":["src"],"testRoots":["tests"],"duplicateCandidates":[["src/app/index.ts","src/core/index.ts"]],"workspace":{"packages":[{"versions":"1.81","dependencies":["serde"]},{"name":"unregistered","memberOf":[]},{"commands":["gates"]},{"name":"app","dependencies":["core"],"memberOf":["package.json"]},{"name":"core","memberOf":["package.json"]},{"commands":["start"],"versions":">=3.12"}],"recipes":[{"path":"Makefile","commands":["gates"]}]}}"#, "manifest inventory")?
+    let tools = field(inv, "tools")
+    let found = false
+    for i in 0..tools.len() {
+        let tool = tools.at(i) ?? .Null
+        if field(tool, "name").as_str() == .Some("blood") {
+            found = field(tool, "version").as_str() == .Some("blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)")
+        }
+    }
+    bench.host.require(found, "Blood tool pin")?
+    bench.host.write("$repo/pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n  - '!packages/core'\n")?
+    let pnpm = field(field(report(root, args)?, "inventory"), "workspace")
+    expect_json(pnpm, r#"{"packages":[{},{},{},{"memberOf":["package.json"]},{"memberOf":[]},{}],"configs":["pnpm-workspace.yaml"]}"#, "pnpm exclusions")?
+}
+
+priv fn verify_history(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "history")?
+    bench.host.write("$repo/src/a.ts", "export const a = 0;\n")?
+    commit(repo, 40, "fix: an old pull request (#3)")?
+    bench.host.write("$repo/src/a.ts", "export const a = 1;\n")?
+    commit(repo, 5, "feat: a squashed pull request (#8)")?
+    bench.host.write("$repo/src/a.ts", "export const a = 2;\n")?
+    commit(repo, 4, "chore: tidy")?
+    bench.host.write("$repo/src/a.ts", "export const a = 3;\n")?
+    commit(repo, 3, "revert: drop the tidy")?
+    let _ = git(repo, ["checkout", "-qb", "side"])?
+    bench.host.write("$repo/src/b.ts", "export const b = 1;\n")?
+    commit(repo, 2, "Revert \"feat: a squashed pull request\"")?
+    bench.host.write("$repo/src/b.ts", "export const b = 2;\n")?
+    commit(repo, 2, "feat: a step on the side branch (#5)")?
+    let _ = git(repo, ["checkout", "-q", "main"])?
+    let _ = git(repo, ["-c", "user.name=test", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "Merge pull request #9 from me/side", "side"])?
+    expect_json(report(root, ["measure", repo])?, r#"{"copyLoad":{"mergedPrs30d":2,"reverts30d":2}}"#, "history")?
+}
+
+priv fn verify_errors(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
+    let broken = repo_at(root, "broken")?
+    bench.host.write("$broken/src/bad.py", "def broken(:\n")?
+    refusal(root, ["measure", broken], 1, "cannot parse the Python in src/bad.py")?
+    let bad = repo_at(root, "partial")?
+    bench.host.write("$bad/src/ok.ts", "export const a = 1;\n")?
+    bench.host.write("$bad/src/x.ts", "export const x = ;\n")?
+    refusal(root, ["measure", bad], 1, "cannot scan the imports of src/x.ts")?
+    let repo = repo_at(root, "runs")?
+    bench.host.write("$repo/src/app.ts", "export const app = 1;\n")?
+    let result = invoke(root, ["measure", repo.clone(), "--run", "getent initgroups", "--run", "true"], 1)?
+    expect_json(json(result.out, "runs")?, r#"{"runs":[{"command":"getent initgroups","exitCode":3},{"command":"true","exitCode":0}]}"#, "ordered runs")?
+    refusal(root, ["measure", repo.clone(), "--root", "srcc"], 2, "srcc is not a folder")?
+    refusal(root, ["measure", "$root/missing"], 2, "usage:")?
+    refusal(root, ["measure", repo.clone(), "--run", "sh"], 1, "direct target command")?
+    commit(repo, 0, "clean")?
+    refusal(root, ["measure", repo, "--run", "git mv src/app.ts src/changed.ts"], 1, "Repository changed during measurement")?
+}
+
+priv fn verify_ceiling(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { bench.host.Failed, std.sys.IoError } {
+    let cfg = "$root/ceiling"
+    let repo = repo_at(root, "lint")?
+    bench.host.write("$cfg/package.json", r#"{"private":true,"devDependencies":{"oxlint":"1.96.0"}}"#)?
+    bench.host.write("$cfg/.oxlintrc.json", r#"{"rules":{"eslint/no-debugger":"error"}}"#)?
+    bench.host.write("$repo/src/debug.ts", "debugger;\nexport const d = 1;\ndebugger;\n")?
+    expect_json(report(root, ["measure", repo.clone(), "--ceiling", cfg.clone()])?, r#"{"ruleCounts":{"eslint(no-debugger)":2},"unstableRules":[]}"#, "lint counts")?
+    bench.host.require(std.sys.Fs.list("$root/tmp")?.is_empty(), "scratch cleanup")?
+    let kit = std.sys.Fs.resolve("templates/typescript")?
+    expect_json(report(root, ["measure", repo.clone(), "--ceiling", kit.clone()])?, r#"{"ruleCounts":{"eslint(no-debugger)":2}}"#, "shipped ceiling")?
+    bench.host.write("$cfg/package.json", r#"{"private":true,"devDependencies":{"oxlint":"1.92.0"}}"#)?
+    refusal(root, ["measure", repo.clone(), "--ceiling", cfg.clone()], 1, "Unpinned ceiling")?
+    bench.host.write("$cfg/package.json", bench.host.read("$kit/package.json")?)?
+    bench.host.write("$cfg/ceiling.json", bench.host.read("$kit/ceiling.json")?.replace("index.js", "unknown.js"))?
+    refusal(root, ["measure", repo.clone(), "--ceiling", cfg.clone()], 1, "Unreviewed plugins")?
+    std.sys.Fs.remove("$cfg/ceiling.json")?
+    let typed = repo_at(root, "typed")?
+    bench.host.write("$cfg/package.json", r#"{"private":true,"devDependencies":{"oxlint":"1.96.0","oxlint-tsgolint":"7.0.2009"}}"#)?
+    bench.host.write("$cfg/.oxlintrc.json", r#"{"options":{"typeAware":true},"rules":{"typescript/no-floating-promises":"error"}}"#)?
+    bench.host.write("$typed/tsconfig.json", r#"{"compilerOptions":{"strict":true},"include":["src"]}"#)?
+    bench.host.write("$typed/src/floating.ts", "Promise.resolve(1);\n")?
+    expect_json(report(root, ["measure", typed, "--ceiling", cfg])?, r#"{"ruleCounts":{"typescript(no-floating-promises)":1}}"#, "type-aware lint counts")?
+}

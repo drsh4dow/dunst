@@ -1,0 +1,93 @@
+namespace bench.migration
+
+priv fn ts_lines(count: u64, first: str) -> str {
+    let text = first.clone()
+    let lines = if first.is_empty() { count } else { count - 1 }
+    for i in 0..lines { text.push("export const v$i = $i;\n") }
+    text
+}
+
+priv fn verify_ts(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "ts")?
+    let src = "$repo/src"
+    bench.host.write("$repo/package.json", r##"{"imports":{"#src/*":"./src/*"}}"##)?
+    bench.host.write("$src/store/db.ts", ts_lines(4, "import { v0 } from \"./cache\";\n"))?
+    bench.host.write("$src/store/cache.ts", ts_lines(3, ""))?
+    commit(repo, 100, "old")?
+    bench.host.write("$repo/.gitignore", "src/generated/\n")?
+    bench.host.write("$repo/.gitattributes", "src/schema.json linguist-generated\nsrc/api.json linguist-generated=true\nsrc/marked.txt binary\n")?
+    bench.host.write("$src/index.ts", ts_lines(5, "import { v0 } from \"./app\";\n"))?
+    let aliased = "import { v0 } from \"#src/store/db\";\n"
+    bench.host.write("$src/app.ts", ts_lines(7, aliased))?
+    bench.host.write("$src/app.test.ts", ts_lines(9, "import { v0 } from \"./index\";\n"))?
+    let shell = "export const s = \"\";\n"
+    let fill = std.text.repeat("a", 20000 - shell.len())
+    bench.host.write("$src/big.ts", "export const s = \"${fill}a\";\n")?
+    bench.host.write("$src/limit.ts", "export const s = \"$fill\";\n")?
+    let big = std.text.repeat("a", 30000)
+    for name in ["bun.lock", "marked.txt", "schema.json", "api.json"] { bench.host.write("$src/$name", big)? }
+    bench.host.write("$src/logo.png", "\0$big")?
+    for i in 0..30 {
+        for dir in ["wide", "full", "generated"] {
+            if (dir == "wide" && i >= 21) || (dir == "full" && i >= 20) { continue }
+            bench.host.write("$src/$dir/f$i.ts", "export const f = 1;\n")?
+        }
+    }
+    commit(repo, 0, "files")?
+    bench.host.write("$src/app.ts", ts_lines(8, aliased))?
+    commit(repo, 2, "app")?
+    let result = report(root, ["measure", repo])?
+    expect_json(result, r#"{"roots":["src"],"sourceLines":63,"commits90d":2,"modules":[{"path":"src/wide","lines":21,"files":21,"commits90d":1},{"path":"src/full","lines":20,"files":20,"commits90d":1},{"path":"src/app.ts","lines":8,"files":1,"commits90d":2},{"path":"src/store","lines":7,"files":2,"commits90d":0},{"path":"src/index.ts","lines":5,"files":1,"commits90d":1},{"path":"src/big.ts","lines":1,"files":1,"commits90d":1},{"path":"src/limit.ts","lines":1,"files":1,"commits90d":1}]}"#, "ts modules")?
+    expect_json(result, r#"{"importEdges":[{"from":"src/app.ts","to":"src/store","imports":1},{"from":"src/index.ts","to":"src/app.ts","imports":1}],"importCycles":[],"copyLoad":{"testLines":9,"testLinesPerSourceLine":0.14,"proseLines":0},"filesOver5000Tokens":[{"path":"src/big.ts","tokens":5001}],"foldersOver20":[{"path":"src/wide","entries":21}],"ruleCounts":null,"unstableRules":[],"runs":[]}"#, "ts edges and thresholds")?
+}
+
+priv fn verify_python(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "python")?
+    let src = "$repo/src/app"
+    bench.host.write("$src/__init__.py", "")?
+    bench.host.write("$src/main.py", "\"\"\"Entry point.\n\nRun import app.cli to start.\n\"\"\"\n# Wire the app together.\nimport os\nimport app.core.models\nimport app.api as api, json\nfrom app import util  # the helpers\n")?
+    bench.host.write("$src/api/__init__.py", "from app.core import (\n    models,\n    base,\n)\n")?
+    bench.host.write("$src/api/routes.py", "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from app.util import helper\n\n\ndef handler():\n    \"\"\"Handle a request.\"\"\"\n    from .. import util\n    from app import main\n    return main, util\n")?
+    bench.host.write("$src/core/__init__.py", "from .models import Model\n")?
+    bench.host.write("$src/core/models.py", "from ..util import helper\nfrom . import base\n\n\nclass Model:\n    \"\"\"A model.\"\"\"\n\n    # The id.\n    id = helper()\n")?
+    bench.host.write("$src/core/base.py", "BASE = 1\n")?
+    bench.host.write("$src/util.py", "import json\n\n\ndef helper():\n    return json.dumps(1)\n")?
+    bench.host.write("$src/cli.py", "from app.main import os\n")?
+    bench.host.write("$src/tests/test_main.py", "from app import cli\n\n\ndef test_main():\n    assert cli\n")?
+    let result = report(root, ["measure", repo, "--root", "src/app"])?
+    expect_json(result, r#"{"importEdges":[{"from":"src/app/api","to":"src/app/util.py","imports":2},{"from":"src/app/api","to":"src/app/core","imports":1},{"from":"src/app/api","to":"src/app/main.py","imports":1},{"from":"src/app/cli.py","to":"src/app/main.py","imports":1},{"from":"src/app/core","to":"src/app/util.py","imports":1},{"from":"src/app/main.py","to":"src/app/api","imports":1},{"from":"src/app/main.py","to":"src/app/core","imports":1},{"from":"src/app/main.py","to":"src/app/util.py","imports":1}]}"#, "python imports")?
+    expect_json(result, r#"{"importCycles":[["src/app/api","src/app/main.py"]],"sourceLines":41,"copyLoad":{"testLines":5,"testLinesPerSourceLine":0.12,"proseLines":8,"proseShare":0.195}}"#, "python cycle and prose")?
+}
+
+priv fn verify_mixed(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "mixed")?
+    bench.host.write("$repo/package.json", r##"{"imports":{"#src/*":"./src/*"}}"##)?
+    bench.host.write("$repo/src/a.ts", "import { b } from \"#src/b\";\nexport const a = b;\n")?
+    bench.host.write("$repo/src/b.ts", "import { a } from \"./a\";\nexport const b = a;\n")?
+    bench.host.write("$repo/src/pkg/__init__.py", "from . import helper\n")?
+    bench.host.write("$repo/src/pkg/helper.py", "import app\n")?
+    bench.host.write("$repo/src/app.py", "import pkg\n")?
+    for name in ["c", "d"] { bench.host.write("$repo/src/$name.ts", "export const pi = 3.14;\n")? }
+    let run = invoke(root, ["measure", repo, "--run", "getent initgroups", "--run", "true"], 1)?
+    let result = json(run.out, "mixed")?
+    expect_json(result, r#"{"revision":null,"roots":["src"],"sourceLines":9,"inventory":{"sourceRoots":["src"],"testRoots":[],"duplicateCandidates":[["src/c.ts","src/d.ts"]]},"modules":[{"path":"src/a.ts","lines":2},{"path":"src/b.ts","lines":2},{"path":"src/pkg","lines":2,"files":2},{"path":"src/app.py","lines":1},{"path":"src/c.ts","lines":1},{"path":"src/d.ts","lines":1}]}"#, "mixed inventory")?
+    expect_json(result, r#"{"importEdges":[{"from":"src/a.ts","to":"src/b.ts","imports":1},{"from":"src/app.py","to":"src/pkg","imports":1},{"from":"src/b.ts","to":"src/a.ts","imports":1},{"from":"src/pkg","to":"src/app.py","imports":1}],"importCycles":[["src/a.ts","src/b.ts"],["src/app.py","src/pkg"]],"runs":[{"exitCode":3},{"exitCode":0}]}"#, "mixed imports and runs")?
+}
+
+priv fn verify_graph(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let repo = repo_at(root, "graph")?
+    bench.host.write("$repo/lib/main.go", "package main\n\nimport \"fmt\"\n")?
+    expect_json(report(root, ["measure", repo.clone(), "--root", "lib"])?, r#"{"importEdges":null,"importCycles":null,"modules":[{"path":"lib/main.go","lines":3}]}"#, "unsupported")?
+    let src = "$repo/src"
+    bench.host.write("$src/c.ts", "import { b } from \"./b\";\nexport const c = b;\n")?
+    bench.host.write("$src/b.ts", "import { a } from \"./a/index\";\nexport const b = a;\n")?
+    bench.host.write("$src/a/index.ts", "import { c } from \"../c\";\nexport const a = c;\n")?
+    bench.host.write("$src/x.ts", "import { y } from \"./y\";\nexport const x = y;\n")?
+    bench.host.write("$src/y.ts", "import { x } from \"./x\";\nexport const y = x;\n")?
+    bench.host.write("$src/main.ts", "import { a } from \"./a/index\";\nimport { x } from \"./x\";\nexport const main = [a, x];\n")?
+    expect_json(report(root, ["measure", repo.clone()])?, r#"{"importCycles":[["src/a","src/b.ts","src/c.ts"],["src/x.ts","src/y.ts"]]}"#, "sorted components")?
+    bench.host.write("$repo/prose/a.ts", "// A line comment.\n/* A block\n\n * comment. */\nexport const a = 1; // trailing\n/* inline */ export const b = 2;\n    /** One-line doc. */\nexport const c = 3; /* opens\n   closes */\n")?
+    expect_json(report(root, ["measure", repo.clone(), "--root", "prose"])?, r#"{"sourceLines":9,"copyLoad":{"testLines":0,"testLinesPerSourceLine":0,"proseLines":6,"proseShare":0.667}}"#, "prose")?
+    bench.host.write("$repo/empty/a.test.ts", "export const a = 1;\n")?
+    expect_json(report(root, ["measure", repo, "--root", "empty"])?, r#"{"sourceLines":0,"copyLoad":{"testLines":1,"testLinesPerSourceLine":null,"proseLines":0,"proseShare":null,"mergedPrs30d":0,"reverts30d":0}}"#, "empty")?
+}

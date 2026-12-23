@@ -1,0 +1,95 @@
+namespace bench.migration
+
+priv fn notes_scenario(binary: str) -> str {
+    let source = "env PORT={port}\nenv NOTE_FILE={dir}/note.txt\nserve http://localhost:{port} '$binary' notes\n"
+    source.push("header content-type\nheader x-request-id\nmask [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\n\n")
+    source.push("http POST /notes hello from {port}\nhttp GET /notes\nrun cat {dir}/note.txt\nread {dir}/note.txt\nread {dir}/absent.txt\n")
+    source
+}
+
+priv fn notes_pin() -> str {
+    let pin = "step 1: http POST /notes hello from {port}\nstatus 201\nheader content-type \"application/json;charset=utf-8\"\nheader x-request-id absent\n"
+    pin.push("body \"{\\\"id\\\":\\\"{masked}\\\",\\\"note\\\":\\\"hello from {port}\\\"}\"\n")
+    pin.push("step 2: http GET /notes\nstatus 200\nheader content-type \"text/plain;charset=utf-8\"\nheader x-request-id absent\nbody \"hello from {port}\"\n")
+    pin.push("step 3: run cat {dir}/note.txt\nexit 0\nstdout \"hello from {port}\"\nstep 4: read {dir}/note.txt\nbytes \"hello from {port}\"\nstep 5: read {dir}/absent.txt\nmissing\n")
+    pin
+}
+
+priv struct Fixture {
+    dir: str,
+    binary: str,
+}
+
+priv fn verify(f: Fixture, args: Vec<str>, expected: u64, message: str) needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
+    let argv: Vec<str> = [f.binary.clone()]
+    argv.append_cloned(args)
+    bench.host.refuse(f.dir, argv, [], expected, message)?
+}
+
+priv fn check_notes(f: Fixture, verb: str, code: u64, message: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let path = "${f.dir}/server.pid"
+    if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+    verify(f, ["pin", verb.clone(), "notes.scenario"], code, message)?
+    let pid = bench.host.read(path)?
+    if std.sys.Fs.exists("/proc/$pid")? {
+        fail bench.host.Failed { reason: "Server $pid survived pin $verb. Check the process group cleanup." }
+    }
+}
+
+priv fn check_cli(f: Fixture) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    let source = "mask [0-9]+\nmask [a-z]{4}\nrun cat 'with spaces'\nrun false\n"
+    std.sys.write_text("${f.dir}/cli.scenario", source)?
+    let file = "${f.dir}/with spaces"
+    std.sys.write_text(file, "1234:abcd!\n")?
+    verify(f, ["pin", "record", "cli.scenario"], 0, "wrote cli.pin\n")?
+    let expected = "step 1: run cat 'with spaces'\nexit 0\nstdout \"{masked}:{masked}!\\n\"\nstep 2: run false\nexit 1\nstdout \"\"\n"
+    let actual = bench.host.read("${f.dir}/cli.pin")?
+    if actual != expected { fail bench.host.Failed { reason: "cli.pin is wrong\n$actual" } }
+    std.sys.write_text(file, "5:efgh!\n")?
+    verify(f, ["pin", "compare", "cli.scenario"], 0, "cli.pin matches, byte for byte\n")?
+    std.sys.write_text(file, "5:efgh?\n")?
+    verify(f, ["pin", "compare", "cli.scenario"], 1, "cli.pin differs at line 3, column 26, in step 1: run cat 'with spaces'")?
+}
+
+priv fn check_errors(f: Fixture) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed, std.sys.IoError } {
+    verify(f, ["pin", "list", "notes.scenario"], 2, "usage: ")?
+    verify(f, ["pin", "record", "notes.txt"], 2, "usage: ")?
+    verify(f, ["pin"], 2, "usage: ")?
+    let bad = "${f.dir}/bad.scenario"
+    std.sys.write_text(bad, "run true\nfetch /notes\n")?
+    verify(f, ["pin", "record", "bad.scenario"], 1, "bad.scenario:2: \"fetch /notes\" is no scenario line")?
+    std.sys.write_text(bad, "http GET /notes\n")?
+    verify(f, ["pin", "record", "bad.scenario"], 1, "it needs a serve line")?
+    std.sys.write_text(bad, "mask [\nrun true\n")?
+    verify(f, ["pin", "record", "bad.scenario"], 1, "invalid mask")?
+    std.sys.write_text(bad, "serve http://localhost:{port} false\nrun true\n")?
+    verify(f, ["pin", "record", "bad.scenario"], 1, "never answered")?
+    if std.sys.Fs.exists("${f.dir}/bad.pin")? {
+        fail bench.host.Failed { reason: "Invalid scenario wrote bad.pin. Validate before recording." }
+    }
+}
+
+priv fn pins() needs { std.sys.Env, execution.Process, std.sys.Fs } fails { bench.host.Failed, std.sys.IoError } {
+    let temp = std.test.TempDir.with_prefix("pin-repo")?
+    defer temp.close_quiet()
+    let dir = temp.path()
+    let own = std.sys.Process.self_path()?
+    let f = Fixture { dir: dir.clone(), binary: bench.host.dunst() }
+    std.sys.write_text("$dir/notes.scenario", notes_scenario(own))?
+    check_notes(f, "record", 0, "wrote notes.pin\n")?
+    let pin = "$dir/notes.pin"
+    if bench.host.read(pin)? != notes_pin() {
+        fail bench.host.Failed { reason: "Notes transcript differs. Compare with the original five steps:\n${bench.host.read(pin)?}" }
+    }
+    std.sys.write_text("$dir/alternate", "")?
+    check_notes(f, "compare", 0, "notes.pin matches, byte for byte\n")?
+    std.sys.write_text("$dir/changed", "")?
+    check_notes(f, "compare", 1, "notes.pin differs at line 2, column 10, in step 1: http POST /notes hello from {port}")?
+    std.sys.write_text("$dir/notes.scenario", "env PORT={port}\nenv NOTE_FILE={dir}/note.txt\nserve http://localhost:{port} '$own' notes\nrun {dir}/missing-program\n")?
+    check_notes(f, "record", 1, "missing-program")?
+    if bench.host.read(pin)? != notes_pin() {
+        fail bench.host.Failed { reason: "A failed run overwrote notes.pin. Publish only complete transcripts." }
+    }
+    check_cli(f)?
+    check_errors(f)?
+}

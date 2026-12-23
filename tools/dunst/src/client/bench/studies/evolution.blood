@@ -1,0 +1,190 @@
+namespace bench.studies
+
+priv struct Step {
+    task: str,
+    initial: Map<str, str>,
+    files: Map<str, str>,
+    changed: Vec<str>,
+    success: bool,
+    violations: Vec<str>,
+    regressions: u64,
+    probes: u64,
+    duration: f64,
+    verification: f64,
+    input: Option<u64>,
+    output: Option<u64>,
+    cost: Option<f64>,
+}
+
+@derive(std.Json, std.Eq)
+priv struct Signals {
+    files: u64,
+    lines: u64,
+    duplicateTriples: u64,
+    thinForwarders: Option<u64>,
+    suppressionComments: Option<u64>,
+    unparsed: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct History {
+    attempts: u64 = 0,
+    successes: u64 = 0,
+    violations: u64 = 0,
+    regressions: u64 = 0,
+    stepsWithRegression: u64 = 0,
+    probeCount: u64 = 0,
+    durationMs: f64 = 0.0,
+    verificationMs: f64 = 0.0,
+    cost: Option<f64> = .Some(0.0),
+    input: Option<f64> = .Some(0.0),
+    output: Option<f64> = .Some(0.0),
+    obsoleteRemoval: Option<bool> = .None,
+    retouched: Vec<str> = [],
+    source: Signals,
+}
+
+priv fn directive(line: str) -> bool {
+    let fields = line.split("COMMENT")
+    if fields.len() != 2 { return false }
+    let parts = fields[1].split("#")
+    if parts.len() < 2 { return false }
+    let comment = std.text.ascii_lower_str(compact(parts[1]))
+    for prefix in ["noqa", "nosec", "type:ignore", "pyright:ignore", "ruff:noqa", "pylint:disable", "fmt:off", "fmt:skip", "pragma:nocover"] {
+        if comment.starts_with(prefix) { return true }
+    }
+    false
+}
+
+priv fn forwards(block: str) -> bool {
+    let parts = block.split("body=[\nReturn(\nvalue=Call(")
+    if parts.len() != 2 || parts[0].contains("defaults=") || parts[0].contains("vararg=") || parts[0].contains("kwarg=") { return false }
+    let returned = parts[1].split("]))])")
+    let call = returned[0]
+    if call.contains("keywords=") || call.contains("BinOp(") || call.contains("Constant(") || call.contains("decorator_list=") { return false }
+    let signature: Vec<str> = []
+    let formal = parts[0].split("arg='")
+    for i in 1..formal.len() {
+        signature.push(formal[i].split("'")[0].clone())
+    }
+    let args = call.split("args=[")
+    if args.len() == 1 { return signature.is_empty() }
+    let parameters = args[1].split("Name(id='")
+    if parameters.len() != signature.len() + 1 { return false }
+    for i in 0..signature.len() {
+        if parameters[i + 1].split("'")[0] != signature[i] { return false }
+    }
+    true
+}
+
+priv fn signals(files: Map<str, str>) -> Signals needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refused, std.sys.IoError } {
+    let tmp = std.r#test.TempDir.with_prefix("lab-source")?
+    defer tmp.close_quiet()
+    let input = tmp.join("input.py")?
+    let seen: Set<str> = Set.new()
+    let lines: u64 = 0
+    let duplicates: u64 = 0
+    let thin: u64 = 0
+    let directives: u64 = 0
+    let unparsed: Vec<str> = []
+    for path in files.keys_view() {
+        let source = files.lookup(path) ?? ""
+        let physical = source.lines()
+        lines += physical.len()
+        let code: Vec<str> = []
+        for line in physical {
+            let clean = line.trim()
+            if clean.is_empty() || clean.starts_with("#") { continue }
+            code.push(clean.clone())
+            let n = code.len()
+            if n >= 3 {
+                let triple = std.json.encode(code.slice(n - 3, n))
+                if seen.contains(triple) { duplicates += 1 }
+                seen.insert(triple.clone())
+            }
+        }
+        std.sys.write_text(input, source)?
+        let parse = execute("/usr/bin/python3", ["-IS", "-m", "ast", "-i", "0", input.clone()], "", 5000)?
+        if !successful(parse) {
+            require(parse.status == .Code(1) && !parse.truncated, "Python AST inspection failed")?
+            unparsed.push(path.clone())
+            continue
+        }
+        let ast = std.text.from_utf8(parse.stdout) ?? ""
+        let functions = ast.split("FunctionDef(\n")
+        for i in 1..functions.len() { if forwards(functions[i]) { thin += 1 } }
+        let tokens = locate("/usr/bin/python3", ["-IS", "-m", "tokenize", input.clone()])?
+        for line in tokens.lines() { if directive(line) { directives += 1 } }
+    }
+    unparsed.sort()
+    Signals {
+        files: files.len(), lines, duplicateTriples: duplicates,
+        thinForwarders: if unparsed.is_empty() { .Some(thin) } else { .None },
+        suppressionComments: if unparsed.is_empty() { .Some(directives) } else { .None },
+        unparsed,
+    }
+}
+
+priv fn differences(a: Map<str, str>, b: Map<str, str>) -> Vec<str> {
+    let paths: Vec<str> = []
+    for key in a.keys_view() {
+        if a.lookup(key) != b.lookup(key) { paths.push(key.clone()) }
+    }
+    for key in b.keys_view() { if !a.contains(key) { paths.push(key.clone()) } }
+    paths
+}
+
+priv fn validate_step(step: Step, accepted: Map<str, str>) fails { Refused } {
+    require(!step.task.trim().is_empty() && (!step.success || (step.violations.is_empty() && step.regressions == 0)), "contradictory grade")?
+    require(differences(step.initial, accepted).is_empty(), "initial source differs from accepted state")?
+    let paths = differences(step.initial, step.files)
+    require(paths.len() == step.changed.len(), "invalid changed paths")?
+    for path in paths { require(step.changed.contains(path) && !protected(path, "py"), "protected or missing change")? }
+    for value in [step.duration, step.verification, step.cost ?? 0.0] {
+        require(value.is_finite() && value >= 0.0, "invalid usage")?
+    }
+    require(step.regressions <= step.probes && step.probes <= 9007199254740991 &&
+        (step.input ?? 0) <= 9007199254740991 && (step.output ?? 0) <= 9007199254740991, "invalid probe count or usage")?
+}
+
+priv fn add_metric(total: Option<f64>, value: Option<f64>) -> Option<f64> {
+    let .Some(x) = total else { return .None }
+    let .Some(y) = value else { return .None }
+    .Some(x + y)
+}
+
+priv fn evolution(steps: Vec<Step>) -> Vec<History> needs { std.sys.Env, execution.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
+    require(!steps.is_empty() && steps.len() <= 128, "need initial roadmap step")?
+    let accepted = steps[0].initial.clone()
+    let state = History { source: signals(accepted)? }
+    let touches: Map<str, u64> = Map.new()
+    let history: Vec<History> = []
+    let landed = false
+    for step in steps {
+        validate_step(step, accepted)?
+        state.retouched.clear()
+        state.attempts += 1
+        if step.task == "show" && step.success { landed = true }
+        if step.task == "retire-show" && landed { state.obsoleteRemoval = .Some(step.success) }
+        if step.success {
+            state.successes += 1
+            accepted = step.files.clone()
+            if !step.changed.is_empty() { state.source = signals(accepted)? }
+            for path in step.changed {
+                if touches.contains(path) { state.retouched.push(path.clone()) }
+                count(mut touches, path)
+            }
+        }
+        state.regressions += step.regressions
+        if step.regressions > 0 { state.stepsWithRegression += 1 }
+        state.violations += step.violations.len()
+        state.probeCount += step.probes
+        state.durationMs += step.duration
+        state.verificationMs += step.verification
+        state.input = add_metric(state.input, step.input.map { move x => x.to_f64() })
+        state.output = add_metric(state.output, step.output.map { move x => x.to_f64() })
+        state.cost = add_metric(state.cost, step.cost)
+        history.push(state.clone())
+    }
+    history
+}

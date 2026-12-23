@@ -10,4 +10,4 @@ lint:
 	uv run basedpyright
 
 test:
-	uv run pytest
+	uv run pytest -q

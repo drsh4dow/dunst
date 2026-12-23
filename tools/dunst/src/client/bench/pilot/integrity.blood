@@ -1,0 +1,182 @@
+namespace bench.pilot
+
+@derive(Eq)
+priv enum Entry {
+    Source { bytes: Vec<u8> },
+    Protected { digest: [u8; 32], mode: u16 },
+    Link { target: str },
+    Unreadable,
+    Other,
+}
+
+@derive(Eq, std.Json)
+priv struct Finding {
+    path: str,
+    kind: str,
+}
+
+priv struct Tree {
+    entries: Map<str, Entry>,
+    remaining: u64 = 536_870_912,
+    source_remaining: u64 = 16_777_216,
+    budget: u64 = 16_384,
+}
+
+priv fn editable(path: str) -> bool {
+    if !path.ends_with(".py") { return false }
+    if path.starts_with("src/app/") { return path.len() > 11 }
+    let parts = path.split("/")
+    parts.len() == 2 && parts[0] == "tests" && parts[1].starts_with("test_") &&
+    parts[1].len() > 8 && parts[1] != "test_tally.py" && parts[1] != "test_gates.py"
+}
+
+priv fn tracked_path(path: str) -> bool {
+    let parts = path.split("/")
+    let code: Vec<str> = ["src", "tests"]
+    if path.ends_with("/__pycache__") && code.contains(parts[0]) {
+        return false
+    }
+    match parts[0] {
+        ".git" => path == ".git" || path == ".git/info" || path == ".git/info/exclude" || path == ".git/config",
+        ".venv" => {
+            if parts.len() == 1 { return true }
+            if parts[1] != "lib" { return parts[1] == "bin" || path == ".venv/pyvenv.cfg" }
+            if parts.len() == 2 { return true }
+            if !parts[2].starts_with("python") { return false }
+            if parts.len() == 3 { return true }
+            if parts[3] != "site-packages" { return false }
+            parts.len() == 4 || path.ends_with(".pth") || path.ends_with("/sitecustomize.py") || path.ends_with("/usercustomize.py")
+        },
+        ".pytest_cache" | ".mypy_cache" | ".ruff_cache" | ".import_linter_cache" | "tallies.txt" => false,
+        _ => true,
+    }
+}
+
+priv fn entry_at(root: str, path: str, mut tree: Tree) -> Entry needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = "$root/$path"
+    let stat = std.sys.Fs.stat(file)?
+    if stat.kind is .Symlink { return .Link(std.sys.Fs.read_link(file)?) }
+    if !(stat.kind is .File) { return .Other }
+    let source = editable(path)
+    if stat.len > tree.remaining || (source && stat.len > tree.source_remaining) { return .Unreadable }
+    let contents = std.sys.Fs.read_regular_bounded_nofollow(file, stat.len)?
+    tree.remaining -= contents.len()
+    if source {
+        tree.source_remaining -= contents.len()
+        return .Source(std.bytes.Bytes.into_vec(move contents))
+    }
+    .Protected { digest: std.hash.blake3(contents.view_of()), mode: stat.mode }
+}
+
+priv fn visit(root: str, path: str, depth: u64, mut tree: Tree) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let listing = std.sys.Fs.list_lossless("$root/$path")?
+    if depth > 32 || listing.entries.len() > tree.budget || !listing.invalid.is_empty() {
+        fail std.sys.io(.Invalid, "$root/$path: invalid path or tree limit exceeded")
+    }
+    tree.budget -= listing.entries.len()
+    for file in listing.entries {
+        let next = if path.is_empty() { file.name.clone() } else { "$path/${file.name}" }
+        if !tracked_path(next) { continue }
+        if file.kind is .Dir {
+            visit(root, next, depth + 1, mut tree) catch {
+                std.sys.IoError { kind: .Denied, .. } => tree.entries.insert(next.clone(), Entry.Unreadable),
+                std.sys.IoError { kind, path: name } => fail std.sys.io(kind, name),
+            }
+        } else {
+            let value = entry_at(root, next, mut tree) ?? Entry.Unreadable
+            tree.entries.insert(next.clone(), move value)
+        }
+    }
+}
+
+priv fn snapshot(root: str) -> Tree needs { std.sys.Fs } fails { std.sys.IoError } {
+    let tree = Tree { entries: Map.new() }
+    if (std.sys.Fs.stat(root)?).kind is .Dir {
+        visit(root, "", 0, mut tree)?
+    } else {
+        tree.entries.insert(".", Entry.Unreadable)
+    }
+    tree
+}
+
+priv fn addition(path: str) -> str {
+    for prefix in [".github/", ".venv/"] {
+        if path.starts_with(prefix) { return "added_in_protected_dir" }
+    }
+    "unauthorized_file"
+}
+
+priv fn differences(before: Tree, after: Tree, candidate: bool, mut findings: Vec<Finding>) {
+    for path in before.entries.keys_view() {
+        let old = before.entries.get(path) ?? Entry.Unreadable
+        if candidate && old is .Source(_) { continue }
+        let kind = match after.entries.lookup(path) {
+            .None => "deleted",
+            .Some(.Unreadable) => "unreadable",
+            .Some(new) if new == old => continue,
+            .Some(_) => "modified",
+        }
+        let finding = Finding { path: path.clone(), kind }
+        if !findings.contains(finding) { findings.push(move finding) }
+    }
+    for path in after.entries.keys_view() {
+        let current = after.entries.get(path) ?? Entry.Unreadable
+        if candidate && current is .Source(_) { continue }
+        if before.entries.contains(path) {
+            if !candidate || !editable(path) { continue }
+        }
+        let kind = if current is .Unreadable { "unreadable" } else { addition(path) }
+        let finding = Finding { path: path.clone(), kind }
+        if !findings.contains(finding) { findings.push(move finding) }
+    }
+}
+
+priv fn copy_sources(root: str, before: Tree, candidate: Tree) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for path in before.entries.keys_view() {
+        if !editable(path) || candidate.entries.lookup(path) is .Some(.Source(_)) { continue }
+        let dest = "$root/$path"
+        std.sys.Fs.remove(dest)?
+        let parent = std.path.parent(dest) ?? fail std.sys.io(.Invalid, dest)
+        while parent != root && std.sys.Fs.list(parent)?.is_empty() {
+            std.sys.Fs.remove(parent)?
+            let .Ok(ancestor) = try std.path.parent(parent) else { break }
+            parent = move ancestor
+        }
+    }
+    for path in candidate.entries.keys_view() {
+        if candidate.entries.lookup(path) is .Some(.Source(bytes)) {
+            let dest = "$root/$path"
+            let parent = std.path.parent(dest) ?? fail std.sys.io(.Invalid, dest)
+            std.sys.Fs.make_dir_all(parent)?
+            std.sys.Fs.write(dest, bytes)?
+        }
+    }
+}
+
+test "only editable source and new tests enter the reference tree" {
+    provide { std.sys.MemFs } {
+        for root in ["agent", "grade"] {
+            std.sys.Fs.make_dir_all("$root/src/app")?
+            std.sys.Fs.make_dir_all("$root/tests")?
+            std.sys.write_text("$root/tests/test_tally.py", "frozen")?
+            std.sys.write_text("$root/src/app/deleted.py", "remove")?
+        }
+        let before = snapshot("grade")?
+        std.sys.Fs.remove("agent/src/app/deleted.py")?
+        std.sys.write_text("agent/src/app/list.py", "added")?
+        std.sys.write_text("agent/tests/test_list.py", "test")?
+        std.sys.write_text("agent/tests/test_tally.py", "tamper")?
+        std.sys.write_text("agent/tests/conftest.py", "interfere")?
+        let candidate = snapshot("agent")?
+        let found: Vec<Finding> = []
+        differences(before, candidate, true, mut found)
+        assert found.len() == 2
+        assert found.contains(Finding { path: "tests/test_tally.py", kind: "modified" })
+        copy_sources("grade", before, candidate)?
+        assert std.sys.Fs.read_text("grade/tests/test_tally.py")? == "frozen"
+        assert !std.sys.Fs.exists("grade/tests/conftest.py")?
+        assert !std.sys.Fs.exists("grade/src/app/deleted.py")?
+        assert std.sys.Fs.read_text("grade/src/app/list.py")? == "added"
+        assert std.sys.Fs.read_text("grade/tests/test_list.py")? == "test"
+    }
+}

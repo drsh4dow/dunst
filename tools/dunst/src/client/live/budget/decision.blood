@@ -18,7 +18,7 @@ priv enum Decision {
 priv fn decide(verb: Verb, baseline: Option<Vec<Row>>, found: Vec<Row>) -> Decision {
     let .Some(allowed) = baseline else {
         if verb is .Record { return .Write }
-        return .Refuse("budget.txt missing. Run the raw gates or start migration with dunst budget record.")
+        return .Refuse("budget.txt missing. Start migration with dunst budget record.")
     }
     let i: u64 = 0
     let fell = false
