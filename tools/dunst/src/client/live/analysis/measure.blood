@@ -163,7 +163,7 @@ priv fn ratio(part: u64, whole: u64, scale: u64) -> Option<f64> {
 @derive(std.Json)
 priv struct Report {
     priv revision: Option<Revision>,
-    priv framework: Option<str>,
+    priv dunst: str,
     priv inventory: Inventory,
     priv roots: Vec<str>,
     priv sourceLines: u64,
@@ -195,7 +195,7 @@ needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock, std.sys.Stdio
     }
     let history = start.is_some()
     let result = Report {
-        revision: start.clone(), framework: framework()?, inventory: inventory(repo, files, sources)?,
+        revision: start.clone(), dunst: operations.VERSION, inventory: inventory(repo, files, sources)?,
         roots: opts.roots.clone(), sourceLines, modules: modules_of(repo, sources, history)?,
         importEdges: graph.edges, importCycles: graph.cycles,
         copyLoad: CopyLoad {

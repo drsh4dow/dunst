@@ -15,7 +15,7 @@ priv struct Progress {
 priv struct Checkpoint {
     priv phase: str,
     priv commit: str,
-    priv framework: str,
+    priv dunst: str,
     priv survey: str,
     priv ci: Option<str>,
     priv pins: str,
@@ -73,7 +73,7 @@ priv fn check_before(state: str, original: str, version: str, ci: Option<str>) n
     let runs = field(before, "runs")
     let bad = Refusal { reason: "Cannot reuse before.json. Supply a complete, clean, compatible, passing survey." }
     if !hex_id(original) || field(rev, "commit").as_str() != .Some(original.clone()) ||
-    field(rev, "clean").as_bool() != .Some(true) || field(before, "framework").as_str() != .Some(version.clone()) ||
+    field(rev, "clean").as_bool() != .Some(true) || field(before, "dunst").as_str() != .Some(version.clone()) ||
     !field(before, "inventory").is_object() || !field(before, "modules").is_array() ||
     !runs.is_array() || (runs.len() < 2 && ci != .Some(original.clone())) {
         fail bad
@@ -96,12 +96,12 @@ needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     }
     let phase = fact(fields, "phase", ["Survey", "Design", "Baseline", "Cut", "Exemplars", "Move", "Close", "Probe", "Done"])?
     let commit = fact(fields, "commit", [])?
-    let version = fact(fields, "framework", [])?
+    let version = fact(fields, "dunst", [])?
     let original = fact(fields, "survey", [])?
     let baseline = fact(fields, "baseline", [])?
     let ci = fields.lookup("ci")
-    if framework()? != .Some(version.clone()) {
-        fail Refusal { reason: "Framework VERSION drift. Restore the recorded framework." }
+    if version != operations.VERSION {
+        fail Refusal { reason: "This is dunst ${operations.VERSION}; the survey used $version. Install that version." }
     }
     if revision(repo)? != .Some(Revision { commit: commit.clone(), clean: true }) {
         fail Refusal { reason: "Repository drift. Restore the clean recorded HEAD." }
@@ -126,7 +126,7 @@ needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
         fail Refusal { reason: "Reconcile active work and recorded builder capacity before resume." }
     }
     Checkpoint {
-        phase, commit, framework: version, survey: original, ci, activeBuilders, builderSlots, modules, places,
+        phase, commit, dunst: version, survey: original, ci, activeBuilders, builderSlots, modules, places,
         baseline: if baseline == "unknown" { .None } else { .Some(number(baseline)?) },
         pins: fact(fields, "pins", ["unknown", "passing", "failing"])?,
         check: fact(fields, "check", ["unknown", "passed", "failed"])?,

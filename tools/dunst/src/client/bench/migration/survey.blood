@@ -27,8 +27,6 @@ priv fn verify_waves(root: str) needs { std.sys.Env, execution.Process, std.sys.
 priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { bench.host.Failed, std.sys.IoError } {
     let repo = repo_at(root, "checkpoint")?
     let state = "$root/state"
-    let version = std.text.repeat("a", 64)
-    bench.host.write("$root/VERSION", version)?
     bench.host.write("$repo/src/unit.ts", "export const id = 1;\n")?
     commit(repo, 0, "survey")?
     let original = git(repo, ["rev-parse", "HEAD"])?.trim()
@@ -36,7 +34,7 @@ priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.
     let failed = invoke(root, ["measure", repo.clone(), "--run", "true", "--run", "getent initgroups"], 1)?
     commit(repo, 0, "fold")?
     let tip = git(repo, ["rev-parse", "HEAD"])?.trim()
-    let facts = "Migration phase: Move\nMigration commit: $tip\nMigration framework: $version\nMigration survey: $original\nMigration pins: passing\nMigration check: failed\nMigration baseline: 17\nMigration active: 0\nMigration slots: 2\nMigration modules: 1\nMigration places: 4\n"
+    let facts = "Migration phase: Move\nMigration commit: $tip\nMigration dunst: 1.0.0\nMigration survey: $original\nMigration pins: passing\nMigration check: failed\nMigration baseline: 17\nMigration active: 0\nMigration slots: 2\nMigration modules: 1\nMigration places: 4\n"
     let header = "id\tstate\tbranch\n"
     let places = "${header}a\tverified\ta\nb\tcompleted\tb\nc\tblocked\t-\nd\tpending\t-\n"
     bench.host.write("$state/facts.md", facts)?
@@ -54,9 +52,9 @@ priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.
     bench.host.write("$state/places.tsv", header)?
     refusal(root, resume, 1, "Expected 4 records")?
     bench.host.write("$state/places.tsv", places)?
-    bench.host.write("$root/VERSION", std.text.repeat("b", 64))?
-    refusal(root, resume, 1, "VERSION drift")?
-    bench.host.write("$root/VERSION", version)?
+    bench.host.write("$state/facts.md", facts.replace("dunst: 1.0.0", "dunst: 0.9.0"))?
+    refusal(root, resume, 1, "the survey used 0.9.0")?
+    bench.host.write("$state/facts.md", facts)?
     bench.host.write("$repo/dirty", "changed")?
     refusal(root, resume, 1, "Repository drift")?
     commit(repo, 0, "drift")?

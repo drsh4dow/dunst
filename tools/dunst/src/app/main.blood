@@ -39,7 +39,7 @@ pub fn main() -> u8 {
             args.push(move arg)
         }
         let name = args.get_cloned(0) ?? "help"
-        let text = if args == ["--version"] { "dunst 1.0.0\n" }
+        let text = if args == ["--version"] { "dunst ${operations.VERSION}\n" }
         else if args == ["help", "advanced"] { "${ADVANCED.trim()}\n" }
         else if args.len() <= 1 && (name == "help" || name == "--help" || name == "-h") { "${HELP.trim()}\n" }
         else { "" }

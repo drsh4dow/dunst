@@ -41,7 +41,7 @@ priv fn commit(repo: str, days: u64, subject: str) needs { execution.Process, st
 priv fn invoke(root: str, args: Vec<str>, code: u64) -> bench.host.Output needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
     let argv: Vec<str> = [bench.host.dunst()]
     argv.append_cloned(args)
-    let run = bench.host.run(root, argv, ["DUNST=$root", "TMPDIR=$root/tmp"])?
+    let run = bench.host.run(root, argv, ["TMPDIR=$root/tmp"])?
     bench.host.require(run.code == code, "${std.text.join(args, " ")} expected $code, got ${run.code}: ${run.err}")?
     run
 }

@@ -47,7 +47,7 @@ needs { std.sys.Env, execution.Process } fails { Refusal } {
     cmd.timeout_ns = seconds * 1000000000
     let vars = env.clone()
     for (key, value) in std.sys.Env.vars() {
-        if (key == "DUNST" || key == "TMPDIR") && env.len() > 0 {
+        if key == "TMPDIR" && env.len() > 0 {
             let replaced = false
             for entry in env {
                 if entry.starts_with("$key=") { replaced = true }
@@ -94,23 +94,6 @@ priv fn git(repo: str, args: Vec<str>) -> str needs { execution.Process, std.sys
         fail Refusal { reason: "git ${args[0]} failed in $repo: ${r.err}. Check repository history and access." }
     }
     r.out
-}
-
-priv fn framework_root() -> str needs { std.sys.Env, execution.Process } {
-    if std.sys.Env.var_non_empty("DUNST") is .Some(root) { return root.clone() }
-    let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? (std.sys.Process.self_path() ?? "")
-    let dir = parent_dir(bin)
-    if dir.ends_with("/tools/dunst") { parent_dir(parent_dir(dir)) } else { dir }
-}
-
-priv fn framework() -> Option<str> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
-    let root = framework_root()
-    if !exists("$root/VERSION")? { return .None }
-    let hash = read("$root/VERSION")?.trim()
-    if hash.len() != 64 || !hex_id(hash) {
-        fail Refusal { reason: "Invalid framework VERSION. Restore the reviewed framework." }
-    }
-    .Some(hash)
 }
 
 priv fn hex_id(hash: str) -> bool {
