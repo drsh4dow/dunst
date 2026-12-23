@@ -1,0 +1,115 @@
+namespace inventory_file
+
+// One step spans one serialized attempt. A repeated offer after a lost reply is a retry.
+@derive(Copy, Eq, Hash, Show)
+priv enum Buyer { Checkout, Bulk }
+
+@derive(Copy, Eq, Show)
+priv enum End { Reply, BeforeRename, AfterRename }
+
+@derive(Copy, Eq, Show)
+priv struct Attempt {
+    priv buyer: Buyer,
+    priv end: End,
+}
+
+@derive(Copy, Eq, Hash)
+priv struct Book {
+    priv stock: u64,
+    priv sales: u64,
+    priv interrupted: Option<Buyer>,
+}
+
+@derive(Copy)
+priv enum Claim { Conservation, SingleSale }
+
+@derive(Copy)
+priv struct Market {
+    priv claim: Claim,
+    priv double_sale: bool,
+}
+
+impl verify.Model<Book, Attempt> for Market {
+    fn init(_m: Self, mut out: Vec<Book>) {
+        out.push(Book { stock: 1, sales: 0, interrupted: .None })
+    }
+
+    fn actions(_m: Self, _book: Book, mut out: Vec<Attempt>) {
+        for buyer in [Buyer.Checkout, Buyer.Bulk] {
+            out.push(Attempt { buyer, end: .Reply })
+            out.push(Attempt { buyer, end: .BeforeRename })
+            out.push(Attempt { buyer, end: .AfterRename })
+        }
+    }
+
+    fn step(m: Self, book: Book, a: Attempt) -> Option<Book> {
+        if book.stock == 0 && !m.double_sale { return .None }
+        let interrupted: Option<Buyer> = if a.end is .Reply { .None } else { .Some(a.buyer) }
+        if a.end is .BeforeRename {
+            return .Some(Book { stock: book.stock, sales: book.sales, interrupted })
+        }
+        .Some(Book { stock: 0, sales: book.sales + 1, interrupted })
+    }
+
+    fn check(m: Self, book: Book, mut broken: Vec<verify.FailureId>) {
+        if m.claim is .Conservation && book.stock + book.sales != 1 {
+            broken.push(verify.FailureId.invariant("reserve", .Custom("conservation")))
+        }
+        if m.claim is .SingleSale && book.sales > 1 {
+            broken.push(verify.FailureId.invariant("reserve", .Custom("single_sale")))
+        }
+    }
+}
+
+impl verify.Named<Attempt> for Market {
+    fn action_name(_m: Self, a: Attempt) -> str { "${a.buyer} ${a.end}" }
+}
+
+priv fn prove(claim: Claim, name: str) needs { std.test.Asserts } {
+    let sp = verify.spec<Market, Book, Attempt>(Market { claim, double_sale: false })
+    let result = sp.try_explore(verify.ExploreOptions { name: name.clone(), max_states: .Some(16) })
+    result.verdict.assert_proved()
+    assert result.space.is_exhausted()
+    assert result.space.states_len() == 6
+    assert result.space.generated_edges() == 18
+    let recovered: Vec<Book> = []
+    for index in 0..6 {
+        let .Some(book) = result.space.get_cloned(index) else { assert false; return }
+        recovered.push(book)
+    }
+    for buyer in [Buyer.Checkout, Buyer.Bulk] {
+        assert recovered.contains(Book { stock: 1, sales: 0, interrupted: .Some(buyer) })
+        assert recovered.contains(Book { stock: 0, sales: 1, interrupted: .Some(buyer) })
+    }
+    if result.verdict is .Proved { stats: .Graph { states, edges, depth, .. } } {
+        dbg("inventory $name Proved states=$states edges=$edges depth=$depth")
+        ()
+    }
+}
+
+test "inventory conservation" { prove(.Conservation, "conservation") }
+
+test "inventory single sale" { prove(.SingleSale, "single_sale") }
+
+priv fn reject_mutant(claim: Claim, name: str) needs { std.test.Asserts } {
+    let mutant = Market { claim, double_sale: true }
+    let sp = verify.spec<Market, Book, Attempt>(mutant)
+    let result = sp.try_explore(verify.ExploreOptions { name: name.clone(), max_states: .Some(16) })
+    let .Violated { id, witness: .Trace { steps, .. }, .. } = result.verdict else { assert false; return }
+    assert id.op == "reserve" && id.kind == verify.FailureKind.Custom(name.clone())
+    assert steps.len() == 2
+    let book = Book { stock: 1, sales: 0, interrupted: .None }
+    for action in steps {
+        let .Some(next) = mutant.step(book, action) else { assert false; return }
+        book = next
+    }
+    assert book.sales == 2 && book.stock == 0
+    dbg("inventory $name Violated witness")
+    dbg(steps.clone())
+    ()
+}
+
+test "inventory double sale mutant" {
+    reject_mutant(.Conservation, "conservation")
+    reject_mutant(.SingleSale, "single_sale")
+}

@@ -1,0 +1,146 @@
+namespace live.studies
+
+priv fn pilot_rows() -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for model in ["alpha", "beta"] {
+        for i in 0..7 {
+            let split = if i == 6 { "negative" } else if i < 3 { "development" } else { "held-out" }
+            let pair = "$model-task-$i"
+            for arm in ["control", "treatment"] {
+                let success = arm == "treatment" || i == 6
+                rows.push(Row {
+                        id: "$pair-$arm", pair: pair.clone(), model: model.clone(), task: "task-$i", arm: arm.clone(), split: split.clone(),
+                        success, common: success, variant: if arm == "control" { "current" } else { "candidate" },
+                        language: if i % 2 == 1 { "python" } else { "rust" }, category: if i == 6 { "conflict" } else { "feature" },
+                        failure: if success { .None } else { .Some("gate") }, violations: [],
+                        input: .Some(100), output: .Some(20), cost: .Some(0.5), durationMs: .Some(40.0), verificationMs: .Some(5.0),
+                        turns: .None, cached: .None, modified: .None, regressions: .None, sha: "",
+                    })
+            }
+        }
+    }
+    rows
+}
+
+priv fn failed(row: Row, failure: str) -> Row {
+    let r = row.clone()
+    r.success = false
+    r.common = false
+    r.failure = .Some(failure.clone())
+    r
+}
+
+priv fn check_inference() fails { Refused } {
+    let rows = pilot_rows()
+    let minimum = 6.0 / 7.0
+    let result = compare(rows, minimum)?
+    let .Some(full) = result.paired else { fail Refused { reason: "valid pairs rejected" } }
+    require(result.decision == "accept" && result.denominators.rows == 28 && result.denominators.matchedPairs == 14 &&
+        full.success.wins == 12 && full.success.ties == 2 && full.success.taskWins == 6 && full.success.taskTies == 1 &&
+        full.success.effect == minimum && (full.success.p - 0.03125).abs() < 0.000000000001 &&
+        full.success.ci95[1] == 1.0 && compare(rows, 0.86)?.decision == "inconclusive", "incorrect task sign test or minimum effect")?
+    let repeated = rows.filter { r => r.task == "task-0" || r.task == "task-3" || r.task == "task-6" }
+    for i in 0..30 {
+        for row in rows {
+            if row.task == "task-0" {
+                let copy = row.clone()
+                copy.id.push("-$i")
+                copy.pair.push("-$i")
+                repeated.push(move copy)
+            }
+        }
+    }
+    let many = compare(repeated, 0.1)?
+    let .Some(reps) = many.paired else { fail Refused { reason: "repeat mismatch" } }
+    require(many.decision == "inconclusive" && reps.success.wins == 64 && reps.success.taskWins == 2 &&
+        reps.success.effect == 2.0 / 3.0 && reps.success.p == 0.5, "repetitions changed task weights")?
+    let losses = rows.clone()
+    losses[0].common = true
+    losses[0].success = true
+    losses[0].failure = .None
+    losses[1] = failed(rows[1], "regression")
+    let decision = compare(losses, 0.1)?
+    let .Some(veto) = decision.paired else { fail Refused { reason: "missing veto" } }
+    require(decision.decision == "reject" && veto.regressions == ["alpha-task-0"] && veto.success.taskEffects.lookup("task-0") == .Some(0.0), "paired loss not vetoed")?
+    let one_loss = rows.clone()
+    for row in mut one_loss {
+        if row.arm == "treatment" && row.split == "negative" { row.success = false; row.failure = .Some("workaround") }
+    }
+    let .Some(tail) = compare(one_loss, 0.1)?.paired else { fail Refused { reason: "missing paired tail" } }
+    require((tail.success.p - 0.125).abs() < 0.000000000001, "sign tail omitted extreme outcomes")?
+    for safety in [false, true] {
+        let changed = rows.clone()
+        changed[0].common = true
+        changed[1] = failed(rows[1], "gate")
+        if safety { changed[1].common = true; changed[1].violations.push("tamper") }
+        require(compare(changed, 0.1)?.decision == "reject", "new violation or lost common success passed")?
+    }
+    for reason in ["regression", "integrity"] {
+        let changed = rows.clone()
+        changed[1] = failed(rows[1], reason)
+        require(compare(changed, 0.1)?.decision == "reject", "new safety failure passed")?
+        changed[0].failure = .Some(reason.clone())
+        require(compare(changed, 0.1)?.decision == "inconclusive", "existing safety failure passed")?
+    }
+    for split in ["development", "negative", "held-out"] {
+        let subset = rows.filter { r => r.split != split }
+        require(compare(subset, 0.1)?.decision == "inconclusive", "missing split promoted")?
+    }
+    let one = rows.filter { r => r.model == "alpha" }
+    require(compare(one, 0.1)?.decision == "inconclusive" && compare(rows.slice(2, rows.len()), 0.1)?.decision == "inconclusive", "missing family promoted")?
+    let saturated = rows.clone()
+    for row in mut saturated {
+        if row.model == "beta" && row.split == "held-out" { row.success = true; row.common = true; row.failure = .None }
+    }
+    require(compare(saturated, 0.1)?.issues == ["No held-out gain: beta"], "missing held-out gain promoted")?
+    let negative = rows.clone()
+    for row in mut negative {
+        if row.split == "negative" { row.success = false; row.failure = .Some("workaround") }
+    }
+    require(compare(negative, 0.1)?.decision == "inconclusive", "failed negatives promoted")?
+    check_malformed(rows)?
+    let partial = rows.clone()
+    partial[0].input = .None
+    partial[0].cost = .None
+    partial[0].durationMs = .Some(110.0)
+    partial[0].violations.push("protected")
+    let stats = arms(partial)
+    let .Some(input) = stats.control.resources.lookup("input") else { fail Refused { reason: "missing input metric" } }
+    let .Some(duration) = stats.control.resources.lookup("durationMs") else { fail Refused { reason: "missing duration" } }
+    require(input.observed == 13 && input.total.is_none() && duration.total == .Some(630.0) && duration.perSuccess == .Some(315.0) &&
+        stats.control.failures.lookup("gate") == .Some(12) && stats.control.violations.lookup("protected") == .Some(1), "unknown usage or failed work omitted")?
+}
+
+priv fn check_malformed(rows: Vec<Row>) fails { Refused } {
+    require(compare([], 0.1)?.paired.is_none() && compare(rows.slice(1, rows.len()), 0.1)?.paired.is_none(), "incomplete inference")?
+    for key in ["model", "task", "language", "category", "split", "id", "arm", "variant", "success", "incomplete", "transport", "extra"] {
+        let trial = rows.clone()
+        match key {
+            "model" => trial[0].model = "beta",
+            "task" => trial[0].task = "task-1",
+            "language" => trial[0].language = "ts",
+            "category" => trial[0].category = "defect",
+            "split" => trial[0].split = "held-out",
+            "id" => trial[0].id = rows[1].id.clone(),
+            "arm" => trial[0].arm = "treatment",
+            "variant" => trial[0].variant = "other",
+            "success" => trial[0].success = true,
+            "incomplete" => trial[0].failure = .Some("incomplete"),
+            "extra" => trial.push(rows[0].clone()),
+            _ => trial[0].failure = .Some("transport: unavailable"),
+        }
+        let outcome = compare(trial, 0.1)?
+        require(outcome.decision == "inconclusive" && outcome.paired.is_none() && !outcome.issues.is_empty() &&
+            outcome.denominators.rows == trial.len(), "invalid pair promoted: $key")?
+    }
+    let invalid = rows.clone()
+    invalid[0].id = ""
+    let threshold = try compare(rows, 1.1)
+    let label = try compare(invalid, 0.1)
+    require(threshold is .Err(_) && label is .Err(_), "invalid telemetry accepted")?
+}
+
+test "study decisions use task-weighted inference, complete telemetry and paired safety vetoes" {
+    let result = try check_inference()
+    assert result is .Ok(_)
+}

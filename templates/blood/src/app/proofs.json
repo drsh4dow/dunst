@@ -1,0 +1,24 @@
+[
+	{
+		"owner": "inventory_file",
+		"sha256": "8884210144d86e67f18593a8e71488ec86cfea29acf3e1e2f9975b7a600f0d7b",
+		"claims": [
+			{
+				"name": "inventory_file.inventory conservation",
+				"expected": "conservation Proved"
+			},
+			{
+				"name": "inventory_file.inventory single sale",
+				"expected": "single_sale Proved"
+			},
+			{
+				"name": "inventory_file.inventory implementation conformance",
+				"expected": "conformance Proved"
+			},
+			{
+				"name": "inventory_file.inventory double sale mutant",
+				"expected": "Violated witness"
+			}
+		]
+	}
+]

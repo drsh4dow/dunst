@@ -1,0 +1,137 @@
+namespace live.targets.typescript
+
+@derive(std.Json)
+priv struct Exemption {
+    file: str,
+    owners: Vec<str>,
+    offs: Vec<str>,
+    reason: str,
+}
+
+@derive(std.Json)
+priv struct Project {
+    server: str,
+    store: str,
+    fetch: str,
+    config: str,
+    serverUse: str,
+    storeUse: str,
+    fetchUse: str,
+    configUse: str,
+    usesEffect: bool,
+    approveSchemaStruct: bool,
+    exemptions: Vec<Exemption>,
+}
+
+priv fn project(dir: str) -> Project needs { std.sys.Fs, std.sys.Clock } fails { Problem } {
+    let raw = read("$dir/typescript.json")?
+    if raw.contains("<fill-") { fail Problem { message: "typescript.json: fill every owner and operation from the layout map." } }
+    let p = std.json.decode<Project>(raw) catch {
+        std.json.Bad { at, .. } => fail Problem { message: "typescript.json:$at: supply owners, operations, Effect settings and exemptions." },
+    }
+    for owner in [p.server.clone(), p.store.clone(), p.fetch.clone(), p.config.clone()] {
+        let _ = routes(owner)?
+    }
+    let now = std.sys.Clock.wall()
+    let last = std.time.Timestamp { ns: now.ns + 7_776_000_000_000_000 }
+    for ex in p.exemptions {
+        let parts = ex.reason.split(" until ")
+        if !ex.file.starts_with("src/") || ex.file.contains("..") || ex.file.contains("*") || parts.len() != 2 || parts[0].trim().is_empty() {
+            fail Problem { message: "typescript.json: scope each exemption to one source file with a reason until YYYY-MM-DD." }
+        }
+        let until = parts[1]
+        let _ = std.time.parse_date(until) catch {
+            std.Malformed { .. } => fail Problem { message: "typescript.json: use a valid date for ${ex.file}." },
+        }
+        if until < std.time.format_rfc3339(now)[0..10] || until > std.time.format_rfc3339(last)[0..10] {
+            fail Problem { message: "typescript.json: ${ex.file} until $until: remove expired exemptions and keep dates within 90 days." }
+        }
+    }
+    p
+}
+
+priv fn message(owner: str, operation: str) -> str {
+    std.json.encode("Call $operation from src/client/$owner/index.ts.")
+}
+
+priv fn restrict(p: Project, file: str, exempt: Vec<str>, offs: Vec<str>) -> str {
+    let imports: Vec<str> = []
+    let rules: Vec<str> = []
+    let props: Vec<str> = []
+    for rule in offs { rules.push("${std.json.encode(rule)}:\"off\"") }
+    if !exempt.contains(p.store) && !file.starts_with("src/client/${p.store}/") {
+        let msg = message(p.store, p.storeUse)
+        for name in ["node:sqlite", "node:fs", "node:fs/promises", "fs", "fs/promises", "bun:sqlite"] {
+            imports.push("{\"name\":\"$name\",\"message\":$msg}")
+        }
+        imports.push("{\"name\":\"bun\",\"importNames\":[\"file\",\"write\",\"SQL\",\"sql\"],\"message\":$msg}")
+        for name in ["file", "write", "SQL", "sql"] {
+            props.push("{\"object\":\"Bun\",\"property\":\"$name\",\"message\":$msg}")
+        }
+    }
+    if !exempt.contains(p.server) && !file.starts_with("src/client/${p.server}/") {
+        let msg = message(p.server, p.serverUse)
+        for name in ["node:http", "http", "node:https", "https", "node:http2", "http2", "@hono/node-server"] {
+            imports.push("{\"name\":\"$name\",\"message\":$msg}")
+        }
+        imports.push("{\"name\":\"bun\",\"importNames\":[\"serve\"],\"message\":$msg}")
+        props.push("{\"object\":\"Bun\",\"property\":\"serve\",\"message\":$msg}")
+    }
+    if !exempt.contains(p.config) && !file.starts_with("src/client/${p.config}/") {
+        let msg = message(p.config, p.configUse)
+        for name in ["node:process", "process", "bun"] {
+            imports.push("{\"name\":\"$name\",\"importNames\":[\"env\"],\"message\":$msg}")
+        }
+        for name in ["process", "Bun"] {
+            props.push("{\"object\":\"$name\",\"property\":\"env\",\"message\":$msg}")
+        }
+    } else if !offs.contains("node/no-process-env") {
+        rules.push("\"node/no-process-env\":\"off\"")
+    }
+    if !exempt.contains(p.fetch) && !file.starts_with("src/client/${p.fetch}/") {
+        let msg = message(p.fetch, p.fetchUse)
+        rules.push("\"no-restricted-globals\":[\"error\",{\"name\":\"fetch\",\"message\":$msg}]")
+        props.push("{\"object\":\"globalThis\",\"property\":\"fetch\",\"message\":$msg}")
+    } else {
+        rules.push("\"no-restricted-globals\":\"off\"")
+    }
+    rules.push(if props.is_empty() { "\"no-restricted-properties\":\"off\"" } else {
+            "\"no-restricted-properties\":[\"error\",${std.text.join(props, ",")}]"
+        })
+    rules.push(if imports.is_empty() { "\"no-restricted-imports\":\"off\"" } else {
+            "\"no-restricted-imports\":[\"error\",{\"paths\":[${std.text.join(imports, ",")}]}]"
+        })
+    let plugins = if file.ends_with(".test.ts") { "\"plugins\":[\"jest\"]," } else { "" }
+    "{$plugins\"files\":[${std.json.encode(file)}],\"rules\":{${std.text.join(rules, ",")}}}"
+}
+
+priv fn collisions() -> Vec<str> {
+    ["import/no-named-export", "import/prefer-default-export", "node/no-top-level-await", "oxc/no-async-await", "eslint/no-duplicate-imports"]
+}
+
+priv fn config(p: Project, restored: str, extra: Vec<str>) -> str {
+    let overrides: Vec<str> = [restrict(p, "src/**", [], [])]
+    for owner in [p.server.clone(), p.store.clone(), p.config.clone(), p.fetch.clone()] {
+        overrides.push(restrict(p, "src/client/$owner/**", [], []))
+    }
+    for ex in p.exemptions { overrides.push(restrict(p, ex.file, ex.owners, ex.offs)) }
+    overrides.append_cloned(extra)
+    let plugins: Vec<str> = []
+    let rules: Vec<str> = []
+    for rule in collisions() {
+        let setting = if rule == restored { "\"error\"" } else if rule == "eslint/no-duplicate-imports" {
+            "[\"error\",{\"allowSeparateTypeImports\":true}]"
+        } else { "\"off\"" }
+        rules.push("${std.json.encode(rule)}:$setting")
+    }
+    if p.usesEffect {
+        plugins.push("{\"name\":\"anti-slop-effect\",\"specifier\":\"./tools/oxlint/anti-slop/effect/index.ts\"}")
+        for rule in ["no-manual-effect-error-tag", "no-manual-tag-comparison", "no-manual-tagged-construction", "no-service-constructor-imports"] {
+            rules.push("\"anti-slop-effect/$rule\":\"error\"")
+        }
+        if p.approveSchemaStruct {
+            rules.push("\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Schema.Struct\"]}]")
+        }
+    }
+    "{\"extends\":[\"./ceiling.json\"],\"jsPlugins\":[${std.text.join(plugins, ",")}],\"rules\":{${std.text.join(rules, ",")}},\"overrides\":[${std.text.join(overrides, ",")}]}"
+}

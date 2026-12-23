@@ -6,24 +6,32 @@ on:
       branches: [main]
    workflow_dispatch:
 
+permissions:
+   contents: read
+
+env:
+   BLOOD_NO_VERDICT_CACHE: "1"
+
 jobs:
-   check:
-      runs-on: ubuntu-latest
+   verify:
+      runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]
+      timeout-minutes: 120
       steps:
          - uses: actions/checkout@v5
-         - uses: oven-sh/setup-bun@v2
            with:
-              bun-version: 1.5.0
-         - uses: actions/setup-node@v5
-           with:
-              node-version: 26.15.1
-         - uses: actions/setup-python@v6
-           with:
-              python-version: "3.14.10"
-         - run: rustup default stable
-         - uses: astral-sh/setup-uv@v10.4.2
-           with:
-              version: 0.13.12
-              python-version: "3.14.10"
-         - run: sh scripts/prepare.sh
-         - run: bun run check:cold
+              persist-credentials: false
+         - run: blood pkg fetch --offline
+           working-directory: tools/dunst
+         - run: blood check
+           working-directory: tools/dunst
+         - run: blood lint --frozen
+           working-directory: tools/dunst
+         - run: blood test --frozen
+           working-directory: tools/dunst
+         - run: blood build --release --frozen -o dunst
+           working-directory: tools/dunst
+         - run: ./dunst --version
+           working-directory: tools/dunst
+         - run: tools/dunst/dunst prepare --offline
+         - run: tools/dunst/dunst verify-workspace
+         - run: tools/dunst/dunst check:cold

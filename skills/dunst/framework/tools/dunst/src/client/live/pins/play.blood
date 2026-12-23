@@ -1,0 +1,114 @@
+namespace live.pins
+
+priv fn environment(pairs: Vec<(str, str)>, slots: Slots) -> Vec<str> needs { std.sys.Env } {
+    let env: Map<str, str> = Map.new()
+    for (name, value) in std.sys.Env.vars() {
+        env.insert(name.clone(), value.clone())
+    }
+    for (name, value) in pairs {
+        env.insert(name.clone(), fill(value, slots))
+    }
+    let entries: Vec<str> = []
+    env.for_each { key, value =>
+        entries.push("$key=$value")
+    }
+    entries
+}
+
+priv fn command(words: Vec<str>, slots: Slots, scenario: Scenario) -> std.sys.Command needs { std.sys.Env } {
+    let args: Vec<str> = []
+    for i in 1..words.len() { args.push(fill(words[i], slots)) }
+    std.sys.Command {
+        program: fill(words[0], slots),
+        cwd: ".",
+        args,
+        env: .Some(environment(scenario.env, slots)),
+        stdout: .Capture,
+        stderr: .Capture,
+        timeout_ns: 30000000000,
+    }
+}
+
+priv fn output(cmd: std.sys.Command) -> std.sys.BytesOutput needs { std.sys.Process } fails { std.sys.IoError, BadPin } {
+    let done = std.sys.run_bytes(cmd, 1048576)?
+    if done.timed_out || done.truncated {
+        fail BadPin { message: "${cmd.program} hit a process limit. Finish within 30 seconds and keep output below 1 MiB." }
+    }
+    if done.spawn is .Some(error) { fail error.clone() }
+    done
+}
+
+priv fn observe_run(words: Vec<str>, slots: Slots, scenario: Scenario) -> str needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { BadPin, std.sys.IoError, std.Malformed } {
+    let done = output(command(words, slots, scenario))?
+    if !done.stderr.is_empty() { std.sys.Stdio.write_err_bytes(done.stderr)? }
+    let .Code { code } = done.status else {
+        fail BadPin { message: "Command did not exit normally. Check ${words[0]}." }
+    }
+    let stdout = std.text.from_utf8(done.stdout)?
+    "exit $code\nstdout ${quoted(stdout, slots, scenario)?}\n"
+}
+
+priv fn read_text(path: str, limit: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_regular_bounded(path, limit)?.to_str()?
+}
+
+priv fn observe_read(path: str, slots: Slots, scenario: Scenario) -> str needs { std.sys.Fs } fails { BadPin, std.sys.IoError, std.Malformed } {
+    let file = fill(path, slots)
+    if !std.sys.Fs.exists(file)? { return "missing\n" }
+    let content = read_text(file, 1048576)?
+    "bytes ${quoted(content, slots, scenario)?}\n"
+}
+
+priv fn observe(scenario: Scenario, slots: Slots) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net } fails { BadPin, std.sys.IoError, std.Malformed } {
+    let result = ""
+    for i in 0..scenario.steps.len() {
+        let step = scenario.steps[i]
+        result.push("step ${i + 1}: ${step.line}\n")
+        let observed = match step.action {
+            .Read(path) => observe_read(path, slots, scenario)?,
+            .Run(words) => observe_run(words, slots, scenario)?,
+            .Http(req) => observe_http(req, slots, scenario)?,
+        }
+        result.push(observed)
+        if result.len() > 8388608 {
+            fail BadPin { message: "Pin exceeds 8 MiB. Split the scenario." }
+        }
+    }
+    result
+}
+
+priv fn ready(base: Endpoint, deadline: u64) -> bool needs { std.sys.Clock, std.sys.Net } {
+    let get = Request { method: "GET", path: base.probe.clone(), body: "" }
+    let _ = fetch(base, get, deadline) catch {
+        BadPin { .. } => return false,
+        std.sys.IoError { .. } => return false,
+        std.Malformed { .. } => return false,
+    }
+    true
+}
+
+priv fn served(server: Server, scenario: Scenario, slots: Slots) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net } fails { BadPin, std.sys.IoError, std.Malformed } {
+    let url = fill(server.url, slots)
+    let base = endpoint(url)?
+    let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(command(server.command, slots, scenario), options)?
+    defer child.abort()
+    let deadline = std.sys.Clock.now() + 10000000000
+    while !ready(base, deadline) {
+        if child.try_wait()? is .Some(_) || std.sys.Clock.now() >= deadline {
+            fail BadPin { message: "$url never answered. Check the serve command and port." }
+        }
+        std.sys.Clock.sleep(std.time.millis(50))
+    }
+    observe(scenario, slots)?
+}
+
+priv fn play(scenario: Scenario) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net } fails { BadPin, std.sys.IoError, std.Malformed } {
+    let temp = std.test.TempDir.with_prefix("pin")?
+    defer temp.close_quiet()
+    let slots = Slots { dir: temp.path(), port: free_port()? }
+    if scenario.server is .Some(server) {
+        return served(server, scenario, slots)?
+    }
+    observe(scenario, slots)?
+}

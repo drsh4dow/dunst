@@ -1,2 +1,0 @@
-[test]
-pathIgnorePatterns = ["templates/typescript/**", "templates/rust/**", "templates/python/**", "templates/fixtures/**"]

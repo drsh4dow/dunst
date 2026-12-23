@@ -1,0 +1,185 @@
+namespace live.analysis
+
+@derive(std.Json)
+priv struct Project {
+    priv path: str,
+    priv name: Option<str>,
+    priv versions: std.json.Value,
+    priv packageManager: Option<str>,
+    priv commands: Vec<str>,
+    priv dependencies: Vec<str>,
+    priv members: Vec<str>,
+    priv memberOf: Vec<str> = [],
+}
+
+@derive(std.Json)
+priv struct Recipe {
+    priv path: str,
+    priv commands: Vec<str>,
+}
+
+@derive(std.Json)
+priv struct Workspace {
+    priv packages: Vec<Project> = [],
+    priv recipes: Vec<Recipe> = [],
+    priv configs: Vec<str> = [],
+}
+
+priv fn strings(value: std.json.Value) -> Vec<str> {
+    let items: Vec<str> = []
+    if value.is_array() {
+        for i in 0..value.len() {
+            if (value.at(i) ?? .Null).as_str() is .Some(item) { items.push(item.clone()) }
+        }
+    }
+    items
+}
+
+priv fn keys_of(value: std.json.Value) -> Vec<str> {
+    let result: Vec<str> = []
+    if value is .Object { keys, .. } {
+        for i in 0..keys.len() { result.push(keys[i].clone()) }
+    }
+    result.sort()
+    result
+}
+
+priv fn pnpm_patterns(path: str) -> Vec<str> needs { std.sys.Fs } fails { Refusal } {
+    let raw = read(path)?
+    let doc = yaml.parse(raw) catch {
+        yaml.Error { .. } => fail Refusal { reason: "Invalid $path. Repair workspace YAML." },
+    }
+    let .Some(root) = doc.root_id() else { return [] }
+    let .Some(packages) = doc.get(root, "packages") else { return [] }
+    let patterns: Vec<str> = []
+    for i in 0..doc.child_count(packages) {
+        if doc.at(packages, i) is .Some(item) {
+            if doc.as_str(item) is .Some(pattern) { patterns.push(pattern.clone()) }
+        }
+    }
+    patterns
+}
+
+priv fn manifest(path: str) -> std.json.Value needs { std.sys.Fs } fails { Refusal } {
+    let body = read(path)?
+    if path.ends_with(".json") { return json(body, path)? }
+    let tomlDoc = toml.parse(body) catch {
+        toml.Error { .. } => fail Refusal { reason: "Invalid $path. Repair workspace TOML." },
+    }
+    json(toml.encode_json(tomlDoc, false), path)?
+}
+
+priv fn project(repo: str, path: str, configs: Vec<str>) -> Project needs { std.sys.Fs } fails { Refusal } {
+    let doc = manifest("$repo/$path")?
+    let pkg = doc.get("project") ?? (doc.get("package") ?? doc.clone())
+    let deps = if filename(path) == "Cargo.toml" { doc.clone() } else { pkg.clone() }
+    let dependencies: Vec<str> = []
+    for key in ["dependencies", "devDependencies", "dev-dependencies", "peerDependencies"] {
+        let dep = field(deps, key)
+        let names = if dep.is_array() { strings(dep) } else { keys_of(dep) }
+        for name in names {
+            if !dependencies.contains(name) { dependencies.push(name.clone()) }
+        }
+    }
+    dependencies.sort()
+    let workspace = doc.get("workspace") ?? field(field(field(doc, "tool"), "uv"), "workspace")
+    let patterns = doc.get("workspaces") ?? field(workspace, "members")
+    let pnpm = std.path.normalize("${parent_dir(path)}/pnpm-workspace.yaml")
+    let members = if filename(path) == "package.json" && configs.contains(pnpm) {
+        pnpm_patterns("$repo/$pnpm")?
+    } else {
+        strings(patterns.get("packages") ?? patterns.clone())
+    }
+    for excluded in strings(field(workspace, "exclude")) { members.push("!$excluded") }
+    Project {
+        path: path.clone(), name: field(pkg, "name").as_str(),
+        versions: pkg.get("engines") ?? (pkg.get("requires-python") ?? field(pkg, "rust-version")),
+        packageManager: field(doc, "packageManager").as_str(), commands: keys_of(field(pkg, "scripts")),
+        dependencies, members,
+    }
+}
+
+priv fn glob(glob: str, path: str) -> bool fails { Refusal } {
+    let pattern = "^"
+    let i: u64 = 0
+    while i < glob.len() {
+        let end = i + 1
+        while !glob.is_char_boundary(end) { end += 1 }
+        let c = glob[i..end].clone()
+        i = end
+        if c == "*" {
+            if i < glob.len() && glob.byte(i) == 42 {
+                i += 1
+                if i < glob.len() && glob.byte(i) == 47 {
+                    pattern.push("(.*/)?")
+                    i += 1
+                } else { pattern.push(".*") }
+            } else { pattern.push("[^/]*") }
+        } else if c == "?" { pattern.push("[^/]") }
+        else if c == "{" { pattern.push("(") }
+        else if c == "}" { pattern.push(")") }
+        else if c == "," { pattern.push("|") }
+        else {
+            if ".+()^$|\\".contains(c) { pattern.push("\\") }
+            pattern.push(c)
+        }
+    }
+    pattern.push("$")
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions {}) catch {
+        regex.Refused { .. } => fail Refusal { reason: "Invalid workspace glob. Correct $glob." },
+    }
+    regex.is_match(matcher, path)
+}
+
+priv fn member(parent: Project, path: str) -> bool fails { Refusal } {
+    if parent.members.is_empty() || filename(path) != filename(parent.path) { return false }
+    let dir = parent_dir(parent.path)
+    let prefix = if dir == "." { "" } else { "$dir/" }
+    if !path.starts_with(prefix) { return false }
+    let child = parent_dir(path[prefix.len()..path.len()])
+    let included = false
+    for pattern in parent.members {
+        if pattern.starts_with("!") {
+            if glob(pattern[1..pattern.len()], child)? { return false }
+        } else if glob(pattern, child)? { included = true }
+    }
+    included
+}
+
+priv fn recipe(repo: str, path: str) -> Recipe needs { std.sys.Fs } fails { Refusal } {
+    let commands: Vec<str> = []
+    let matcher = regex.Matcher.compile(r"^[\w-]+( +[^:]+)?:", regex.CompileOptions {}) catch {
+        regex.Refused { .. } => fail Refusal { reason: "Cannot compile recipe pattern. Verify regex." },
+    }
+    for line in read("$repo/$path")?.lines() {
+        if regex.is_match(matcher, line) && !line.contains(":=") {
+            commands.push(line.split(":")[0].split(" ")[0].clone())
+        }
+    }
+    Recipe { path: path.clone(), commands }
+}
+
+priv fn workspace(repo: str, files: Vec<str>) -> Workspace needs { std.sys.Fs } fails { Refusal } {
+    let result = Workspace {}
+    let paths: Vec<str> = []
+    for path in files {
+        match filename(path) {
+            "package.json" | "pyproject.toml" | "Cargo.toml" => paths.push(path.clone()),
+            "pnpm-workspace.yaml" | "turbo.json" | "turbo.jsonc" => result.configs.push(path.clone()),
+            name if name.lower() == "makefile" || name.lower() == "justfile" => result.recipes.push(recipe(repo, path)?),
+            _ => (),
+        }
+    }
+    let groups: Vec<Project> = []
+    for path in paths {
+        let pkg = project(repo, path, result.configs)?
+        if !pkg.members.is_empty() { groups.push(pkg.clone()) }
+        result.packages.push(pkg)
+    }
+    for pkg in mut result.packages {
+        for group in groups {
+            if member(group, pkg.path)? { pkg.memberOf.push(group.path.clone()) }
+        }
+    }
+    result
+}

@@ -1,0 +1,69 @@
+namespace live.discovery
+
+priv fn replay(first: Report, second: Report, json: bool, attempts: u64, expected: Report) -> bool {
+    let args: Vec<str> = ["oxlint"]
+    if json { args.push("--format=json") }
+    for arg in ["-c", "effect.config.ts", "src"] { args.push(arg.clone()) }
+    let calls: Vec<Vec<str>> = []
+    let result = lint(args) { argv =>
+        calls.push(argv.clone())
+        if calls.len() == 1 { first.clone() } else { second.clone() }
+    }
+    for call in calls {
+        if call != ["node_modules/.bin/oxlint", "--format=json", "-c", "effect.config.ts", "src"] { return false }
+    }
+    result == expected && calls.len() == attempts
+}
+
+priv fn oxlint_controls() -> bool {
+    let raw = r#"{"diagnostics":[],"number_of_files":17,"number_of_rules":652}"#
+    let clean_run = Report { status: 0, out: raw.clone(), err: "" }
+    let canceled = Report { status: 0, out: raw.clone(), err: "context canceled\n" }
+    let failure = Report { status: 1, out: raw.clone(), err: "context canceled\n" }
+    let violation = Report { status: 1, out: raw.replace("[]", "[{\"code\":\"no-debugger\"}]"), err: "" }
+    let summary = Report { status: 0, out: "Oxlint checked 17 files\n", err: "" }
+    if !replay(clean_run, violation, false, 1, summary) || !replay(canceled, clean_run, false, 2, summary) || !replay(canceled, clean_run, true, 2, clean_run) { return false }
+    if !replay(violation, clean_run, true, 1, violation) || !replay(canceled, violation, false, 2, violation) || !replay(canceled, canceled, false, 2, failure) { return false }
+    let changed = Report { status: 1, out: "", err: "Oxlint coverage changed on retry; restore the same files and rules.\n" }
+    for missing_count in ["17", "652"] {
+        let narrowed = Report { status: 0, out: raw.replace(missing_count, "1"), err: "" }
+        if !replay(canceled, narrowed, false, 2, changed) { return false }
+    }
+    let other = "context canceled\nother error\n"
+    let unexpected = Report { status: 0, out: raw.clone(), err: other.clone() }
+    let refused = Report { status: 1, out: raw.clone(), err: other.clone() }
+    if !replay(unexpected, clean_run, false, 1, refused) || !replay(failure, clean_run, false, 1, failure) { return false }
+    for output in [violation.out.clone(), "", "{", raw.replace("17", "0"), raw.replace("652", "0")] {
+        let bad = Report { status: 0, out: output.clone(), err: canceled.err.clone() }
+        let rejected_run = Report { status: 1, out: output.clone(), err: canceled.err.clone() }
+        if !replay(bad, clean_run, false, 1, rejected_run) { return false }
+    }
+    true
+}
+
+priv fn narrowed_controls() -> bool {
+    let mapped = r#"[{"kind":"fn","file":"src/main.blood","name":"app.main"},{"kind":"test","file":"src/test.blood","name":"app.one"}]"#
+    let parsed: Option<Inventory> = try definitions("", mapped)
+    let .Some(inventory) = parsed else { return false }
+    let visible = local_files(".", "src/main.blood\nsrc/test.blood\nnode_modules/dep/x.blood\n", "")
+    if visible.len() != 2 || missing(visible, inventory.files).is_some() { return false }
+    let _ = visible.insert("src/untracked.blood")
+    if missing(visible, inventory.files) != .Some("excluded src/untracked.blood") { return false }
+    let report = r#"{"listing":true,"ok":true,"executed":0,"omitted":0,"skipped":0,"refused":0,"listed":1,"picked":1,"choices":[{"name":"app.one","refusal":""}]}"#
+    let names = selection(report) ?? Set.new<str>()
+    if missing(inventory.tests, names).is_some() || missing(Set.new<str>(), names).is_none() { return false }
+    let other = selection(report.replace("app.one", "app.two")) ?? Set.new<str>()
+    if missing(inventory.tests, other).is_none() { return false }
+    for key in ["executed", "omitted", "skipped", "refused"] {
+        let incomplete: Option<Set<str>> = try selection(report.replace("\"$key\":0", "\"$key\":1"))
+        if incomplete.is_some() { return false }
+    }
+    let roots = "[tool.basedpyright]\nexclude = [\"gate_fixtures\"]\n[tool.pytest]\ntestpaths = [\"tests\"]"
+    python_roots(roots) && !python_roots(roots.replace("tests", "tests/unit")) && !python_roots(roots.replace("gate_fixtures", "src"))
+}
+
+priv fn controls() -> bool needs { std.sys.Stdio } {
+    if !oxlint_controls() { return refuse("Oxlint controls failed; check retry and report validation") }
+    if !narrowed_controls() { return refuse("selection controls failed; check native file and case coverage") }
+    true
+}

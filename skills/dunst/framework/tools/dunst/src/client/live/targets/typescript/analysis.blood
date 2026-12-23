@@ -1,0 +1,151 @@
+namespace live.targets.typescript
+
+priv struct Finding {
+    file: str,
+    rule: str,
+    detail: str,
+}
+
+priv fn diagnostics(result: Report, tool: str) -> std.json.Value fails { Problem } {
+    if result.code > 1 || result.out.trim().is_empty() {
+        fail Problem { message: "$tool: ${result.err}${result.out}\nFix the tool error and rerun dunst gates." }
+    }
+    json(result.out)?
+}
+
+priv fn scan(dir: str, rule: str, path: str) -> Vec<Finding> needs { std.sys.Process } fails { Problem } {
+    let result = invoke(dir, ["node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep", "scan", "--json=compact", "--rule", "rules/$rule.yml", path.clone()])?
+    let rows = items(diagnostics(result, "ast-grep $rule")?)?
+    if result.code != 0 && rows.is_empty() { fail Problem { message: "ast-grep: ${result.err}. Check rules/$rule.yml." } }
+    let found: Vec<Finding> = []
+    for row in rows {
+        let file = string(row, "file")?
+        let id = string(row, "ruleId")?
+        let msg = string(row, "message")?
+        let line = field(field(field(row, "range")?, "start")?, "line")?.as_u64() ?? fail Problem { message: "ast-grep: missing line. Check version." }
+        found.push(Finding { file, rule: id, detail: "${line + 1}: $msg" })
+    }
+    found
+}
+
+priv fn boundary(dir: str, path: str) -> Vec<Finding> needs { std.sys.Process } fails { Problem } {
+    let output = checked(dir, ["node_modules/.bin/depcruise", "--config", ".dependency-cruiser.json", path.clone(), "--output-type", "json"])?
+    let summary = field(json(output)?, "summary")?
+    if (field(summary, "totalCruised")?.as_u64() ?? 0) == 0 {
+        fail Problem { message: "dependency-cruiser: empty module graph. Inspect $path." }
+    }
+    let found: Vec<Finding> = []
+    for row in items(field(summary, "violations")?)? {
+        let file = string(row, "from")?
+        let to = string(row, "to")?
+        let rule = string(field(row, "rule")?, "name")?
+        found.push(Finding { file, rule, detail: "$to: use the public index.ts edge and placement order in CODING_STANDARDS.md." })
+    }
+    found
+}
+
+priv fn lint(dir: str, policy: str, paths: Vec<str>) -> Vec<Finding> needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+    let temp = unique(dir, ".json")
+    write(temp, policy)?
+    defer { remove_temp(temp) }
+    let args: Vec<str> = ["node_modules/.bin/oxlint", "--no-ignore", "--format=json", "-c", std.sys.Fs.resolve(temp)?]
+    args.append_cloned(paths)
+    let result = invoke(dir, args)?
+    let output = diagnostics(result, "oxlint")?
+    let rows = items(field(output, "diagnostics")?)?
+    if (field(output, "number_of_files")?.as_u64() ?? 0) == 0 || (rows.is_empty() && result.code != 0) {
+        fail Problem { message: "oxlint: ${result.err}. Check source discovery and typescript.json." }
+    }
+    let found: Vec<Finding> = []
+    for row in rows {
+        let file = string(row, "filename")?
+        let rule = string(row, "code")?
+        let msg = string(row, "message")?
+        let help = if row.get_view("help") is .Some(value) { value.as_str() ?? "" } else { "" }
+        let labels = items(field(row, "labels")?)?
+        let pos = if labels.is_empty() { "" } else {
+            let span = field(labels[0], "span")?
+            "${field(span, "line")?.encode()}:${field(span, "column")?.encode()}: "
+        }
+        found.push(Finding { file, rule, detail: "$pos$msg $help" })
+    }
+    found
+}
+
+priv fn handle_origin(node: std.json.Value) -> bool {
+    if node is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == "packagePath" {
+                let path = values[i].as_str() ?? ""
+                if path == "sqlite.d.ts" || path == "fs.d.ts" || path == "fs/promises.d.ts" {
+                    if node.get_view("packageName") is .Some(name) && name.as_str() == .Some("@types/node") { return true }
+                }
+            }
+            if keys[i] != "parameters" && handle_origin(values[i]) { return true }
+        }
+    } else if node is .List { items: children } {
+        for i in 0..children.len() {
+            if handle_origin(children[i]) { return true }
+        }
+    }
+    false
+}
+
+priv fn handles(dir: str, p: Project) -> Vec<Finding> needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+    let file = "src/client/${p.store}/index.ts"
+    if !std.sys.Fs.exists("$dir/$file")? { return [] }
+    let temp = unique("$dir/node_modules", ".json")
+    let _ = checked(dir, ["tools/api/node_modules/.bin/typedoc", "--plugin", "./tools/api/node_modules/typedoc-plugin-missing-exports/index.js", "--json", std.sys.Fs.resolve(temp)?, "--excludeExternals", "--excludePrivate", "--excludeProtected", "--skipErrorChecking", "--disableSources", file.clone()])?
+    defer { remove_temp(temp) }
+    let api = json(read(temp)?)?
+    if string(api, "schemaVersion")? != "2.0" { fail Problem { message: "Unexpected TypeDoc schema. Run dunst prepare." } }
+    let found: Vec<Finding> = []
+    if api.get_view("children") is .Some(exports) {
+        for member in items(exports)? {
+            if handle_origin(member) {
+                let name = string(member, "name")?
+                found.push(Finding { file: file.clone(), rule: "ownership(no-store-handle)", detail: "1:1: Storage handle exposed by $name. Call ${p.storeUse} from $file." })
+            }
+        }
+    }
+    found
+}
+
+priv fn findings(p: Project) -> Vec<Finding> needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+    let found = scan(".", "no-comments", "src")?
+    found.append_cloned(scan(".", "no-import-meta-env", "src")?)
+    found.append_cloned(boundary(".", "src")?)
+    found.append_cloned(lint(".", config(p, "", []), ["src"])?)
+    found.append_cloned(handles(".", p)?)
+    found
+}
+
+priv fn count(found: Vec<Finding>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { Problem, std.sys.IoError } {
+    if std.sys.Env.var_non_empty("DUNST_BUDGET_DETAILS") is .Some(path) {
+        if !path.starts_with("/") { fail Problem { message: "Set DUNST_BUDGET_DETAILS to an absolute output file." } }
+        let counts: Map<str, u64> = Map.new()
+        for hit in found {
+            let key = "${hit.file} ${hit.rule}"
+            let n = counts.get_cloned(key) ?? 0
+            counts.insert(move key, n + 1)
+        }
+        let keys = counts.keys()
+        keys.sort()
+        let rows = ""
+        for key in keys { rows.push("$key ${counts.get_cloned(key) ?? 0}\n") }
+        write(path, rows)?
+    }
+    std.sys.Stdio.write_out("${found.len()}\n")?
+}
+
+priv fn gates() needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Clock } fails { Problem, std.sys.IoError } {
+    registry(true)?
+    let p = project(".")?
+    if !std.sys.Fs.exists("budget.txt")? {
+        let found = findings(p)?
+        for hit in found { std.sys.Stdio.eprintln("${hit.file}:${hit.detail} [${hit.rule}]") }
+        if !found.is_empty() { fail Problem { message: "Fix the reported violations and rerun dunst gates." } }
+        let _ = checked(".", ["node_modules/.bin/tsc", "--noEmit", "--project", "tsconfig.json"])?
+    }
+    let _ = checked(".", ["node_modules/.bin/oxfmt", "--check", "--disable-nested-config", "-c", ".oxfmtrc.json", "src", "ceiling.json", ".dependency-cruiser.json", ".oxfmtrc.json"])?
+}

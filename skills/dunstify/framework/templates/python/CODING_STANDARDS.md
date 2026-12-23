@@ -1,8 +1,18 @@
 # Coding standards
 
-`make check` runs gates then tests. `make gates` skips tests. `pyproject.toml` lists disabled rules with reasons, ban messages and owners (`per-file-ignores`). `.importlinter` defines import contracts.
+Run `dunst check` for gates and tests. Run `dunst gates` for gates alone. Use `dunst check:cold` to repeat all checks. The Blood source in `tools/dunst/src/client/live/targets/python/` owns registry generation, Python policy, and gate fixtures. The lint ledger in `pyproject.toml` records exceptions, ban messages, and owner paths.
 
-The public commands compare the Turbo plan with `tools/workspace.ts` before dispatch. Review it alongside `package.json` and `turbo.json` when projects or checks change. Run `node tools/workspace.ts` to inspect coverage. Use `make check:cold` to bypass task reuse.
+## Run the tallies example
+
+Use Linux x86-64, CPython 3.14.10, uv 0.13.12, and the supplied `uv.lock`. The lock pins ast-grep-cli 0.51.3, basedpyright 1.40.2, import-linter 2.17, pytest 9.2.0, Ruff 0.17.6, and Vulture 2.16.
+
+1. From the distribution root, run `dunst kit apply <empty-git-root> --language python --sample`. This fills the kit with `templates/fixtures/python/sample-fills.json` and adds the example and its tests.
+2. In the installed root, run `dunst prepare`. This installs the locked dependencies in `.venv`. A linked worktree can use `dunst prepare --offline` with the same provisioned uv cache.
+3. Run `dunst registry`, then `dunst registry --check`. The second command must exit zero.
+4. Run `dunst check:cold`. Expect the tally behavior test to pass.
+5. Run `.venv/bin/python -m app tally pears` twice. Expect `pears: 1` and then `pears: 2`. Each call writes `tallies.txt` in the current directory.
+
+To exercise the negative cases, run `dunst test:kits --language python` from the distribution root with `DUNST_BIN` set to the absolute path of that executable. The suite uses a temporary Git root. Expect each fixture to fail its intended gate and the restored example to pass.
 
 ## Layout map
 
@@ -18,8 +28,8 @@ One runtime: package `app` in `src/app/`, no `shared` contract. Cross modules on
 | Primitives | `src/app/primitives/` | Stateless, independent of features and external systems | none | own files |
 | Edge file | `__init__.py` at every depth in features, clients and primitives | Re-export public names through `__all__` | as folder | as folder |
 | Inner module | Nested module or package in those layers | Private part prefixed `_`, e.g. `_store.py` or `_totals/` | as parent | own files, parent's imports |
-| Tests | `tests/` | Entry and edge behavior, `tests/test_gates.py` | none | any `app` module |
-| Tooling | `tools/`, `rules/`, `gate_fixtures/`, root configs | Gates, generator, gate test fixtures | none | outside `src/` |
+| Tests | `tests/` | Entry and edge behavior | none | any `app` module |
+| Tooling | `tools/dunst/`, `gate_fixtures/`, root configs | Gates, generator, gate test fixtures | none | outside `src/` |
 
 ## Placement order
 
@@ -37,29 +47,23 @@ Unless exempt, turn oversized files into packages named for their concepts. Expo
 
 ## Adding a feature
 
-Define `command` in `src/app/features/<name>/_command.py`. In `src/app/features/<name>/__init__.py` write `from app.features.<name>._command import command` and `__all__ = ["command"]`. Run `uv run python tools/registry.py`. Never edit `src/app/registry.py` by hand.
+Define `command` in `src/app/features/<name>/_command.py`. In `src/app/features/<name>/__init__.py` write `from app.features.<name>._command import command` and `__all__ = ["command"]`. Run `dunst registry`. Never edit `src/app/registry.py` by hand.
 
 ## Rules and their gates
 
-| Rule (in run order) | Gate | Fix |
-| --- | --- | --- |
-| ≤20 entries/folder | `sh tools/width.sh size-limits.txt src` | |
-| ≤5,000 tokens/file (`ceil(bytes / 4)`) | `sh tools/file-size.sh size-limits.txt` | |
-| No expired exceptions | `sh tools/expiry.sh size-limits.txt pyproject.toml` | |
-| Markdown only in `markdown-paths.txt` paths | `sh tools/markdown.sh markdown-paths.txt` | |
-| Private inner modules | `find` in `Makefile` | Prefix with `_` |
-| Formatting | `uv run ruff format --check .` | `uv run ruff format` |
-| Registry matches reserved files | `uv run python tools/registry.py --check` | |
-| No comments or directives | `uv run ast-grep scan --rule rules/no-comments.yml src tests tools` | |
-| All stable Ruff rules | `uv run ruff check .`, ledger `pyproject.toml` | Follow `uv run ruff rule <code>` |
-| Multiline calls: one argument per line, trailing comma | Ruff `COM812` | `uv run ruff check --fix`, then `uv run ruff format`. Keep `COM812` despite `ruff format --check` warning it "may cause conflicts" |
-| Banned APIs only in owners | Ruff `TID251`: `banned-api`, `per-file-ignores` | |
-| Import only lower layers | `uv run lint-imports`, `.importlinter` | Move shared code to `app.client` or `app.primitives` by placement order |
-| Enter through edge files | `uv run lint-imports`, `.importlinter` | Import from `__init__.py`; add the name to `__all__` |
-| No registry imports in features, clients or primitives | `uv run lint-imports`, `.importlinter` | Pass arguments from the entry file |
-| No unused arguments or unreachable code | `uv run vulture src --min-confidence 100` | Delete them |
-| Type checking (`all`) | `uv run basedpyright` | Fix code or types. For `reportAny` and `reportUnknown…`, parse at the boundary |
-| Each fixture fails with the expected message | `tests/test_gates.py` in `uv run pytest -q` | Add `gate_fixtures/bans/<api>.py` per ban, one spelling per line |
+| Rule | Check or fix |
+| --- | --- |
+| At most 20 entries per folder and 5,000 estimated tokens per file | Follow the folder rule. The estimate rounds bytes divided by four up to the next integer. |
+| Expiry and Markdown paths | Remove expired exceptions. List approved Markdown paths in `markdown-paths.txt`. |
+| Private inner modules | Prefix the module name with `_`. |
+| Registry matches reserved files | Run `dunst registry --check`. |
+| Formatting | Run `.venv/bin/ruff format`. Keep `COM812` despite Ruff's warning. Use one argument per line and a trailing comma for multiline calls. |
+| No comments or directives | The ast-grep scan rejects comments, docstrings, and inline suppressions. Delete them. |
+| All stable Ruff rules | Run `.venv/bin/ruff rule <code>`. For `TID251`, use the replacement named in the diagnostic. |
+| Import contracts | Import lower layers through their package edges. Pass arguments from the entry file instead of importing the registry. |
+| No unused arguments or unreachable code | Remove the code reported by Vulture at 100% confidence. |
+| Strict types | Fix types reported by basedpyright in `all` mode. Parse unknown data at the boundary. |
+| Gate fixtures | Add one spelling per line to `gate_fixtures/bans/<api>.py` for each banned API. |
 
 ## Rules that need judgment
 

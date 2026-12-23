@@ -1,0 +1,8 @@
+namespace features.distribution
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+    if args[0] == "install" && args.len() != 3 {
+        fail operations.Invalid { reason: "usage: dunst install <full Git pin> <private cache>" }
+    }
+    operations.Commands.execute(.Distribution(args.clone()))
+}

@@ -1,0 +1,104 @@
+target	a6fe6b9824506ea91fc86a523f94a9ac807cb750	skills/dunstify/framework/templates/rust/gates/fixtures/refactor/src/main.rs	skills/dunstify/framework/templates/rust/gates/fixtures/refactor/src/main.rs	rust
+target	87c2771955a9d1fc25c7b8f615f1afeffa52aa29	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/lib.rs	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/lib.rs	rust
+target	fa668f084159a62f97b842882dce40709975e8ae	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/tests.rs	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/tests.rs	rust
+case	fa668f084159a62f97b842882dce40709975e8ae	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/tests.rs:1	skills/dunstify/framework/templates/rust/gates/fixtures/tests/src/tests.rs	rust
+target	a1dc116d23d3bb80839d6089b681b7587d9b2657	skills/dunstify/framework/templates/rust/gates/fixtures/types/src/main.rs	skills/dunstify/framework/templates/rust/gates/fixtures/types/src/main.rs	rust
+port	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#check	dunst check	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#dev	dunst dev	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#gates	dunst gates	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#check-cold	dunst check:cold	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#native-gates	dunst gates	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#native-analysis	dunst gates	rust
+command	43fea28dd8afff9526453057ae64128189572baf	skills/dunstify/framework/templates/rust/justfile#tools	dunst prepare	rust
+port	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#verify-workspace	dunst verify-workspace	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#dev	dunst dev	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#gates	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#check	dunst check	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#check:cold	dunst check:cold	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#env:prepare	dunst prepare	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#width	dunst width	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#file-size	dunst file-size	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#expiry	dunst expiry	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#markdown	dunst markdown	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#format	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#machete	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#advisories	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#registry	dunst registry	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#analysis	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#native-test	dunst test	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#native-edit	dunst dev	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#boundaries	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#comments	dunst gates	rust
+command	bf117114b0ab05ef3825120931f2496ae608a6b9	skills/dunstify/framework/templates/rust/package.json#clippy	dunst gates	rust
+target	8b137891791fe96927ad78e64b0aad7bded08bdc	skills/dunstify/framework/templates/rust/src/client/mod.rs	skills/dunstify/framework/templates/rust/src/client/mod.rs	rust
+target	8b137891791fe96927ad78e64b0aad7bded08bdc	skills/dunstify/framework/templates/rust/src/features/mod.rs	skills/dunstify/framework/templates/rust/src/features/mod.rs	rust
+target	88c3f56071f228391d69d049146c90365904c034	skills/dunstify/framework/templates/rust/src/main.rs	skills/dunstify/framework/templates/rust/src/main.rs	rust
+target	8b137891791fe96927ad78e64b0aad7bded08bdc	skills/dunstify/framework/templates/rust/src/primitives/mod.rs	skills/dunstify/framework/templates/rust/src/primitives/mod.rs	rust
+port	7abe5021169f0122484451f48afd0f82bbfdf4c7	skills/dunstify/framework/templates/rust/tools/workspace.ts	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+port	d4fb3e9eb9ea321e72b28619461e01aa99bc9b83	skills/dunstify/framework/templates/rust/turbo.json	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+port	8cdd5405f2613e0917f14a2417bb268037084c24	skills/dunstify/framework/templates/rust/xtask/src/bin/budget.rs	skills/dunstify/framework/tools/dunst/src/client/live/budget/edge.blood	budget
+port	7b3096ffd8e46816db5b268ddebdd0e8ed9f4067	skills/dunstify/framework/templates/rust/xtask/src/bin/registry.rs	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+port	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:133	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:147	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:171	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:213	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:234	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:247	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:266	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:288	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:307	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:320	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:334	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:347	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:369	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:382	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:390	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:398	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:411	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+case	78af53e5e9e11383367083f8e1804db1c55c70e8	skills/dunstify/framework/templates/rust/xtask/tests/gates/cases.rs:424	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+port	571cafa55e2f3d678fcaddddb3ee027f82b29e46	skills/dunstify/framework/templates/rust/xtask/tests/gates/main.rs	skills/dunstify/framework/tools/dunst/src/client/live/targets/rust/edge.blood	rust
+port	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts:75	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts:84	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts:118	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts:162	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	eb4f43126fadfeb0ebba82b58ba8506e11de549f	skills/dunstify/framework/templates/typescript.test.ts:178	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+port	3564031256bccd6fda907decf0c3c493935ddd89	skills/dunstify/framework/templates/typescript/oxlint.config.ts	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+port	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#check	dunst check	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#gates	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#native-gates	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#verify-workspace	dunst verify-workspace	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#dev	dunst dev	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#check:cold	dunst check:cold	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#env:prepare	dunst prepare	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#width	dunst width	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#file-size	dunst file-size	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#expiry	dunst expiry	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#markdown	dunst markdown	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#format	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#native-analysis	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#native-test	dunst test	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#native-edit	dunst dev	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#registry	dunst registry	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#comments	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#env-access	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#boundaries	dunst gates	typescript
+command	213212709b0dfc11629695b548275f41136f28df	skills/dunstify/framework/templates/typescript/package.json#lint	dunst gates	typescript
+target	05a3b63e72b6153026885c0b9412e8fc4a571c16	skills/dunstify/framework/templates/typescript/src/registry.ts	skills/dunstify/framework/templates/typescript/src/registry.ts	typescript
+port	52b8e918ea5870cd9b2e987b323b45d3329f96ae	skills/dunstify/framework/templates/typescript/tools/bans.ts	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+port	7250fce4187439ef095acd8c31ab4a389ec70f31	skills/dunstify/framework/templates/typescript/tools/budget.ts	skills/dunstify/framework/tools/dunst/src/client/live/budget/edge.blood	budget
+port	3595015dd1ee6b68d898d9cd4bbe8a1f76a1b74b	skills/dunstify/framework/templates/typescript/tools/gates.test.ts	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	3595015dd1ee6b68d898d9cd4bbe8a1f76a1b74b	skills/dunstify/framework/templates/typescript/tools/gates.test.ts:436	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	3595015dd1ee6b68d898d9cd4bbe8a1f76a1b74b	skills/dunstify/framework/templates/typescript/tools/gates.test.ts:464	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+case	3595015dd1ee6b68d898d9cd4bbe8a1f76a1b74b	skills/dunstify/framework/templates/typescript/tools/gates.test.ts:478	skills/dunstify/framework/tools/dunst/src/client/live/targets/typescript/edge.blood	typescript
+vendor	55eb13ddeace8e2f4a7005511c2a68a17d4fc2cf	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/index.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/index.ts	typescript
+vendor	daaa109ae95a6448b05194d8afb203831d51158d	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-effect-error-tag.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-effect-error-tag.ts	typescript
+vendor	868d1d274bf9eb8697d93db581201f9bca8d7a6e	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-tag-comparison.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-tag-comparison.ts	typescript
+vendor	382f166a1f0bdfcced51daf85653199702c467a9	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-tagged-construction.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-manual-tagged-construction.ts	typescript
+vendor	55cefb7e7b4c8e0330ccf66ab71096a3976e1f18	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-service-constructor-imports.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/no-service-constructor-imports.ts	typescript
+vendor	d834540343ef1933adbe61e9eecbb6c8e9465372	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/prefer-effect-match.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/rules/prefer-effect-match.ts	typescript
+vendor	21d10a2f8d9f97af79bbbc2d15155c4322dbaeb0	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/shared/tagged-values.ts	skills/dunstify/framework/templates/typescript/tools/oxlint/anti-slop/effect/shared/tagged-values.ts	typescript

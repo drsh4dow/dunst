@@ -1,0 +1,86 @@
+namespace live.discovery
+
+@derive(Copy)
+priv struct Coverage {
+    number_of_files: u64,
+    number_of_rules: u64,
+}
+
+priv fn clean(raw: str) -> Coverage fails { std.json.Bad, NotFound } {
+    let doc = std.json.Doc.parse(raw)?
+    let root = doc.root()
+    let diagnostics = root.get("diagnostics").get()?
+    if !diagnostics.is_array() || diagnostics.len() != 0 { fail NotFound {} }
+    Coverage {
+        number_of_files: root.get("number_of_files").get()?.as_u64().get()?,
+        number_of_rules: root.get("number_of_rules").get()?.as_u64().get()?,
+    }
+}
+
+priv enum Outcome {
+    Retry { coverage: Coverage },
+    Done { report: Report },
+}
+
+priv fn positive(n: u64) -> bool {
+    n > 0 && n <= 9_007_199_254_740_991
+}
+
+priv fn rejected(result: Report) -> Outcome {
+    let err = if result.err.is_empty() { "Oxlint did not complete cleanly\n" } else { result.err.clone() }
+    .Done(Report { status: 1, out: result.out.clone(), err })
+}
+
+priv fn evaluate(result: Report, prior: Option<Coverage>, json: bool) -> Outcome {
+    if result.status != 0 { return .Done(result.clone()) }
+    let parsed: Option<Coverage> = try clean(result.out)
+    let .Some(report) = parsed else { return rejected(result) }
+    let files = report.number_of_files
+    if !positive(files) || !positive(report.number_of_rules) {
+        return rejected(result)
+    }
+    if !result.err.is_empty() {
+        let retry: Vec<str> = ["context canceled", "context canceled\n", "context canceled\r\n"]
+        if prior.is_none() && retry.contains(result.err) {
+            return .Retry(report)
+        }
+        return rejected(result)
+    }
+    if prior is .Some(first) {
+        if files != first.number_of_files || report.number_of_rules != first.number_of_rules {
+            return .Done(Report { status: 1, out: "", err: "Oxlint coverage changed on retry; restore the same files and rules.\n" })
+        }
+    }
+    if json { return .Done(result.clone()) }
+    .Done(Report { status: 0, out: "Oxlint checked $files files\n", err: "" })
+}
+
+priv fn lint_args(args: Vec<str>) -> Vec<str> {
+    let argv = ["node_modules/.bin/oxlint"]
+    if args.get_cloned(1) != .Some("--format=json") { argv.push("--format=json") }
+    for i in 1..args.len() { argv.push(args[i].clone()) }
+    argv
+}
+
+priv fn lint(args: Vec<str>, invoke: |Vec<str>| -> Report) -> Report {
+    let argv = lint_args(args)
+    let json = args.get_cloned(1) == .Some("--format=json")
+    match evaluate(invoke(argv), .None, json) {
+        .Done(report) => report
+        .Retry(coverage) => {
+            let .Done(report) = evaluate(invoke(argv), .Some(coverage), json) else {
+                return Report { status: 1, out: "", err: "Oxlint canceled twice; rerun after checking the tool.\n" }
+            }
+            report
+        }
+    }
+}
+
+priv fn oxlint(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+    let report = lint(args) { argv =>
+        capture(".", argv) ?? Report { status: 1, out: "", err: "Oxlint invocation failed; check the installation and process limits.\n" }
+    }
+    let .Ok(_) = try std.sys.Stdio.write_err_bytes(report.err) else { return 1 }
+    let .Ok(_) = try std.sys.Stdio.write_out(report.out) else { return 1 }
+    report.status
+}

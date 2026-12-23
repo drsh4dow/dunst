@@ -1,0 +1,158 @@
+namespace live.analysis
+
+priv fn visible_files(repo: str) -> Vec<str> needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal } {
+    let listing = git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."])?
+    let seen: Set<str> = Set.new()
+    let files: Vec<str> = []
+    let root = git(repo, ["rev-parse", "--show-toplevel"])?.trim()
+    let frameworkRoot = framework_root()
+    let installed = if frameworkRoot.ends_with("/framework") { parent_dir(frameworkRoot) } else { frameworkRoot }
+    let skip = installed.starts_with("$root/") && framework()?.is_some()
+    for path in listing.split("\0") {
+        if path.is_empty() || !seen.insert(path.clone()) || (skip && "$root/$path".starts_with("$installed/")) { continue }
+        if exists("$repo/$path")? { files.push(path.clone()) }
+    }
+    files.sort()
+    files
+}
+
+priv fn source_root(roots: Vec<str>, path: str) -> Option<str> {
+    for root in roots {
+        if root == "." || path.starts_with("$root/") { return .Some(root.clone()) }
+    }
+    .None
+}
+
+priv fn is_test(path: str) -> bool {
+    let name = filename(path)
+    let dot = name.rfind(".") ?? 0
+    let stem = name[0..dot].clone()
+    if stem.ends_with(".test") || stem.ends_with(".spec") || stem.ends_with("_test") || (name.starts_with("test_") && name.ends_with(".py")) { return true }
+    let dirs = parent_dir(path).split("/")
+    dirs.contains("__tests__") || dirs.contains("tests")
+}
+
+priv fn sources_of(repo: str, roots: Vec<str>, files: Vec<str>) -> Vec<Source> needs { std.sys.Fs } fails { Refusal } {
+    let extensions: Vec<str> = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "py", "rs", "go", "java", "kt", "swift", "rb", "c", "h", "cc", "cpp", "hpp", "cs", "blood"]
+    let sources: Vec<Source> = []
+    let total: u64 = 0
+    for path in files {
+        if !extensions.contains(std.path.extension(path) ?? "") { continue }
+        let .Some(root) = source_root(roots, path) else { continue }
+        let begin = if root == "." { 0 } else { root.len() + 1 }
+        let end = path.find_from("/", begin) ?? path.len()
+        let text = read("$repo/$path")?
+        total += text.len()
+        if total > 268435456 || sources.len() >= 100000 {
+            fail Refusal { reason: "Source inventory exceeds 256 MiB or 100000 files. Narrow --root." }
+        }
+        let lines: u64 = 0
+        for i in 0..text.len() {
+            if text.byte(i) == 10 { lines += 1 }
+        }
+        sources.push(Source { path: path.clone(), root: root.clone(), module: path[0..end].clone(), text, lines, isTest: is_test(path) })
+    }
+    sources
+}
+
+@derive(std.Json)
+priv struct Large {
+    priv path: str,
+    priv tokens: u64,
+}
+
+@derive(std.Json)
+priv struct Wide {
+    priv path: str,
+    priv entries: u64,
+}
+
+priv fn folder_counts(roots: Vec<str>, files: Vec<str>) -> Vec<Wide> {
+    let counted: Set<str> = Set.new()
+    let counts: Map<str, u64> = Map.new()
+    for file in files {
+        let .Some(root) = source_root(roots, file) else { continue }
+        let child = file.clone()
+        while child != root && counted.insert(child.clone()) {
+            let dir = parent_dir(child)
+            let n = counts.get(dir) ?? 0
+            counts.insert(dir.clone(), n + 1)
+            child = dir
+        }
+    }
+    let wide: Vec<Wide> = []
+    for path in counts.keys_view() {
+        let entries = counts.get(path) ?? 0
+        if entries > 20 { wide.push(Wide { path: path.clone(), entries }) }
+    }
+    wide.sort_by { a, b => if a.entries == b.entries { a.path.cmp(b.path) } else { b.entries.cmp(a.entries) } }
+    wide
+}
+
+priv fn large_files(repo: str, roots: Vec<str>, files: Vec<str>) -> Vec<Large> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refusal } {
+    let locks: Vec<str> = ["package-lock.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "uv.lock", "poetry.lock", "go.sum", "Gemfile.lock", "composer.lock", "package.lock"]
+    let large: Vec<Large> = []
+    for path in files {
+        if source_root(roots, path).is_none() || locks.contains(filename(path)) { continue }
+        let info = std.sys.Fs.lstat("$repo/$path") catch {
+            std.sys.IoError { .. } => fail Refusal { reason: "Cannot stat $path. Check permissions and retry." },
+        }
+        if info.kind != .File || info.len <= 20000 { continue }
+        let generated = git(repo, ["check-attr", "-z", "linguist-generated", "--", path.clone()])?.split("\0")
+        if generated.len() < 3 { fail Refusal { reason: "Missing Git attributes. Check $path." } }
+        if generated[2] == "set" || generated[2] == "true" { continue }
+        if !git(repo, ["grep", "--untracked", "-I", "-lz", "-e", "", "--", path.clone()])?.is_empty() {
+            large.push(Large { path: path.clone(), tokens: (info.len + 3) / 4 })
+        }
+    }
+    large.sort_by { a, b => if a.tokens == b.tokens { a.path.cmp(b.path) } else { b.tokens.cmp(a.tokens) } }
+    large
+}
+
+@derive(std.Json)
+priv struct Module {
+    priv path: str,
+    priv lines: u64 = 0,
+    priv files: u64 = 0,
+    priv commits90d: u64 = 0,
+}
+
+priv fn recent(repo: str, roots: Vec<str>, history: bool) -> u64 needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+    if !history { return 0 }
+    let args: Vec<str> = ["rev-list", "--count", "--since=90 days ago", "HEAD", "--"]
+    for root in roots { args.push(root.clone()) }
+    number(git(repo, args)?.trim())?
+}
+
+priv fn modules_of(repo: str, sources: Vec<Source>, history: bool) -> Vec<Module> needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+    let modules: Vec<Module> = []
+    let index: Map<str, u64> = Map.new()
+    for src in sources {
+        if src.isTest { continue }
+        let i = index.get(src.module) ?? modules.len()
+        if i == modules.len() {
+            index.insert(src.module.clone(), i)
+            modules.push(Module { path: src.module.clone(), commits90d: recent(repo, [src.module.clone()], history)? })
+        }
+        modules[i].files += 1
+        modules[i].lines += src.lines
+    }
+    modules.sort_by { a, b => if a.lines == b.lines { a.path.cmp(b.path) } else { b.lines.cmp(a.lines) } }
+    modules
+}
+
+priv fn subjects(repo: str, history: bool, prs: bool) -> u64 needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+    if !history { return 0 }
+    let args: Vec<str> = ["log", "--since=30 days ago", "--format=%s"]
+    if prs { args.push("--first-parent") }
+    args.push("HEAD")
+    let pattern = if prs { r"^Merge pull request #[0-9]+|\(#[0-9]+\)$" } else { "^Revert \"|^revert(\\(.+\\))?!?:" }
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions {}) catch {
+        regex.Refused { .. } => fail Refusal { reason: "Cannot compile subject pattern. Check the regex dependency." },
+    }
+    let count: u64 = 0
+    for line in git(repo, args)?.lines() {
+        if regex.is_match(matcher, line) { count += 1 }
+    }
+    count
+}

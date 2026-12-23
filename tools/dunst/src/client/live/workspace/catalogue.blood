@@ -1,0 +1,132 @@
+namespace live.workspace
+
+@derive(Eq, Copy)
+priv enum Phase { Gate, Proof, Test }
+
+priv struct Job {
+    id: str,
+    phase: Phase,
+    cwd: str,
+    argv: Vec<str>,
+    after: Vec<str>,
+    inputs: Vec<str>,
+    timeout_ms: u64,
+    max_bytes: u64,
+}
+
+priv fn phase_name(phase: Phase) -> str {
+    match phase {
+        .Gate => "gate",
+        .Proof => "proof",
+        .Test => "test",
+    }
+}
+
+priv fn row(job: Job) -> str {
+    std.text.join([
+            job.id.clone(), phase_name(job.phase), job.cwd.clone(), std.text.join(job.argv, " "),
+            std.text.join(job.after, ","), std.text.join(job.inputs, ","),
+            "${job.timeout_ms}", "${job.max_bytes}", "never",
+        ], "\t")
+}
+
+priv fn add(mut jobs: Vec<Job>, id: str, phase: Phase, cwd: str, argv: Vec<str>, inputs: Vec<str>, timeout_ms: u64) {
+    let after: Vec<str> = []
+    for previous in jobs {
+        if (phase != .Gate && previous.phase == .Gate) || (phase == .Test && previous.phase == .Proof) {
+            after.push(previous.id.clone())
+        }
+    }
+    jobs.push(Job {
+            id: id.clone(), phase, cwd: cwd.clone(), argv: argv.clone(), after: move after,
+            inputs: inputs.clone(), timeout_ms, max_bytes: 67108864,
+        })
+}
+
+priv fn blood_gates(mut jobs: Vec<Job>, prefix: str, cwd: str) {
+    let roots: Vec<str> = [cwd.clone()]
+    add(mut jobs, "$prefix:check", .Gate, cwd, ["blood", "check"], roots, 180000)
+    add(mut jobs, "$prefix:registry", .Gate, cwd, ["dunst", "registry", "--check"], roots, 60000)
+    add(mut jobs, "$prefix:boundaries", .Gate, cwd, ["dunst", "blood-gates"], roots, 180000)
+    add(mut jobs, "$prefix:lint", .Gate, cwd, ["blood", "lint", "--frozen"], roots, 180000)
+    add(mut jobs, "$prefix:build", .Gate, cwd, ["blood", "build", "app.main", "--release", "--frozen", "-o", ".dunst/bin/$prefix"], roots, 900000)
+}
+
+priv fn blood_proof(mut jobs: Vec<Job>, prefix: str, cwd: str) {
+    add(mut jobs, "$prefix:proof", .Proof, cwd, ["dunst", "prove"], [cwd.clone()], 600000)
+}
+
+priv fn blood_tests(mut jobs: Vec<Job>, prefix: str, cwd: str) {
+    add(mut jobs, "$prefix:tests", .Test, cwd, ["dunst", "test:blood"], [cwd.clone()], 900000)
+}
+
+priv fn catalogue(kind: str, lines: Vec<str>, application: str) -> Vec<Job> {
+    let jobs: Vec<Job> = []
+    let width: Vec<str> = ["dunst", "width", "size-limits.txt"]
+    let roots: Vec<str> = match kind {
+        "repository" => ["tools/dunst/src", "pilot", "lab", "skills"],
+        "alchemy" => ["packages", "test"],
+        _ => ["src"],
+    }
+    for root in roots { width.push(root.clone()) }
+    add(mut jobs, "width", .Gate, ".", width, roots, 60000)
+    if kind == "width" {
+        include_fault(mut jobs, lines)
+        add(mut jobs, "dependent", .Test, ".", ["dunst", "file-size", "size-limits.txt"], ["src"], 60000)
+        return jobs
+    }
+    let ledgers: Vec<str> = ["size-limits.txt"]
+    if kind == "python" { ledgers.push("pyproject.toml") }
+    if kind == "rust" { ledgers.append_cloned(["Cargo.toml", "clippy.toml"]) }
+    let expiry: Vec<str> = ["dunst", "expiry"]
+    expiry.append_cloned(ledgers)
+    add(mut jobs, "expiry", .Gate, ".", expiry, ledgers, 60000)
+    add(mut jobs, "file-size", .Gate, ".", ["dunst", "file-size", "size-limits.txt"], ["."], 120000)
+    add(mut jobs, "markdown", .Gate, ".", ["dunst", "markdown", "markdown-paths.txt"], ["."], 60000)
+    match kind {
+        "repository" => {
+            blood_gates(mut jobs, "dunst", "tools/dunst")
+            blood_gates(mut jobs, "shop", "templates/blood")
+            add(mut jobs, "bundles", .Gate, ".", ["dunst", "build:skills", "--check"], ["skills", "templates"], 180000)
+            add(mut jobs, "audit", .Gate, ".", ["dunst", "audit", "sources"], ["."], 180000)
+            blood_proof(mut jobs, "dunst", "tools/dunst")
+            blood_proof(mut jobs, "shop", "templates/blood")
+            blood_tests(mut jobs, "dunst", "tools/dunst")
+            blood_tests(mut jobs, "shop", "templates/blood")
+            add(mut jobs, "test:scripts", .Test, ".", ["dunst", "test:scripts"], ["tools", "skills", "adoption"], 1800000)
+            add(mut jobs, "test:kits", .Test, ".", ["dunst", "test:kits"], ["templates", "tools"], 3600000)
+            add(mut jobs, "test:alchemy", .Test, ".", ["dunst", "test:alchemy"], ["examples", "tools"], 1200000)
+            add(mut jobs, "test:pilot", .Test, ".", ["dunst", "test:pilot"], ["pilot", "templates/python", "tools"], 3600000)
+            add(mut jobs, "test:lab", .Test, ".", ["dunst", "test:lab"], ["lab", "pilot", "tools"], 900000)
+        }
+        "blood" => {
+            blood_gates(mut jobs, application, ".")
+            blood_proof(mut jobs, application, ".")
+            blood_tests(mut jobs, application, ".")
+        }
+        _ => {
+            add(mut jobs, "$kind:policy", .Gate, ".", ["dunst", "target-gates"], roots, 600000)
+            add(mut jobs, "$kind:tests", .Test, ".", ["dunst", "target-tests"], roots, 900000)
+        }
+    }
+    jobs
+}
+
+priv fn indices(jobs: Vec<Job>) -> Vec<Vec<u64>> fails { Refusal } {
+    let by_id = Map.new<str, u64>()
+    let graph: Vec<Vec<u64>> = []
+    for i in 0..jobs.len() {
+        let job = jobs[i]
+        if by_id.contains(job.id) { fail Refusal { reason: "duplicate task: ${job.id}" } }
+        let deps: Vec<u64> = []
+        for name in job.after {
+            let .Some(id) = by_id.lookup(name) else {
+                fail Refusal { reason: "${job.id}: cycle or missing prerequisite $name" }
+            }
+            deps.push(id)
+        }
+        graph.push(move deps)
+        by_id.insert(job.id.clone(), i)
+    }
+    graph
+}

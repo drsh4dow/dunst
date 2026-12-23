@@ -1,0 +1,57 @@
+namespace live.bloodpolicy
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } {
+    try {
+        if args == ["test:boundaries"] {
+            fixtures()?
+            std.sys.Stdio.write_out("blood boundaries: verified service, registry, format and rejection fixtures\n")?
+        } else {
+            execute(".", args)?
+        }
+        0
+    } catch {
+        Refusal { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            1
+        },
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("blood policy: $path: ${kind.message()}; check the workspace, permissions and $PIN")
+            1
+        },
+    }
+}
+
+pub struct Review {
+    pub name: str,
+    pub proofs: str,
+    pub live: Vec<str>,
+}
+
+pub fn review() -> Option<Review> needs { std.sys.Fs } {
+    let app = application(".") ?? return .None
+    .Some(Review { name: app.name, proofs: app.proofs, live: app.live })
+}
+
+priv fn execute(root: str, args: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let check = args.len() == 2 && args[1] == "--check"
+    if args.len() == 1 || check {
+        let files = sources(root)?
+        let command = args[0]
+        if command == "fmt" {
+            format_files(root, files, check)?
+            return
+        }
+        let gates = args == ["gates"]
+        if command == "registry" || gates {
+            let app = application(root)?
+            reconcile(root, REGISTRY, registry(files, app)?, check || gates, "registry drift for src/features/<name>/command.blood; run dunst registry")?
+            if gates {
+                format_files(root, files, true)?
+                boundaries(root, files, app)?
+                let _ = blood(root, ["lint", "--frozen"])?
+            }
+            return
+        }
+    }
+    fail Refusal { reason: "blood policy: use registry [--check], fmt [--check], gates or test:boundaries" }
+}

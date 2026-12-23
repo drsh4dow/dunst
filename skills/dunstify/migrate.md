@@ -1,6 +1,6 @@
 # Migrate
 
-Finish with less code, fewer and faster tests, all required gates on without baselines, every module mapped and both `AGENTS.md` and `CODING_STANDARDS.md` rewritten.
+Keep the existing language, runtime, and target tests. Use an isolated copy for the survey. Leave the real project untouched until step 2 approval. Aim for less code and faster tests without dropping coverage. Finish with all required gates on without baselines, every module mapped and both `AGENTS.md` and `CODING_STANDARDS.md` rewritten.
 
 ## 1. Survey
 
@@ -29,8 +29,8 @@ Draft `design.md` in the state folder from module reports, JSON, gate counts, cl
 6. **Size exceptions:** reason and expiry within 90 days for each oversized file or over-wide folder kept whole.
 7. **Cuts:** compare current and projected source and test lines. Estimate lines removed from non-exempt comments, Dead code, Tautology, Mock echo, Text and Wiring tests, Inner tests once interface tests pin their values, modules excluded from the build and rejected `.md` files.
 8. **Time budget:** current and target check seconds, slow tests or steps moving to CI.
-9. **Gaps:** script or rule to build for each gate lacking a tool.
-10.   **Workspace:** map projects, roots, dependencies and existing native checks to Turbo tasks. Pin the latest compatible tools. Require explicit approval and equivalent coverage for native-only.
+9. **Gaps:** compiled Blood check or rule to build for each gate lacking a tool.
+10. **Workspace:** map projects, roots, dependencies, native checks, proofs, and separate CI jobs to the [reviewed inventory](framework/adoption/workspace.md). Keep current target pins unless an upgrade is approved.
 11.   **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
 
 For web UI include legacy proposals from `$DUNST/adoption/ui.md`. Map each of the five rules in `$DUNST/SPECIFICATION.md` to a row or gate; list misses as gaps.
@@ -43,11 +43,11 @@ Cut the run branch from trunk. Start builders from its latest tip and fold back 
 
 Move no files. Run one [`baseline-builder`](roles/baseline-builder.md) alone. Send run branch and worktree, build and test commands and each gate scout's tool, version, config path, command and counts file.
 
-Fold its commits and prove workspace coverage with the baseline. Run the independent workspace verifier, then compare selected projects and tasks against the approved map. Require the full check to exit 0. Update `facts.md`:
+Fold its commits and prove workspace coverage with the baseline. Run `dunst verify-workspace`, then compare selected projects and tasks against the approved map. Require the full check to exit 0. Update `facts.md`:
 
-- Base commit, `CODING_STANDARDS.md` path and commands: build, full check, gates (no tests), record (regenerate baselines from tools, lowering counts only), finish (remove baseline only at zero).
+- Base commit, `CODING_STANDARDS.md` path and commands: build, `dunst check`, `dunst gates` (no tests), `dunst budget record` (lower counts only), `dunst budget check`, and `dunst budget finish` (remove baseline only at zero).
 - **Builder slots:** refresh capacity with the measured peak parallelism of each builder's tools.
-- **Builder check:** use `dev` during edits. Before handoff run gates, then the module's test command. Gates alone if no module or module-specific command.
+- **Builder check:** use `dunst dev` during edits. Before handoff run gates, then the module's test command. Gates alone if no module or module-specific command.
 - **Builder rules:** commit work in progress on your branch (worktrees share stashes). Test with empty config home and no paid service; report any run touching a real service. Verify with the builder check only, never the full check.
 
 After the baseline folds, queue one [`gate-builder`](roles/gate-builder.md) for approved UI properties. Send gate name and specification file from `$DUNST/adoption/ui.md` as config.

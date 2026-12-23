@@ -1,0 +1,135 @@
+ci	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml	.github/workflows/alchemy.yml	ci-alchemy
+command	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml:18	pinned target or system provision	ci-alchemy
+command	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml:19	blood pkg fetch	ci-alchemy
+command	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml:22	pinned target or system provision	ci-alchemy
+command	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml:26	dunst check:cold	ci-alchemy
+command	4748add2375c226f8114a7d099081c3e3537c7da	.github/workflows/alchemy.yml:33	dunst performance	performance
+ci	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml	.github/workflows/check.yml	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:13	pinned target or system provision	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:14	blood pkg fetch	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:17	pinned target or system provision	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:20	pinned target or system provision	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:23	pinned target or system provision	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:24	pinned target or system provision	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:28	dunst prepare	ci-check
+command	42fdfb5354ba3ead02fa8368920f87ea925ed151	.github/workflows/check.yml:29	dunst check:cold	ci-check
+ci	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml	.github/workflows/kit-conformance.yml	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:31	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:32	blood pkg fetch	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:35	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:38	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:41	dunst prepare	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:42	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:46	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:49	pinned target or system provision	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:52	dunst test:kits	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:64	dunst test:kits	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:65	dunst prepare	ci-kits
+command	6857426f583e0304c290433e689bcadea8fc8037	.github/workflows/kit-conformance.yml:67	dunst test:cache	cache
+port	580026a6a8b8cffc0527b2271acc027452948c39	bun.lock	tools/dunst/src/client/live/workspace/edge.blood	workspace
+port	92900c7cb1694ca6da05346907021cff8495c1b6	bunfig.toml	tools/dunst/src/client/live/workspace/edge.blood	workspace
+target	d1e4a6241557d928617a9767e3482a2586a4b860	examples/alchemy/alchemy.run.ts	examples/alchemy/alchemy.run.ts	alchemy
+port	1bcfb2fa6f098a1b7698680a8670a96c8a1d37aa	examples/alchemy/bun.lock	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#verify-workspace	dunst verify-workspace	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#gates	dunst gates	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#check	dunst check	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#dev	dunst dev	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#check:cold	dunst check:cold	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#env:prepare	dunst prepare	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#typecheck	dunst gates	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#boundaries	dunst gates	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#native-test	dunst test	alchemy
+command	d49d0e85919df3102247c06b8793aae530153c94	examples/alchemy/package.json#native-edit	dunst dev	alchemy
+target	79dbd467830b48d4dc7fa932bc79675c4ae38896	examples/alchemy/packages/domain/Reserve.command.ts	examples/alchemy/packages/domain/Reserve.command.ts	alchemy
+target	481cb0598ce0a761f2164844ed695cdf424a7578	examples/alchemy/packages/domain/Session.middleware.ts	examples/alchemy/packages/domain/Session.middleware.ts	alchemy
+target	0031af3616f2190b9bc5e3b3b958f153b95ef8f9	examples/alchemy/packages/domain/Shop.api.ts	examples/alchemy/packages/domain/Shop.api.ts	alchemy
+target	1b3cbd904ae5f8ecf2b335bd169cc6cdb0dbe730	examples/alchemy/packages/domain/Shop.model.ts	examples/alchemy/packages/domain/Shop.model.ts	alchemy
+target	91a78eb2a6722dfeef4a23e815a5afe65744da21	examples/alchemy/packages/domain/Shop.test.ts	examples/alchemy/packages/domain/Shop.test.ts	alchemy
+case	91a78eb2a6722dfeef4a23e815a5afe65744da21	examples/alchemy/packages/domain/Shop.test.ts:8	examples/alchemy/packages/domain/Shop.test.ts	alchemy
+case	91a78eb2a6722dfeef4a23e815a5afe65744da21	examples/alchemy/packages/domain/Shop.test.ts:15	examples/alchemy/packages/domain/Shop.test.ts	alchemy
+target	28c78d1875baeb88a5ac816461bdfe76d9903c9c	examples/alchemy/packages/domain/Shop.verify.ts	examples/alchemy/packages/domain/Shop.verify.ts	alchemy
+target	243cd66cbe49c8f68fbb7ea36f23de91611002e2	examples/alchemy/packages/server/Buyer.process.ts	examples/alchemy/packages/server/Buyer.process.ts	alchemy
+target	f69ffece4b83bf2cc0453aa9738f613a4a44ed3a	examples/alchemy/packages/server/Session.ts	examples/alchemy/packages/server/Session.ts	alchemy
+target	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts	examples/alchemy/packages/server/Shop.test.ts	alchemy
+case	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts:14	examples/alchemy/packages/server/Shop.test.ts	alchemy
+case	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts:42	examples/alchemy/packages/server/Shop.test.ts	alchemy
+case	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts:55	examples/alchemy/packages/server/Shop.test.ts	alchemy
+case	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts:65	examples/alchemy/packages/server/Shop.test.ts	alchemy
+case	a1ed17a364d734e55daa4770fc21101ef1f21863	examples/alchemy/packages/server/Shop.test.ts:73	examples/alchemy/packages/server/Shop.test.ts	alchemy
+target	ca8862a9b2f528ae219225df70cdcdc56e046238	examples/alchemy/packages/server/Shop.ts	examples/alchemy/packages/server/Shop.ts	alchemy
+target	030a9e097dd3b93d5793d2b16389fdbdc3b2da1a	examples/alchemy/packages/server/ShopWorker.ts	examples/alchemy/packages/server/ShopWorker.ts	alchemy
+target	140b9b61b93eadb83b64fcbaf36b7424f767f9fa	examples/alchemy/packages/web/Reserve.ts	examples/alchemy/packages/web/Reserve.ts	alchemy
+port	70558661b2fcb96dbe4151ccde169e58e8ffe9b0	examples/alchemy/test/Boundaries.test.ts	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+case	70558661b2fcb96dbe4151ccde169e58e8ffe9b0	examples/alchemy/test/Boundaries.test.ts:8	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+target	f76cc964572da7043ec8dd0e13cbd73addfea980	examples/alchemy/test/Browser.test.ts	examples/alchemy/test/Browser.test.ts	alchemy
+case	f76cc964572da7043ec8dd0e13cbd73addfea980	examples/alchemy/test/Browser.test.ts:3	examples/alchemy/test/Browser.test.ts	alchemy
+case	f76cc964572da7043ec8dd0e13cbd73addfea980	examples/alchemy/test/Browser.test.ts:10	examples/alchemy/test/Browser.test.ts	alchemy
+target	3a11c203ab431e39c3b39215f6481f06fd0bd956	examples/alchemy/test/Reserve.test.ts	examples/alchemy/test/Reserve.test.ts	alchemy
+case	3a11c203ab431e39c3b39215f6481f06fd0bd956	examples/alchemy/test/Reserve.test.ts:14	examples/alchemy/test/Reserve.test.ts	alchemy
+port	64f51e4f6950bdb60ddcc4c3db3e8962184c7bda	examples/alchemy/tools/discovery.sh	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	bdec90bf5161ab1caa24ac96c80eaa0c85182b62	examples/alchemy/tools/prepare.sh	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	830aa01e0b4b298a32f460218c065a0a98c26639	examples/alchemy/tools/verify-workspace.ts	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	e03faf3ed58f0fa1db66dbecbd0dc9ac4d8c80a0	examples/alchemy/tools/workspace.ts	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	66dd910c9e5d3c60a06e4f297b2dc65a8b5d4223	examples/alchemy/turbo.json	tools/dunst/src/client/live/targets/alchemy/edge.blood	alchemy
+port	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:45	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:66	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:80	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:93	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:103	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:120	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:130	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:148	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:180	tools/dunst/src/client/live/studies/edge.blood	studies
+case	d8c728d82ebeb16f8fe0039bf867f40db25ded26	lab/analysis/index.test.ts:205	tools/dunst/src/client/live/studies/edge.blood	studies
+port	bc556943a0ce82ace8c4fa309a59a8ed2f9b1ea2	lab/analysis/index.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+port	f5a9cee24de270df624030656b1f9521819bd0d8	lab/baseline.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+port	96dfa093656503fcad37762013e8c5dcdf65c6ea	lab/contributor/index.test.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+case	96dfa093656503fcad37762013e8c5dcdf65c6ea	lab/contributor/index.test.ts:5	tools/dunst/src/client/live/studies/edge.blood	studies
+case	96dfa093656503fcad37762013e8c5dcdf65c6ea	lab/contributor/index.test.ts:26	tools/dunst/src/client/live/studies/edge.blood	studies
+port	43f425ea9f158e45ade075f2599d9606f012ec78	lab/contributor/index.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+port	b0f61b0c447136f3811cc2d0e26e1f7983db2299	lab/contributor/pi.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+port	125d74aa03efdfa00717a505a3d821466434e2d0	lab/contributor/transport.py	tools/dunst/src/client/live/studies/edge.blood	studies
+port	c76c934f78f4288114f9e90d7dcf99ff9398fc4a	lab/contributor/transport.test.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+case	c76c934f78f4288114f9e90d7dcf99ff9398fc4a	lab/contributor/transport.test.ts:21	tools/dunst/src/client/live/studies/edge.blood	studies
+case	c76c934f78f4288114f9e90d7dcf99ff9398fc4a	lab/contributor/transport.test.ts:58	tools/dunst/src/client/live/studies/edge.blood	studies
+case	c76c934f78f4288114f9e90d7dcf99ff9398fc4a	lab/contributor/transport.test.ts:73	tools/dunst/src/client/live/studies/edge.blood	studies
+port	92e7c2a9f0879492bcab7160662f6451f9da5e88	lab/corpus/ports.test.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+case	92e7c2a9f0879492bcab7160662f6451f9da5e88	lab/corpus/ports.test.ts:252	tools/dunst/src/client/live/studies/edge.blood	studies
+case	92e7c2a9f0879492bcab7160662f6451f9da5e88	lab/corpus/ports.test.ts:270	tools/dunst/src/client/live/studies/edge.blood	studies
+case	92e7c2a9f0879492bcab7160662f6451f9da5e88	lab/corpus/ports.test.ts:289	tools/dunst/src/client/live/studies/edge.blood	studies
+case	92e7c2a9f0879492bcab7160662f6451f9da5e88	lab/corpus/ports.test.ts:301	tools/dunst/src/client/live/studies/edge.blood	studies
+port	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:111	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:127	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:134	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:148	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:186	tools/dunst/src/client/live/studies/edge.blood	studies
+case	1c9de7a84e99f53ac35d74c5b7ad9dfbb7efde37	lab/corpus/python.test.ts:208	tools/dunst/src/client/live/studies/edge.blood	studies
+target	e69de29bb2d1d6434b8b29ae775ad8c2e48c5391	lab/corpus/python/conventional/src/app/__init__.py	lab/corpus/python/conventional/src/app/__init__.py	studies
+target	cca71d8ea8c0b75b76295de7570c31e4f355711e	lab/corpus/python/conventional/src/app/__main__.py	lab/corpus/python/conventional/src/app/__main__.py	studies
+target	bdfe390c147e5464707f6ffae31a828e7d1ee1d0	lab/corpus/python/conventional/src/app/commands.py	lab/corpus/python/conventional/src/app/commands.py	studies
+target	2731aed6c8ed56c8af80c2bdaabb83d8d1917824	lab/corpus/python/conventional/src/app/store.py	lab/corpus/python/conventional/src/app/store.py	studies
+port	1f7694d096bd0c63f850e626e7d77c9ca21277f0	lab/corpus/python/index.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+port	10db35a38e81ced9e80f63fef472cc69977cc124	lab/corpus/python/violations.py	tools/dunst/src/client/live/studies/edge.blood	studies
+target	730241ce9a977f2cce0eb4b02f00f67881bdf498	lab/corpus/rust/conventional/src/ledger.rs	lab/corpus/rust/conventional/src/ledger.rs	studies
+target	5732ee474fb84aaf48f0dba72b4d358439301385	lab/corpus/rust/conventional/src/main.rs	lab/corpus/rust/conventional/src/main.rs	studies
+target	ee28cf77267d3997a67085b9d020cb2a8fb52725	lab/corpus/rust/conventional/src/project.rs	lab/corpus/rust/conventional/src/project.rs	studies
+target	6c011e01081f2668d71f1b1d718da3e7d42d21cc	lab/corpus/rust/conventional/src/report.rs	lab/corpus/rust/conventional/src/report.rs	studies
+target	6bfc26f44eadbc209a49675890d9edf4b2def1cb	lab/corpus/rust/dunst/src/client/ledger/mod.rs	lab/corpus/rust/dunst/src/client/ledger/mod.rs	studies
+target	60d67ca7915d9ea72d51d132ec682d0a721bf52d	lab/corpus/rust/dunst/src/client/mod.rs	lab/corpus/rust/dunst/src/client/mod.rs	studies
+target	26c40423ce350288477d71db3d55319ff34da706	lab/corpus/rust/dunst/src/features/log/mod.rs	lab/corpus/rust/dunst/src/features/log/mod.rs	studies
+target	87517845dfceca17dd31b85980d07c73a5ee5d51	lab/corpus/rust/dunst/src/features/mod.rs	lab/corpus/rust/dunst/src/features/mod.rs	studies
+target	4bd2c3e083c7cd8f939c3ab1bfc7107a59bce89a	lab/corpus/rust/dunst/src/features/report/mod.rs	lab/corpus/rust/dunst/src/features/report/mod.rs	studies
+target	7f5c561a456afc95a13fd300838755024cf18bf5	lab/corpus/rust/dunst/src/features/select/mod.rs	lab/corpus/rust/dunst/src/features/select/mod.rs	studies
+target	7ab55fdc207d6d2d1a2879a32cff6922946c2d32	lab/corpus/rust/dunst/src/main.rs	lab/corpus/rust/dunst/src/main.rs	studies
+target	ee28cf77267d3997a67085b9d020cb2a8fb52725	lab/corpus/rust/dunst/src/primitives/mod.rs	lab/corpus/rust/dunst/src/primitives/mod.rs	studies
+port	8d563c471d0124bb69baa9c6016d7a4f685a14e4	lab/corpus/rust/index.ts	tools/dunst/src/client/live/studies/edge.blood	studies
+target	e45bdd7fd5e53426eef9ed527bde806ee4ce5f22	lab/corpus/typescript/conventional/src/index.ts	lab/corpus/typescript/conventional/src/index.ts	studies
+target	f5d75bda2dc9fefde9e1617a75f70ad34cba7d9d	lab/corpus/typescript/conventional/src/inventory.ts	lab/corpus/typescript/conventional/src/inventory.ts	studies
+target	fd5218cab188a836b7ab9a734eb78af3e972ba81	lab/corpus/typescript/conventional/src/storage.ts	lab/corpus/typescript/conventional/src/storage.ts	studies
+target	56a3fe4eab9cdab83cb821b21355e58ad6f64f43	lab/corpus/typescript/conventional/src/validation.ts	lab/corpus/typescript/conventional/src/validation.ts	studies
+target	acec8f30f4bff3b43ff3b44f94989b74702d0215	lab/corpus/typescript/dunst/src/client/stock/index.ts	lab/corpus/typescript/dunst/src/client/stock/index.ts	studies
+target	78b53426cd5bc6343960f445ab3bbd70a4c2ec65	lab/corpus/typescript/dunst/src/features/receive/index.ts	lab/corpus/typescript/dunst/src/features/receive/index.ts	studies
+target	67055b73741c94381142093de6620a0322bf6160	lab/corpus/typescript/dunst/src/features/restock/index.ts	lab/corpus/typescript/dunst/src/features/restock/index.ts	studies

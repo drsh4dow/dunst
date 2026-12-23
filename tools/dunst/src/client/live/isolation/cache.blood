@@ -1,0 +1,158 @@
+namespace live.isolation
+
+// Only the disposable test compares keys. No production command stores a result.
+@derive(std.Eq)
+priv struct FixtureKey {
+    source: str,
+    dependency: str,
+    generated: str,
+    environment: str,
+    toolchain: str,
+}
+
+priv fn read_fixture(path: str) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 65536)?
+    bytes.to_str() catch { std.Malformed { .. } => fail Refusal { reason: "invalid fixture $path; check TMPDIR" } }
+}
+
+priv fn key(root: str) -> FixtureKey needs { std.sys.Fs, std.sys.Env } fails { Refusal, std.sys.IoError } {
+    FixtureKey {
+        source: read_fixture("$root/app/lib.blood")?,
+        dependency: read_fixture("$root/dep/lib.blood")?,
+        generated: read_fixture("$root/app/generated.blood")?,
+        environment: std.sys.Env.var("DUNST_CACHE_EPOCH").unwrap_or(""),
+        toolchain: read_fixture("$root/compiler.pin")?,
+    }
+}
+
+priv fn require(ok: bool, site: str) fails { Refusal } {
+    if !ok { fail Refusal { reason: "test:cache: $site; check worktree isolation and package pins" } }
+}
+
+priv fn write_fixture(root: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$root/app")?
+    std.sys.Fs.make_dir_all("$root/dep")?
+    std.sys.write_text("$root/workspace.blood", "Workspace { members: [\"app\", \"dep\"] }\n")?
+    std.sys.write_text("$root/package.lock", "Lock { deps: [] }\n")?
+    std.sys.write_text("$root/app/package.blood", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
+    std.sys.write_text("$root/dep/package.blood", "Package { name: \"dep\" }\n")?
+    std.sys.write_text("$root/dep/lib.blood", "namespace dep\npub fn value() -> u8 { 1 }\n")?
+    std.sys.write_text("$root/app/generated.blood", "namespace app\npriv fn generated() -> u8 { dep.value() }\n")?
+    std.sys.write_text("$root/app/lib.blood", "namespace app\npub fn answer() -> u8 { generated() }\n")?
+    let version = command("blood", ["--version"], root)?
+    std.sys.Fs.write("$root/compiler.pin", version.stdout)?
+    std.sys.write_text("$root/app/lib_tests.blood", """
+namespace app
+
+test "fresh" {
+    provide { std.sys.Host } {
+        assert answer() == 1
+        assert !std.sys.Fs.exists("rerun")?
+        assert std.sys.Env.var("BLOOD_NO_VERDICT_CACHE") == .Some("1")
+        assert std.sys.Env.var("BLOOD_DB") is .None
+        assert std.sys.Env.var("BLOOD_CACHE_DIR") is .None
+        assert std.sys.Env.var("BLOOD_PKG_CACHE") is .None
+        let binary = std.sys.Env.var("DUNST_BIN").unwrap_or("")
+        assert binary.starts_with("/") && std.sys.Fs.exists(binary)?
+        let root = std.sys.Fs.resolve(".")?
+        assert std.sys.Env.var("HOME") == .Some(std.path.join(root, ".dunst/cache/blood"))
+        assert std.sys.Env.var("XDG_RUNTIME_DIR") == .Some(std.path.join(root, ".dunst/run"))
+        assert std.sys.Env.var("TMPDIR") == .Some(std.path.join(root, ".dunst/tmp"))
+        assert std.sys.Env.var("XDG_CACHE_HOME") == .Some(std.path.join(root, ".dunst/cache"))
+    }
+}
+""")?
+}
+
+priv fn observe(root: str, pass: bool) needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let result = command("blood", ["test", "--frozen"], root)?
+    let out = std.text.from_utf8(result.stdout) ?? ""
+    let err = std.text.from_utf8(result.stderr) ?? ""
+    let report = "$out$err"
+    let summary = if pass { "executed=1 passed=1 failed=0" } else { "executed=1 passed=0 failed=1" }
+    let code: u8 = if pass { 0 } else { 1 }
+    require(result.status == .Code { code: code } && report.contains(summary), "expected $summary in $root: $report")?
+}
+
+priv fn check_fixture(root: str) needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let checked = command("blood", ["check"], root)?
+    let err = std.text.from_utf8(checked.stderr) ?? ""
+    require(checked.status == .Code { code: 0 }, "blood check failed: $err")?
+    observe(root, true)?
+}
+
+priv fn invalidate(root: str, saved: FixtureKey) needs { Environment, std.sys.Fs, std.sys.Env } fails { Refusal, std.sys.IoError } {
+    std.sys.write_text("$root/unrelated.txt", "notes")?
+    require(key(root)? == saved, "unrelated file changed key")?
+    for path in ["app/lib.blood", "dep/lib.blood", "app/generated.blood", "compiler.pin"] {
+        let file = "$root/$path"
+        let original = read_fixture(file)?
+        std.sys.write_text(file, "$original\nchanged")?
+        require(key(root)? != saved, "$path did not invalidate")?
+        std.sys.write_text(file, original)?
+        require(key(root)? == saved, "restored $path missed")?
+    }
+    set("DUNST_CACHE_EPOCH", "changed")?
+    require(key(root)? != saved, "environment did not invalidate")?
+    set("DUNST_CACHE_EPOCH", "baseline")?
+}
+
+priv fn expect_refusal(root: str, project: str, expected: str) needs { Environment, std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    activate(root, project, .Prepare { offline: true }) catch {
+        Refusal { reason } => {
+            require(reason.contains(expected), "expected refusal naming $expected, got $reason")?
+            return
+        },
+        std.sys.IoError { kind, path } => fail std.sys.IoError { kind: kind, path: path },
+    }
+    fail Refusal { reason: "test:cache: accepted $expected; restore worktree and lock validation" }
+}
+
+priv fn exercise(base: str) needs { Environment, std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let primary = "$base/primary"
+    let linked = "$base/linked"
+    let init = command("git", ["init", "-q", primary.clone()], base)?
+    require(init.status == .Code { code: 0 }, "git init failed")?
+    let add = command("git", ["worktree", "add", "--orphan", "-q", "-b", "linked", linked.clone()], primary)?
+    require(add.status == .Code { code: 0 }, "git worktree add --orphan failed")?
+    set("DUNST_CACHE_EPOCH", "baseline")?
+    for name in ["BLOOD_DB", "BLOOD_CACHE_DIR", "BLOOD_PKG_CACHE"] {
+        set(name, "$base/shared")?
+    }
+    set("BLOOD_NO_VERDICT_CACHE", "0")?
+    set("XDG_CACHE_HOME", "$base/seed")?
+    std.sys.Fs.make_dir_all("$base/seed/blood/pkgs")?
+    std.sys.write_text("$base/seed/blood/pkgs/probe", "original")?
+    write_fixture(primary)?
+    activate(primary, "blood", .Prepare { offline: true })?
+    check_fixture(primary)?
+    let saved = key(primary)?
+    write_fixture(linked)?
+    set("XDG_CACHE_HOME", "$base/empty")?
+    activate(linked, "blood", .Prepare { offline: true })?
+    let marker = ".dunst/cache/blood/pkgs/probe"
+    require(read_fixture("$linked/$marker")? == "original", "linked cache not seeded")?
+    std.sys.write_text("$linked/$marker", "private")?
+    require(read_fixture("$primary/$marker")? == "original", "cache escaped worktree")?
+    require(key(linked)? == saved, "linked worktree missed")?
+    invalidate(linked, saved)?
+    check_fixture(linked)?
+    std.sys.write_text("$linked/rerun", "")?
+    activate(linked, "blood", .Enter)?
+    require(key(linked)? == saved, "rerun must keep identical inputs")?
+    observe(linked, false)?
+    require(key(primary)? == saved, "primary inputs changed")?
+    activate(primary, "blood", .Enter)?
+    observe(primary, true)?
+    require(!std.sys.Fs.exists("$base/shared")?, "inherited Blood paths used")?
+    let blocked = "$base/blocked"
+    std.sys.Fs.make_dir_all(blocked)?
+    for name in [".dunst", ".venv", "target", "node_modules"] {
+        std.sys.Fs.symlink("$base/shared", "$blocked/$name")?
+        expect_refusal(blocked, "python", name)?
+        std.sys.Fs.remove("$blocked/$name")?
+    }
+    std.sys.Fs.remove("$linked/package.lock")?
+    expect_refusal(linked, "blood", "package.lock")?
+    require(!std.sys.Fs.exists("$linked/package.lock")?, "missing lock replaced")?
+}

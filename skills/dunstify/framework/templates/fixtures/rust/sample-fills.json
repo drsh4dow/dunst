@@ -1,4 +1,5 @@
 {
+	"<fill-interface-test>": "src/features/notes/tests.rs",
 	"<fill-repo-name>": "notes",
 	"<fill-crate-name>": "notes",
 	"<fill-features>": "`notes`",

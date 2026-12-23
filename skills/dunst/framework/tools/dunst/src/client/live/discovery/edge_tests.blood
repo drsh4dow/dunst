@@ -1,0 +1,8 @@
+namespace live.discovery
+
+test "discovery refuses narrowed listings and checks the Oxlint retry transcript" {
+    provide { std.sys.Host } {
+        assert live.discovery.run(["test:discovery"]) == 0
+        assert live.discovery.run(["test:discovery", "ignored"]) != 0
+    }
+}

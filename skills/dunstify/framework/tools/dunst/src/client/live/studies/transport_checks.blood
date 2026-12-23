@@ -1,0 +1,34 @@
+namespace live.studies
+
+priv fn check_transport() fails { Refused } {
+    let base = one_file("src/app.py", .Some("x=1"))
+    let long = ""
+    for _i in 0..253 { long.push("x") }
+    let deep = ""
+    for _i in 0..510 { deep.push("a/") }
+    for name in ["src/../Makefile", "/src/file.py", "src//app.py", "src/a\\b.py", "tests/test_tally.py",
+        "src/.git/config.py", "src/evil.ts", "src/./app.py", "src/app.py\n", "src/$long.py", "src/${deep}app.py"] {
+        let patch = std.json.encode(one_file(name, .Some("x")))
+        let bad = try apply_files(base, "py", patch)
+        require(bad is .Err(_), "protected path accepted")?
+    }
+    let huge = ""
+    for _i in 0..260 { huge.push(long) }
+    let over = try apply_files(base, "py", std.json.encode(one_file("src/app.py", .Some(huge))))
+    require(over is .Err(_), "oversize response accepted")?
+    let applied = apply_files(base, "py", "{\"src/app.py\":null,\"src/main.py\":\"x=2\"}")?
+    require(applied.len() == 1 && applied.lookup("src/main.py") == .Some("x=2") && base.lookup("src/app.py") == .Some("x=1"), "file map mutation")?
+    let fence = "```json\n{\"src/x.py\":\"x=2\"}\n```"
+    let block = apply_files(Map.new(), "py", "Plan\n$fence\nDone")?
+    let ambiguous = try apply_files(base, "py", "$fence\n$fence")
+    require(block.lookup("src/x.py") == .Some("x=2") && ambiguous is .Err(_), "ambiguous fenced map")?
+    let malformed = try apply_files(base, "py", "not JSON")
+    let drift = try reply("{\"model\":\"other\",\"text\":\"{}\",\"cost\":null,\"input\":null,\"output\":null,\"cached\":null}")
+    let invalid = try reply("{\"model\":\"local/fixture\",\"text\":\"{}\",\"cost\":-1,\"input\":null,\"output\":null,\"cached\":null}")
+    require(malformed is .Err(_) && drift is .Err(_) && invalid is .Err(_), "provider drift or malformed response accepted")?
+}
+
+test "protected edits, provider drift and ambiguous file maps fail without changing the source" {
+    let result = try check_transport()
+    assert result is .Ok(_)
+}

@@ -1,0 +1,53 @@
+namespace live.audit
+
+// uv publishes thousands of package files per disposable Python environment.
+// Keep their bytes in the hashed original. None can publish a Blood executable.
+priv fn packageRename(line: str) -> bool {
+    let parts = line.split(" rename(\"")
+    if parts.len() != 2 || !decimal(parts[0].trim()) || !line.ends_with("\") = 0") { return false }
+    let paths = parts[1].split("\", \"")
+    if paths.len() != 2 { return false }
+    let prefix = "/.venv/lib/python3.14/site-packages/"
+    for path in paths {
+        if !path.contains(prefix) || path.contains("/../") || path.contains("/.blood-link-") { return false }
+    }
+    true
+}
+
+priv fn traceContents(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
+    try {
+        let stat = std.sys.Fs.lstat(path)?
+        if stat.kind != .File || stat.len > 2147483648 {
+            fail Refusal { detail: "$path: expected a regular trace of at most 2 GiB" }
+        }
+        if stat.len <= 67108864 { return read(path)? }
+        let fd = std.sys.Fs.open(path, .ReadNonBlockNoFollow)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let offset: u64 = 0
+        let kept = ""
+        let pending = ""
+        while offset < stat.len {
+            let block = std.bytes.Bytes.new()
+            let count = std.sys.Fs.read_at(fd, offset, std.num.min(4194304, stat.len - offset), mut block)?
+            if count == 0 { fail Refusal { detail: "$path: short trace read" } }
+            offset += count
+            pending.push(block.into_str()?)
+            let pair = std.text.rsplit_once(pending, "\n") catch {
+                NotFound { .. } => fail Refusal { detail: "$path: trace event exceeds 4 MiB" },
+            }
+            for line in pair.before.lines() {
+                if line.contains("/.venv/lib/") && packageRename(line) { continue }
+                if line.len() + kept.len() >= 67108864 { fail Refusal { detail: "$path: launch evidence exceeds 64 MiB" } }
+                kept.push(line)
+                kept.push("\n")
+            }
+            pending = pair.after.clone()
+        }
+        if !pending.is_empty() { fail Refusal { detail: "$path: unterminated trace event" } }
+        kept
+    } catch {
+        std.sys.IoError { .. } => fail Refusal { detail: "$path: cannot read trace" },
+        std.Malformed { .. } => fail Refusal { detail: "$path: invalid trace encoding" },
+        _ => ?,
+    }
+}

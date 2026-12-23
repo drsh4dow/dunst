@@ -1,0 +1,138 @@
+namespace live
+
+pub layer Runtime: operations.Commands needs {
+    std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net,
+    live.execution.Linux, live.isolation.Environment, live.performance.Accounting,
+} {
+    fn execute(request: operations.Request) -> u8 {
+        if request is .Suite(_) || request is .Budget(_) || request is .Target(_) {
+            if live.isolation.identify() != 0 { return 1 }
+        }
+        match request {
+            .Workspace(mode) => live.workspace.run(mode),
+            .Portable(args) => live.portable.run(args),
+            .Prepare(offline) => {
+                let kind = live.workspace.kind()
+                let status = live.isolation.prepare(kind, offline)
+                if status != 0 || kind == "blood" || kind == "repository" { return status }
+                let args: Vec<str> = if offline { ["prepare", "--offline"] } else { ["prepare"] }
+                target(kind, args)
+            }
+            .Registry(args) => {
+                let kind = live.workspace.kind()
+                if args[0] == "blood-gates" { return live.bloodpolicy.run(["gates"]) }
+                if kind == "repository" { return invoke("tools/dunst", args) }
+                if kind == "blood" { return live.bloodpolicy.run(args) }
+                target(kind, args)
+            }
+            .Distribution(args) => live.distribution.run(args),
+            .Kit(args) => live.kitapply.run(args),
+            .Budget(args) => live.budget.run(args),
+            .Evidence(proofs) => live.evidence.run(proofs),
+            .Suite(args) => suite(args),
+            .Target(args) => {
+                let kind = live.workspace.kind()
+                match args[0] {
+                    "target-gates" => {
+                        if (std.sys.Fs.exists("budget.txt") ?? false) && live.budget.run(["budget", "check"]) != 0 { return 1 }
+                        target(kind, ["gates"])
+                    }
+                    "target-tests" => target(kind, ["test"]),
+                    "oxlint" => live.discovery.run(args),
+                    _ => target(kind, args),
+                }
+            }
+            .Migration(args) => if args[0] == "pin" { live.pins.run(args) } else { live.analysis.run(args) },
+            .Evaluation(args) => match args[0] {
+                "lab" => live.studies.run(args),
+                "pilot" => live.pilot.run(args),
+                _ => live.performance.run(args),
+            },
+            .Audit(args) => live.audit.run(args),
+        }
+    }
+}
+
+priv fn target(kind: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    match kind {
+        "typescript" => live.targets.typescript.run(args),
+        "python" => live.targets.python.run(args),
+        "rust" => live.targets.rust.run(args),
+        "alchemy" => live.targets.alchemy.run(args),
+        _ => {
+            std.sys.Stdio.eprintln("${args[0]}: run in an installed target project or use dunst check")
+            2
+        }
+    }
+}
+
+priv fn invoke(cwd: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, live.execution.Linux } {
+    let binary = std.sys.Process.self_path() catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("dunst: cannot resolve the installed executable")
+            return 1
+        }
+    }
+    let argv: Vec<str> = [binary]
+    for arg in args { argv.push(arg.clone()) }
+    let result = live.execution.execute(argv, cwd, 1500000, 67108864)
+    std.sys.Stdio.write_out(result.out) catch { std.sys.IoError { .. } => return 1 }
+    std.sys.Stdio.write_err_bytes(result.err) catch { std.sys.IoError { .. } => return 1 }
+    if result.code != 0 { std.sys.Stdio.eprintln("${std.text.join(args, " ")} failed: ${result.code}") }
+    result.code
+}
+
+priv fn kits(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Env, live.execution.Linux } {
+    if args.len() == 3 && args[1] == "--language" {
+        if args[2] == "blood" { return live.targets.inventory.run(["test:inventory"]) }
+        return target(args[2], args)
+    }
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: dunst test:kits [--language blood|typescript|python|rust]")
+        return 2
+    }
+    for kind in ["blood", "typescript", "python", "rust"] {
+        let status = invoke(".", ["test:kits", "--language", kind.clone()])
+        if status != 0 { return status }
+    }
+    let status = invoke(".", ["test:budget"])
+    if status != 0 { return status }
+    invoke(".", ["test:apply"])
+}
+
+priv fn suite(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env, std.sys.Clock, std.sys.Net,
+    live.execution.Linux, live.isolation.Environment, live.performance.Accounting,
+} {
+    match args[0] {
+        "test:scripts" if args.len() == 1 => {
+            for command in ["test:workspace", "test:process", "test:portable", "test:cache", "test:discovery", "test:boundaries", "test:distribution", "test:analysis", "test:pins", "test:audit"] {
+                let status = invoke(".", [command.clone()])
+                if status != 0 { return status }
+            }
+            0
+        }
+        "test:workspace" => live.workspace.fixtures(),
+        "test:process" => live.execution.run(args),
+        "test:portable" => live.portable.run(args),
+        "test:boundaries" => live.bloodpolicy.run(args),
+        "test:apply" => live.kitapply.run(args),
+        "test:distribution" => live.distribution.run(args),
+        "test:cache" => live.isolation.run(args),
+        "test:discovery" => live.discovery.run(args),
+        "test:budget" => live.budget.run(args),
+        "test:inventory" => live.targets.inventory.run(args),
+        "test:alchemy" => live.targets.alchemy.run(args),
+        "test:kits" => kits(args),
+        "test:analysis" => live.analysis.run(args),
+        "test:pins" => live.pins.run(args),
+        "test:pilot" => live.pilot.run(args),
+        "test:lab" => live.studies.run(args),
+        "test:audit" => live.audit.run(args),
+        "test:performance" => live.performance.run(args),
+        _ => {
+            std.sys.Stdio.eprintln("unknown test suite: ${args[0]}")
+            2
+        }
+    }
+}

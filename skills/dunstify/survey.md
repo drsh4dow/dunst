@@ -4,14 +4,13 @@ Set `repo` to the absolute run worktree path and `state` to its private state fo
 
 ## Set capacity before dispatch
 
-```sh
-survey="$DUNST/scripts/survey/index.ts"
-bun "$survey" capacity 2
+```text
+dunst survey capacity 2
 ```
 
 The argument is the maximum simultaneous CPU threads **per heavy job**, including child tools. Use the larger of the configured limit and observed demand. Limit nested runners too. For example, with one task at a time set `RAYON_NUM_THREADS=2`, `GOMAXPROCS=2` and `CARGO_BUILD_JOBS=2` for a two-thread job. If tools overlap, add their limits. Run an unbounded tool alone only after fitting it to the available budget.
 
-Keep one primary-owned `queue.tsv` through handback. Use the tab-separated header `id`, `class`, `state`. Record one row per role and module, e.g. `tally-reader`, `readers`, `pending`. Use `readers` or `heavy` and the work states below. Enqueue only jobs with verified prerequisites. Run `bun "$survey" wave "$state/queue.tsv" 2` before dispatch. Mark only the returned `start` IDs active, replace the file atomically, then launch those jobs. A zero-capacity wave starts nothing. Reconcile worker results before refilling slots. Choose one wave at a time:
+Keep one primary-owned `queue.tsv` through handback. Use the tab-separated header `id`, `class`, `state`. Record one row per role and module, e.g. `tally-reader`, `readers`, `pending`. Use `readers` or `heavy` and the work states below. Enqueue only jobs with verified prerequisites. Run `dunst survey wave <state>/queue.tsv 2` before dispatch. Mark only the returned `start` IDs active, replace the file atomically, then launch those jobs. A zero-capacity wave starts nothing. Reconcile worker results before refilling slots. Choose one wave at a time:
 
 - Up to `readers` lightweight workers. No builds, gate tools or tests.
 - Up to `heavy` gate scouts, builders or probes. Count each worker for its whole lifetime. Run primary measurement and integrated checks alone.
@@ -22,8 +21,8 @@ Do not add the limits together. Wait for a slot before dispatch. Drain the wave 
 
 If `before.json` exists, run:
 
-```sh
-bun "$survey" resume "$repo" "$state"
+```text
+dunst survey resume <repo> <state>
 ```
 
 Require exit zero. On drift, compare the last recorded tip, worktree, framework and survey before changing any records. Recover unfinished folds or reconcile workers with their branches. Revalidate affected evidence before advancing the checkpoint. Use a new state folder for a different migration or framework. Never overwrite the old survey to clear an error.
@@ -32,15 +31,17 @@ Continue at `phase` with the saved inventory and reports. Skip verified rows. Ch
 
 ## Measure once on a new run
 
-Start at a clean commit. Prepare the primary first where the repository provides `sh scripts/prepare.sh` or the installed `sh tools/prepare.sh`. Prepare new worktrees locally with the same command and `--offline`. Never share mutable dependency trees.
+Start at a clean commit. For adopted projects, run `dunst prepare` on the primary copy first. Prepare new worktrees locally with the same command and `--offline`. Never share mutable dependency trees.
+
+Before running a survey or measuring the TypeScript ceiling, read [repository prerequisites](framework/adoption/workspace.md#provision-the-repository-suites). Stop if parser facts are incomplete.
 
 Set `build` and `test` to the native commands. Include every source and test folder with repeated `--root`. Add `--ceiling <kit>` for the TypeScript kit. Enable runner timings if available.
 
-```sh
-bun "$DUNST/scripts/measure.ts" "$repo" --root src --root tests \
-  --run "$build" --run "$test" >"$state/before.tmp" &&
-  mv "$state/before.tmp" "$state/before.json"
+```text
+dunst measure <repo> --root src --root tests --run "<build>" --run "<test>"
 ```
+
+Capture stdout to `before.tmp` in private state. Use executable names and arguments only. On success, rename the complete report to `before.json`.
 
 Stop on failure. Inspect stderr and any `runs` in the temporary report. Do not promote a failed report. Omit both commands only for verified green CI on the same commit. No other builds or tests this step.
 
@@ -70,8 +71,8 @@ Before cutting or moving, list every planned item in the corresponding TSV and r
 
 After each wave, fold or blocker, run:
 
-```sh
-bun "$survey" status "$repo" "$state"
+```text
+dunst survey status <repo> <state>
 ```
 
-Report the phase, module and place counts by state, pins, baseline, builders against slots and last integrated check. Use `remaining` to locate unfinished rows. Run `dev` while editing, `gates` before handoff, `check` on the integrated tip and `check:cold` for independent verification. Use `bun run` for TypeScript and the corresponding Make or Just targets for Python or Rust.
+Report the phase, module and place counts by state, pins, baseline, builders against slots and last integrated check. Use `remaining` to locate unfinished rows. Use `dunst dev` while editing, `dunst gates` before handoff, `dunst check` on the integrated tip, and `dunst check:cold` for independent verification.

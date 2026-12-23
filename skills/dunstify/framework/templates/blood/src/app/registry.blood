@@ -1,0 +1,8 @@
+namespace app
+
+pub fn dispatch(name: str, item: str, quantity: u64) -> inventory.Receipt needs { inventory.Stock } fails { inventory.Shortage, inventory.Unavailable } {
+    match name {
+        "checkout" => features.checkout.run(item, quantity)?,
+        _ => fail inventory.Unavailable { reason: "unknown command: $name" },
+    }
+}

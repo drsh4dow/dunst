@@ -1,0 +1,138 @@
+namespace live.analysis
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
+    try {
+        std.sys.Fs.read_regular_bounded_nofollow(path, 67108864)?.to_str()?
+    } catch {
+        std.sys.IoError { .. } => fail Refusal { reason: "Cannot read $path. Supply a regular file under 64 MiB." },
+        std.Malformed { .. } => fail Refusal { reason: "Invalid encoding in $path. Use UTF-8." },
+    }
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { Refusal } {
+    std.sys.Fs.exists(path) catch {
+        std.sys.IoError { .. } => fail Refusal { reason: "Cannot check $path. Check permissions." },
+    }
+}
+
+priv fn number(s: str) -> u64 fails { Refusal } {
+    let n = std.num.parse_u64(s) ?? 9007199254740992
+    if n > 9007199254740991 {
+        fail Refusal { reason: "Invalid count '$s'. Supply a nonnegative safe integer." }
+    }
+    n
+}
+
+priv fn field(doc: std.json.Value, key: str) -> std.json.Value {
+    doc.get(key) ?? .Null
+}
+
+priv fn json(src: str, site: str) -> std.json.Value fails { Refusal } {
+    std.json.Value.parse(src) catch {
+        std.json.Bad { .. } => fail Refusal { reason: "Invalid JSON in $site. Supply a complete document." },
+    }
+}
+
+priv struct Execution {
+    priv out: str,
+    priv err: str,
+    priv code: u64,
+}
+
+priv fn execute(dir: str, tool: str, args: Vec<str>, env: Vec<str>, seconds: u64) -> Execution
+needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+    let cmd = std.sys.command(tool)
+    cmd.args = args.clone()
+    cmd.cwd = dir.clone()
+    cmd.timeout_ns = seconds * 1000000000
+    let vars = env.clone()
+    for (key, value) in std.sys.Env.vars() {
+        if (key == "DUNST" || key == "TMPDIR") && env.len() > 0 {
+            let replaced = false
+            for entry in env {
+                if entry.starts_with("$key=") { replaced = true }
+            }
+            if replaced { continue }
+        }
+        if !key.starts_with("GIT_") && !key.starts_with("MISE_AUTO_INSTALL") && !key.starts_with("RUSTUP_AUTO_INSTALL") && !key.starts_with("COREPACK_ENABLE_NETWORK") && !key.starts_with("OXLINT_TSGOLINT_PATH") {
+            vars.push("$key=$value")
+        }
+    }
+    vars.push("MISE_AUTO_INSTALL=false")
+    vars.push("RUSTUP_AUTO_INSTALL=0")
+    vars.push("COREPACK_ENABLE_NETWORK=0")
+    vars.push("GIT_CONFIG_GLOBAL=/dev/null")
+    vars.push("GIT_CONFIG_NOSYSTEM=1")
+    cmd.env = .Some(move vars)
+    let r = std.sys.run_bytes(cmd, 67108864) catch {
+        std.sys.IoError { .. } => fail Refusal { reason: "$tool failed in $dir. Verify the installation and working directory." },
+    }
+    if r.truncated || r.timed_out || r.spawn.is_some() {
+        fail Refusal { reason: "$tool failed or exceeded ${seconds}s or 64 MiB. Check the tool and narrow the inputs." }
+    }
+    let code = match r.status {
+        .Code { code } => code.to_u64(),
+        .Signal { number } => 128 + number.to_u64(),
+        .Unknown => fail Refusal { reason: "$tool did not exit normally. Check the tool." },
+    }
+    try {
+        Execution { code, out: std.text.from_utf8(r.stdout)?, err: std.text.from_utf8(r.stderr)? }
+    } catch {
+        std.Malformed { .. } => fail Refusal { reason: "$tool returned invalid text. Use UTF-8 paths and output." },
+    }
+}
+
+priv fn git_status(repo: str, args: Vec<str>, env: Vec<str>) -> Execution needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+    let flags: Vec<str> = ["--literal-pathspecs", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+    for a in args { flags.push(a.clone()) }
+    execute(repo, "git", flags, env, 60)?
+}
+
+priv fn git(repo: str, args: Vec<str>) -> str needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+    let r = git_status(repo, args, [])?
+    if r.code != 0 && !(args[0] == "grep" && r.code == 1) {
+        fail Refusal { reason: "git ${args[0]} failed in $repo: ${r.err}. Check repository history and access." }
+    }
+    r.out
+}
+
+priv fn framework_root() -> str needs { std.sys.Env, std.sys.Process } {
+    if std.sys.Env.var_non_empty("DUNST") is .Some(root) { return root.clone() }
+    let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? (std.sys.Process.self_path() ?? "")
+    let dir = parent_dir(bin)
+    if dir.ends_with("/tools/dunst") { parent_dir(parent_dir(dir)) } else { dir }
+}
+
+priv fn framework() -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+    let root = framework_root()
+    if !exists("$root/VERSION")? { return .None }
+    let hash = read("$root/VERSION")?.trim()
+    if hash.len() != 64 || !hex_id(hash) {
+        fail Refusal { reason: "Invalid framework VERSION. Restore the reviewed framework." }
+    }
+    .Some(hash)
+}
+
+priv fn hex_id(hash: str) -> bool {
+    if hash.len() != 40 && hash.len() != 64 { return false }
+    for i in 0..hash.len() {
+        let b = hash.byte(i)
+        if !(b >= 48 && b <= 57 || b >= 97 && b <= 102) { return false }
+    }
+    true
+}
+
+@derive(std.Json, Eq)
+priv struct Revision {
+    priv commit: str,
+    priv clean: bool,
+}
+
+priv fn revision(repo: str) -> Option<Revision> needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+    let tip = git_status(repo, ["rev-parse", "--verify", "-q", "HEAD"], [])?
+    if tip.code == 1 { return .None }
+    if tip.code != 0 || !hex_id(tip.out.trim()) {
+        fail Refusal { reason: "Cannot resolve HEAD in $repo. Restore the repository." }
+    }
+    .Some(Revision { commit: tip.out.trim(), clean: git(repo, ["status", "--porcelain", "--untracked-files=normal"])?.is_empty() })
+}

@@ -1,0 +1,89 @@
+namespace live.bloodpolicy
+
+priv const PIN: str = "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)"
+
+priv fn blood(root: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let cmd = std.sys.command("blood")
+    cmd.args = args.clone()
+    std.sys.in_dir(mut cmd, root)
+    std.sys.timeout(mut cmd, 120000000000)
+    let result = std.sys.run_bytes(cmd, 16777216)?
+    let verb = args[0]
+    if result.truncated || result.timed_out {
+        fail Refusal { reason: "blood $verb: $root hit 120 s or 16 MiB; split the workspace" }
+    }
+    let out = std.text.from_utf8(result.stdout) catch {
+        std.Malformed { .. } => fail Refusal { reason: "blood $verb: non-UTF-8 output; verify $PIN" },
+    }
+    if result.status != .Code(0) {
+        let err = std.text.from_utf8(result.stderr) ?? "invalid stderr"
+        fail Refusal { reason: "blood $verb: $root: $err$out\nFix the reported source or dependency and use only edge.blood or command.blood exports" }
+    }
+    out
+}
+
+@derive(std.Json)
+priv struct Symbol {
+    name: str,
+    file: str,
+    kind: str,
+    sig: str,
+}
+
+@derive(std.Json)
+priv struct Caller {
+    name: str,
+    file: str,
+    line: u64,
+}
+
+@derive(std.Json)
+priv struct Reference {
+    target: str,
+    count: u64,
+    callers: Vec<Caller>,
+}
+
+@derive(std.Json)
+priv struct Report {
+    ok: bool,
+    count: u64,
+    items: Vec<Reference>,
+}
+
+priv fn definitions(root: str) -> Vec<Symbol> needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    if blood(root, ["--version"])?.trim() != PIN {
+        fail Refusal { reason: "blood toolchain: $root requires $PIN; install the pinned distribution" }
+    }
+    let _ = blood(root, ["check"])?
+    let data = blood(root, ["map", "--all", "--in", "src", "--json"])?
+    std.json.decode<Vec<Symbol>>(data) catch {
+        std.json.Bad { .. } => fail Refusal { reason: "blood map: incomplete definition inventory for $root; restore $PIN" },
+    }
+}
+
+priv fn references(root: str, names: Vec<str>) -> Vec<Reference> needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let args: Vec<str> = ["show", "--callers", "--kind", "all", "--json"]
+    let bytes: u64 = 0
+    for name in names {
+        args.push(name.clone())
+        bytes += name.len() + 1
+    }
+    if bytes > 1048576 {
+        fail Refusal { reason: "blood show: $root exceeds 1 MiB of definition names; split the workspace" }
+    }
+    let data = blood(root, args)?
+    let report = std.json.decode<Report>(data) catch {
+        std.json.Bad { .. } => fail Refusal { reason: "blood show: incomplete caller inventory for $root; restore $PIN" },
+    }
+    if !report.ok || report.count != names.len() || report.items.len() != names.len() {
+        fail Refusal { reason: "blood show: unresolved references in $root; repair the missing definitions" }
+    }
+    for i in 0..names.len() {
+        let record = report.items[i]
+        if record.target != names[i] || record.count != record.callers.len() {
+            fail Refusal { reason: "blood show: incomplete callers of ${names[i]}; restore $PIN" }
+        }
+    }
+    report.items
+}

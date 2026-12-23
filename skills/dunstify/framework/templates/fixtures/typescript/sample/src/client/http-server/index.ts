@@ -1,3 +1,7 @@
+import { createAdaptorServer } from "@hono/node-server";
+import { once } from "node:events";
+import { z } from "zod";
+
 type Method = "GET" | "POST";
 
 type RouteRequest = Readonly<Pick<Request, "json" | "method" | "text" | "url">>;
@@ -15,14 +19,19 @@ interface ServerOptions {
 
 const notFound = 404;
 
-const startServer = ({ port, routes }: ServerOptions): Bun.Server<undefined> => {
+interface RunningServer {
+	readonly port: number;
+	readonly stop: () => Promise<void>;
+}
+
+const startServer = async ({ port, routes }: ServerOptions): Promise<RunningServer> => {
 	const handlers = new Map(routes.map((route) => [`${route.method} ${route.path}`, route.handle]));
 
 	if (handlers.size !== routes.length) {
 		throw new Error("Two routes share one method and path.");
 	}
 
-	return Bun.serve({
+	const server = createAdaptorServer({
 		fetch: async (request: RouteRequest) => {
 			const handle = handlers.get(`${request.method} ${new URL(request.url).pathname}`);
 
@@ -34,8 +43,20 @@ const startServer = ({ port, routes }: ServerOptions): Bun.Server<undefined> => 
 
 			return response;
 		},
-		port,
 	});
+
+	server.listen(port);
+	await once(server, "listening");
+
+	const address = z.object({ port: z.number() }).parse(server.address());
+
+	return {
+		port: address.port,
+		stop: async (): Promise<void> => {
+			server.close();
+			await once(server, "close");
+		},
+	};
 };
 
 export { startServer, type Route, type RouteRequest };

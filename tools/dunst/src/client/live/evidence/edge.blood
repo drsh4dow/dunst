@@ -1,0 +1,201 @@
+namespace live.evidence
+
+priv struct Refused {
+    reason: str,
+}
+
+@derive(std.Json)
+priv struct Claim {
+    name: str,
+    expected: str,
+}
+
+@derive(std.Json)
+priv struct Model {
+    owner: str,
+    sha256: str,
+    claims: Vec<Claim>,
+}
+
+priv fn model_paths() -> Set<str> needs { std.sys.Fs } fails { Refused, std.sys.IoError } {
+    let pending: Vec<str> = ["src/client"]
+    let paths = Set.new<str>()
+    let count: u64 = 0
+    while !pending.is_empty() {
+        let dir = pending.pop() ?? ""
+        let entries = std.sys.Fs.list_lossless(dir)?
+        count += entries.entries.len()
+        if count > 8192 || !entries.invalid.is_empty() {
+            fail Refused { reason: "$dir: incomplete model discovery; keep at most 8192 UTF-8 entries under src/client" }
+        }
+        for entry in entries.entries {
+            let path = "$dir/${entry.name}"
+            match entry.kind {
+                .Dir => pending.push(path),
+                .File => if entry.name == "model.tsv" { let _ = paths.insert(path.clone()) },
+                _ => fail Refused { reason: "$path: remove links and special files from the model tree" },
+            }
+        }
+    }
+    paths
+}
+
+priv fn digest(data: str) -> str {
+    let hash = std.crypto.Sha256.new()
+    hash.update(std.bytes.of_str(data).view_of())
+    let hex = ""
+    std.enc.push_hex(mut hex, hash.finish(), 32)
+    hex
+}
+
+priv fn inventory() -> Vec<Claim> needs { std.sys.Fs } fails { Refused, std.sys.IoError, std.Malformed } {
+    let pins = std.sys.Fs.read_regular_bounded_nofollow("src/app/proofs.json", 65536)?.to_str()?
+    let .Some(review) = live.bloodpolicy.review() else { fail Refused { reason: "restore the reviewed src/app/application.json" } }
+    let models = std.json.decode<Vec<Model>>(pins) ?? fail Refused { reason: "restore the reviewed src/app/proofs.json" }
+    let paths = model_paths()?
+    let required: Vec<Claim> = []
+    let seen = Set.new<str>()
+    let owners = Set.new<str>()
+    for model in models {
+        let owner = model.owner
+        let reviewed = model.sha256
+        let path = "src/client/$owner/model.tsv"
+        if !paths.remove(path) { fail Refused { reason: "$path: duplicate or missing reviewed model" } }
+        let _ = owners.insert(owner.split("/")[0].clone())
+        let names = Set.new<str>()
+        let data = std.sys.Fs.read_regular_bounded_nofollow(path, 65536)?.to_str()?
+        let fields = Set.new<str>()
+        for line in data.lines() {
+            let row = line.split("\t")
+            if row.len() != 3 || row[2] == "" { fail Refused { reason: "$path: incomplete model inventory" } }
+            let _ = fields.insert(row[1].clone())
+            if row[1] == "proof" || row[1] == "negative" {
+                if !names.insert(row[2].clone()) { fail Refused { reason: "$path: duplicate claim ${row[2]}" } }
+            }
+        }
+        for key in ["domain", "initial", "offers", "refusals", "assumptions", "bounds", "reach", "proof", "negative"] {
+            if !fields.contains(key) { fail Refused { reason: "$path: missing required $key" } }
+        }
+        if digest(data) != reviewed {
+            fail Refused { reason: "$path: model inventory drift; restore reviewed SHA-256 $reviewed or review the changed obligations and update src/app/proofs.json" }
+        }
+        let prefix = "${owner.replace("/", ".")}."
+        for claim in model.claims {
+            if !claim.name.starts_with(prefix) || claim.expected.trim().is_empty() || !names.remove(claim.name) || !seen.insert(claim.name.clone()) {
+                fail Refused { reason: "missing, duplicate or invalid reviewed claim: ${claim.name}" }
+            }
+            required.push(claim.clone())
+        }
+        if names.len() != 0 { fail Refused { reason: "$path: unregistered proof; reconcile model.tsv with src/app/proofs.json" } }
+    }
+    for path in paths.items_view() {
+        fail Refused { reason: "$path: unregistered model; review its obligations in src/app/proofs.json" }
+    }
+    for owner in review.live {
+        if !owners.contains(owner) { fail Refused { reason: "$owner: review the missing live client model in src/app/proofs.json" } }
+    }
+    if digest(pins) != review.proofs {
+        fail Refused { reason: "proof inventory drift: review src/app/proofs.json against the SHA-256 in src/app/application.json" }
+    }
+    if required.is_empty() { fail Refused { reason: "empty proof inventory; restore src/app/proofs.json" } }
+    required
+}
+
+priv fn invoke(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refused } {
+    let result = live.execution.execute(argv, ".", 540000, 33554432)
+    if result.code != 0 || result.overflow || result.timed_out || result.cancelled {
+        fail Refused { reason: "blood test failed (${result.code}): ${result.err}\n${result.out}" }
+    }
+    result.out
+}
+
+priv fn listing(json: str) -> Vec<str> fails { std.json.Bad, Refused } {
+    let root = std.json.Cursor.new(json)
+    if !root.field("ok")?.as_bool()? || !root.field("listing")?.as_bool()? {
+        fail Refused { reason: "blood test --list failed" }
+    }
+    let choices = root.field("choices")?
+    let names: Vec<str> = []
+    while choices.next_elem()? is .Some(test_case) {
+        let name = test_case.field("name")?.as_str()?
+        if name == "" || names.contains(name) { fail Refused { reason: "empty or duplicate test name: $name" } }
+        names.push(move name)
+    }
+    if names.is_empty() || names.len() != root.field("listed")?.as_u64()? {
+        fail Refused { reason: "empty or partial Blood discovery" }
+    }
+    names
+}
+
+priv fn results(json: str, selection: Vec<str>, required: Vec<Claim>) needs { std.sys.Stdio } fails { std.json.Bad, Refused, std.sys.IoError } {
+    let root = std.json.Cursor.new(json)
+    if !root.field("ok")?.as_bool()? || root.field("listing")?.as_bool()? {
+        fail Refused { reason: "missing Blood execution result" }
+    }
+    for field in ["failed", "skipped", "refused", "omitted", "cached"] {
+        if root.field(field)?.as_u64()? != 0 { fail Refused { reason: "incomplete Blood execution: $field" } }
+    }
+    for field in ["picked", "executed", "passed"] {
+        if root.field(field)?.as_u64()? != selection.len() {
+            fail Refused { reason: "Blood test $field count differs from the selected inventory" }
+        }
+    }
+    let choices = root.field("choices")?
+    let seen = Set.new<str>()
+    while choices.next_elem()? is .Some(test_case) {
+        let name = test_case.field("name")?.as_str()?
+        let record = test_case.field("observation")?
+        if !selection.contains(name) || !seen.insert(name.clone()) ||
+        record.field("stop")?.as_str()? != "Complete" || record.field("ran")?.as_u64()? == 0 ||
+        record.field("budget_reached")?.as_bool()? || test_case.field("cached")?.as_bool()? {
+            fail Refused { reason: "incomplete or unexpected case: $name" }
+        }
+        let evidence = record.field("stderr")?.as_str()?
+        for claim in required {
+            if claim.name == name && !evidence.contains(claim.expected) {
+                fail Refused { reason: "$name: missing ${claim.expected} evidence" }
+            }
+        }
+        std.sys.Stdio.write_out("case\t$name\tpassed\n$evidence")?
+    }
+    if seen.len() != selection.len() { fail Refused { reason: "missing test result" } }
+    let revision = root.field("head")?.as_str()?
+    std.sys.Stdio.write_out("Blood store $revision: ${seen.len()} exact cases executed without verdict reuse\n")?
+}
+
+pub fn run(proofs: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, live.execution.Linux } {
+    try {
+        if std.sys.Env.var("BLOOD_NO_VERDICT_CACHE") != .Some("1") {
+            fail Refused { reason: "set BLOOD_NO_VERDICT_CACHE=1 before running proof or cold cases" }
+        }
+        let required = inventory()?
+        let names = listing(invoke(["blood", "--json", "test", "--list", "--frozen"])?)?
+        let models = Set.new<str>()
+        for claim in required {
+            if !names.contains(claim.name) { fail Refused { reason: "missing model case: ${claim.name}" } }
+            let _ = models.insert(claim.name.clone())
+        }
+        let selection = names.filter { name => models.contains(name) == proofs }
+        if selection.is_empty() { fail Refused { reason: "empty test selection" } }
+        let argv: Vec<str> = ["blood", "--json", "test", "--frozen", "--show-output", "--exact"]
+        for name in selection {
+            argv.push("-k")
+            argv.push(name.clone())
+        }
+        results(invoke(argv)?, selection, required)?
+        0
+    } catch {
+        Refused { reason } => {
+            std.sys.Stdio.eprintln("proof gate: $reason")
+            1
+        }
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("proof gate: check permissions and restore $path")
+            1
+        }
+        std.Malformed { .. } | std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("proof gate: invalid inventory or Blood result; verify the pinned compiler")
+            1
+        }
+    }
+}

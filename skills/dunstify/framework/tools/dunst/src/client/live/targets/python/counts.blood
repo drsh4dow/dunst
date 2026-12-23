@@ -1,0 +1,89 @@
+namespace live.targets.python
+
+priv fn add(mut counts: Map<str, u64>, path: str, rule: str) fails { Refusal } {
+    if path.contains(" ") || path.contains("\n") || rule.contains(" ") || path.is_empty() || rule.is_empty() {
+        fail Refusal { message: "$path $rule: use a space-free budget site." }
+    }
+    let key = "$path $rule"
+    let previous = counts.lookup(key) ?? 0
+    counts.insert(key, previous + 1)
+}
+
+priv fn type_errors(output: str, mut counts: Map<str, u64>) needs { std.sys.Fs } fails { std.sys.IoError, Refusal } {
+    let invalid = "basedpyright: cannot read diagnostics. Restore the pinned checker."
+    let result = std.json.Value.parse(output) ?? fail Refusal { message: invalid }
+    let diagnostics = result.get_view("generalDiagnostics") ?? fail Refusal { message: invalid }
+    let root = std.sys.Fs.resolve(".")?
+    for i in 0..diagnostics.len() {
+        let entry = diagnostics.at_view(i) ?? fail Refusal { message: invalid }
+        let file = entry.get_view("file") ?? fail Refusal { message: invalid }
+        let path = file.as_str() ?? fail Refusal { message: invalid }
+        let rule = entry.get_view("rule") ?? fail Refusal { message: "$output\nCorrect Python syntax before recording a budget." }
+        add(mut counts, std.path.relative(root, path), rule.as_str() ?? fail Refusal { message: invalid })?
+    }
+}
+
+priv fn diagnostic(gate: Gate, line: str, mut counts: Map<str, u64>) needs { std.sys.Fs } fails { std.sys.IoError, Refusal } {
+    let fields = line.split(":")
+    match gate {
+        .Imports => {
+            let parts = line.trim().split(" ").filter { part => !part.is_empty() && part != "-" }
+            if parts.len() >= 4 && parts[1] == "->" && parts[3].starts_with("(l.") {
+                let base = "src/${parts[0].replace(".", "/")}"
+                let path = if std.sys.Fs.exists("$base.py")? { "$base.py" } else { "$base/__init__.py" }
+                add(mut counts, path, "import:${parts[2]}")?
+            }
+        }
+        .Comments => {
+            if fields.len() >= 4 && fields[3].trim() == "error[no-comments]" {
+                add(mut counts, fields[0], "no-comments")?
+            }
+        }
+        .Lint => {
+            if fields.len() >= 4 && fields[0].ends_with(".py") {
+                let code = fields[3].trim().split(" ")
+                if !code.is_empty() && code[0] != "invalid-syntax" {
+                    add(mut counts, fields[0], code[0])?
+                }
+            }
+        }
+        .Dead => {
+            if fields.len() >= 3 && line.ends_with("(100% confidence)") {
+                add(mut counts, fields[0], "vulture")?
+            }
+        }
+        .Types => {}
+    }
+}
+
+priv fn record(gate: Gate, done: Outcome, mut counts: Map<str, u64>) needs { std.sys.Fs } fails { std.sys.IoError, Refusal } {
+    let expected: u8 = if gate is .Dead { 3 } else { 1 }
+    let before = counts.len()
+    if gate is .Types {
+        type_errors(done.output, mut counts)?
+    } else {
+        for line in done.output.lines() {
+            diagnostic(gate, line, mut counts)?
+        }
+    }
+    if done.code != expected || counts.len() == before || done.output.contains("invalid-syntax") {
+        fail Refusal { message: "${done.output}\nCannot count Python diagnostics. Fix the tool or syntax error and retry." }
+    }
+}
+
+priv fn report(counts: Map<str, u64>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, Refusal } {
+    let total: u64 = 0
+    let details: str = ""
+    for key in counts.keys_view() {
+        let n = counts.lookup(key) ?? 0
+        details.push("$key $n\n")
+        total += n
+    }
+    if std.sys.Env.var("DUNST_BUDGET_DETAILS") is .Some(path) {
+        if !path.starts_with("/") {
+            fail Refusal { message: "Use an absolute DUNST_BUDGET_DETAILS path." }
+        }
+        std.sys.Fs.write_atomic(path, details)?
+    }
+    std.sys.Stdio.write_out("$total\n")?
+}

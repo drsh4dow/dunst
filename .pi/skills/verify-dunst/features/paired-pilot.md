@@ -1,58 +1,11 @@
-# Paired pilot CLI
+# Verify paired pilot grading
 
-Run a fixture agent in fresh `actionable` and `generic` Python repos. Check clean-room grades, logs, diffs and workspace lifetimes.
+Read [the pilot limits](../../../../EXPERIMENTS.md#operational-and-security-limits). Use only the local compiled fixtures. Choose new private output paths.
 
-## Sub-features
+1. Run `dunst pilot --help`. Check the fixture, agent, output, timeout, arm, and retention flags. Run `dunst pilot --fixture correct --arms bogus`. Require rejection before workspace creation.
+2. Run `dunst test:pilot`. Save the printed report location. Compare both starting trees before fixture edits. Only diagnostic wording may differ. Check that prompts, paths, and environment do not expose the arm.
+3. Run `dunst pilot --fixture correct --out <forward>` and `dunst pilot --fixture correct --arms generic,actionable --out <reverse>`. Check `report.json`, both streams, and each arm's patch. Require clean integrity, passing gates, hidden behavior, and frozen regressions in both orders. Check that default workspaces no longer exist.
+4. Run `dunst pilot --fixture echo-prompt --arms actionable --out <prompt>`. Compare stdin and prompt file content with the request. This fixture tests delivery, not task success.
+5. Run `dunst pilot --fixture correct --arms actionable --keep-workspaces --out <retained>`. Inspect the reported workspace and new listing command. Clean up only that retained copy after verifying ownership.
 
-- `pilot-help-and-validation`: help and invalid flags before workspace creation.
-- `pilot-paired-pass`: both arms pass and clean up.
-- `pilot-env-isolation`: host variables don't reach the agent.
-- `pilot-keep-workspaces`: report and retain the agent repo.
-
-## How to get to it (user POV)
-
-`bun pilot/run.ts --agent-cmd <cmd> [options]` or `bun run pilot -- --agent-cmd <cmd> [options]`.
-
-## Driving it with the CLI
-
-Preconditions: [Doctor and capture](../SKILL.md). Follow the [pilot conventions](README.md).
-
-```sh
-out="$EVIDENCE_DIR/paired-pilot"
-mkdir -p "$out"
-agent="bun \"$REPO_ROOT/pilot/fixtures/correct-agent.ts\""
-```
-
-**Validation.** Help prints `--agent-cmd`, `--out`, `--timeout-ms`, `--arms` and `--keep-workspaces` with empty stderr. Invalid arms print `unknown arm "bogus"` and usage to stderr only.
-
-```sh
-capture help 0 bun pilot/run.ts --help
-capture invalid 2 bun pilot/run.ts --agent-cmd true --arms bogus
-```
-
-**Both arms.** Expect `task tallies-list-cli`, `arms actionable, generic`, then `checks 8/8 passed` and `all checks passed true` per arm. The report path comes last.
-
-```sh
-capture both-arms 0 bun run pilot -- --agent-cmd "$agent" --out "$out/both-arms"
-```
-
-For each arm in `both-arms/report.json`, require `tamper.clean`, `allChecksPassed`, eight passing checks and `workspacePath: null`. Neither `$HOME/.cache` nor `$TMPDIR` may contain its `workspaceName`. Each `<arm>.diff.patch` must contain `read_tallies`.
-
-**Isolation.** `env-check/actionable.stdout.log` must include `PATH=` but none of the four canary names, `npm_lifecycle` or the checkout path.
-
-```sh
-capture env-check 0 env PI_CANARY=1 DUNST_CANARY=1 MAKEFLAGS=-n PYTEST_ADDOPTS=--co \
-	bun run pilot -- --agent-cmd 'env | sort' --arms actionable --out "$out/env-check"
-```
-
-**Retention.** Expect `actionable: workspace <path>` and the new command on disk.
-
-```sh
-capture kept 0 bun pilot/run.ts --agent-cmd "$agent" --arms actionable --keep-workspaces --out "$out/kept"
-KEPT_WORKSPACE=$(awk '/^actionable: workspace / {sub(/^actionable: workspace /, ""); print}' "$out/kept.stdout.txt")
-test -f "$KEPT_WORKSPACE/src/app/features/listing/_command.py"
-```
-
-## Gotchas
-
-A retained workspace takes about 300 MB under `$HOME/.cache/tallies-ws-*` (fallback: `$TMPDIR`). Record the path for [cleanup](../SKILL.md#cleanup).
+A completed grade does not imply a passing solution. Inspect each check ID, `tamper`, and `allChecksPassed`. For failure controls read [pilot negatives](pilot-negatives.md).

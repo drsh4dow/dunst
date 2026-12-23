@@ -1,0 +1,160 @@
+namespace live.budget
+
+@derive(Copy, Eq, Hash, Show)
+priv struct Pair {
+    priv a: u64,
+    priv b: u64,
+}
+
+@derive(Copy, Eq, Hash)
+priv struct State {
+    priv saved: Option<Pair>,
+    priv grew: bool,
+}
+
+@derive(Copy, Eq, Show)
+priv struct Offer {
+    priv verb: Verb,
+    priv reading: Pair,
+}
+
+@derive(Copy)
+priv struct Policy {
+    priv allow_growth: bool,
+}
+
+impl verify.Named<Offer> for Policy {
+    fn action_name(_m: Self, a: Offer) -> str { std.text.show(a) }
+}
+
+impl verify.Model<State, Offer> for Policy {
+    fn init(_m: Self, mut out: Vec<State>) {
+        out.push(State { saved: .None, grew: false })
+    }
+
+    fn actions(_m: Self, _s: State, mut out: Vec<Offer>) {
+        for a in 0..3 {
+            for b in 0..2 {
+                let reading = Pair { a, b }
+                out.push(Offer { verb: .Record, reading })
+                out.push(Offer { verb: .Check, reading })
+                out.push(Offer { verb: .Finish, reading })
+            }
+        }
+    }
+
+    fn step(m: Self, s: State, offer: Offer) -> Option<State> {
+        let next = offer.reading
+        match offer.verb {
+            .Check if s.saved == .Some(next) => .Some(s),
+            .Finish if next.a == 0 && next.b == 0 && s.saved == .Some(next) =>
+            .Some(State { saved: .None, grew: false }),
+            .Record => {
+                let grew = match s.saved {
+                    .Some(old) => next.a > old.a || next.b > old.b,
+                    .None => false,
+                }
+                if grew && !m.allow_growth { return .None }
+                .Some(State { saved: .Some(next), grew })
+            },
+            _ => .None,
+        }
+    }
+
+    fn check(_m: Self, s: State, mut broken: Vec<verify.FailureId>) {
+        if s.grew {
+            broken.push(verify.FailureId.invariant("budget", .Custom("count_increased")))
+        }
+    }
+}
+
+priv fn rows(p: Pair) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if p.a > 0 { out.push(Row { key: "a rule", count: p.a }) }
+    if p.b > 0 { out.push(Row { key: "b rule", count: p.b }) }
+    out
+}
+
+@derive(Copy)
+priv struct Writer {
+    priv saved: Option<Pair>,
+}
+
+impl verify.Sut<State, Offer> for Writer {
+    fn reset(mut sut: Self) { sut.saved = .None }
+
+    fn apply(mut sut: Self, offer: Offer) fails { verify.Refused } {
+        let before: Option<Vec<Row>> = match sut.saved {
+            .Some(p) => .Some(rows(p)),
+            .None => .None,
+        }
+        match decide(offer.verb, before, rows(offer.reading)) {
+            .Refuse { .. } => fail verify.Refused {},
+            .Keep => (),
+            .Write => { sut.saved = .Some(offer.reading) },
+            .Remove => { sut.saved = .None },
+        }
+    }
+
+    fn observe(sut: Self) -> State {
+        State { saved: sut.saved, grew: false }
+    }
+}
+
+test "budget safety" {
+    let spec = verify.spec<Policy, State, Offer>(Policy { allow_growth: false })
+    let result = spec.try_explore(.{ name: "budget", max_states: .Some(16) })
+    result.verdict.assert_proved()
+    assert result.verdict is .Proved { stats: .Graph { states: 7, edges: 31, depth: 2, .. } }
+    assert result.space.is_exhausted()
+    assert result.space.states_len() == 7
+    assert result.space.generated_edges() == 31
+    let model = Policy { allow_growth: false }
+    let reached: Vec<Option<Pair>> = []
+    for i in 0..result.space.states_len() {
+        let .Some(s) = result.space.get_cloned(i) else { assert false; return }
+        reached.push(s.saved)
+        let offers: Vec<Offer> = []
+        verify.Model.actions(model, s, mut offers)
+        assert offers.len() == 18
+        for verb in [Verb.Record, Verb.Finish, Verb.Check] {
+            for a in 0..3 {
+                for b in 0..2 {
+                    assert offers.contains(Offer { verb, reading: Pair { a, b } })
+                }
+            }
+        }
+    }
+    assert reached.contains(.None)
+    for a in 0..3 {
+        for b in 0..2 { assert reached.contains(.Some(Pair { a, b })) }
+    }
+    let _ = dbg("budget safety Proved: 7 states, 31 accepted edges, depth 2. All 126 offers reached.")
+}
+
+test "budget conformance" {
+    let spec = verify.spec<Policy, State, Offer>(Policy { allow_growth: false })
+    let result = spec.try_explore(.{ name: "budget", max_states: .Some(16) })
+    result.verdict.assert_proved()
+    let sut = Writer { saved: .None }
+    let proof = spec.try_conform(result.space, mut sut, .{ name: "budget" })
+    proof.assert_proved()
+    assert proof is .Proved { stats: .Graph { states: 7, edges: 31, .. } }
+    let _ = dbg("budget conformance Proved: 7 states, 31 accepted edges.")
+}
+
+test "budget increase mutant" {
+    let spec = verify.spec<Policy, State, Offer>(Policy { allow_growth: true })
+    let result = spec.try_explore(.{ name: "budget", max_states: .Some(16) })
+    let .Violated { id, witness: .Trace { steps, .. }, .. } = result.verdict else {
+        assert false
+        return
+    }
+    assert id == verify.FailureId.in_suite("budget", "budget", .Custom("count_increased"))
+    dbg(id.text())
+    dbg(steps.clone())
+    assert steps.len() == 2
+    assert steps[0].verb is .Record && steps[1].verb is .Record
+    assert steps[0].reading == Pair { a: 0, b: 0 }
+    assert steps[1].reading == Pair { a: 0, b: 1 }
+}

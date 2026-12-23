@@ -1,0 +1,88 @@
+namespace live.discovery
+
+priv fn rust_targets(root: str, raw: str) -> Set<str> needs { std.sys.Fs } fails { std.json.Bad, NotFound } {
+    let doc = std.json.Doc.parse(raw)?
+    let packages = doc.root().get("packages").get()?
+    let found = Set.new<str>()
+    let manifests = packages.elems()
+    while manifests.next(packages) is .Some(pkg) {
+        let manifest = pkg.get("manifest_path").get()?.as_str().get()?
+        if !manifest.starts_with("$root/") || !standard_harness(manifest) { fail NotFound {} }
+        let targets = pkg.get("targets").get()?
+        let entries = targets.elems()
+        while entries.next(targets) is .Some(target) {
+            if target.get("test").get()?.as_bool().get()? {
+                let path = target.get("src_path").get()?.as_str().get()?
+                let _ = found.insert(relative(root, path))
+            }
+        }
+    }
+    found
+}
+
+priv fn standard_harness(path: str) -> bool needs { std.sys.Fs } {
+    let .Ok(manifest) = try toml.parse(content(path)) else { return false }
+    if manifest.get_table("lib") is .Some(lib) {
+        if lib.get_bool("harness") == .Some(false) { return false }
+    }
+    for kind in ["bin", "test", "bench", "example"] {
+        if manifest.get_array(kind) is .Some(targets) {
+            for target in targets {
+                if target.get_bool("harness") == .Some(false) { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn rust_cases(raw: str, files: Set<str>) -> Vec<str> fails { std.json.Bad, NotFound } {
+    let doc = std.json.Doc.parse(raw)?
+    let items = doc.root()
+    let entries = items.elems()
+    let cases: Vec<str> = []
+    while entries.next(items) is .Some(item) {
+        if !files.contains(item.get("file").get()?.as_str().get()?) { fail NotFound {} }
+        let names = item.get("metaVariables").get()?.get("single").get()?
+        cases.push(names.get("NAME").get()?.get("text").get()?.as_str().get()?)
+    }
+    cases.sort()
+    cases
+}
+
+priv fn rust(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let files = Set.new<str>()
+    let required = Set.new<str>()
+    let _ = required.insert("src/main.rs")
+    for path in visible {
+        if source(path) && (path.starts_with("src/") || path.starts_with("tests/")) && path.ends_with(".rs") {
+            let _ = files.insert(path.clone())
+            if path == "src/lib.rs" || (path.starts_with("tests/") && path.split("/").len() == 2) { let _ = required.insert(path.clone()) }
+        }
+    }
+    let meta = listing(".", ["cargo", "metadata", "--no-deps", "--frozen", "--format-version=1"])
+    let parsed: Option<Set<str>> = try rust_targets(root, meta)
+    let .Some(targets) = parsed else { return refuse("cargo metadata: restore local targets and the standard test harness") }
+    if !covered("cargo metadata", required, targets) { return false }
+    let fmt = listing(".", ["cargo", "fmt", "--all", "--", "--check", "--verbose"])
+    if !exact("cargo fmt", files, local_files(root, fmt, "Formatting ")) { return false }
+    let rule = "id: rust-tests\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    pattern: \"#[test]\"\n    stopBy:\n      not:\n        kind: attribute_item\n  has:\n    field: name\n    pattern: $$NAME"
+    let query: Vec<str> = ["ast-grep", "scan", "--inline-rules", rule, "--json=compact", "src"]
+    if (visible.any { path => path.starts_with("tests/") && path.ends_with(".rs") }) { query.push("tests") }
+    let expected = rust_cases(listing(".", query), files) ?? []
+    if expected.is_empty() { return refuse("Rust: missing #[test] declarations") }
+    let names = listing(".", ["cargo", "test", "--workspace", "--frozen", "--", "--list"])
+    let found: Vec<str> = []
+    for line in names.lines() {
+        if line.ends_with(": test") {
+            let parts = line[0..line.len() - 6].clone().split("::")
+            found.push(parts[parts.len() - 1].clone())
+        }
+    }
+    found.sort()
+    if expected != found { return refuse("cargo test --list: test names differ from #[test] declarations") }
+    let ignored = listing(".", ["cargo", "test", "--workspace", "--frozen", "--", "--list", "--ignored"])
+    if ignored.is_empty() || ignored.contains(": test") {
+        return refuse("cargo test: remove ignored tests and restore all cases")
+    }
+    true
+}

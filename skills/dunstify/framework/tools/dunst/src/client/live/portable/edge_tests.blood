@@ -1,0 +1,75 @@
+namespace live.portable
+
+priv layer GitFault(move operation: str, move code: u8): std.sys.Process needs { std.sys.Process } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output {
+        if cmd.args.contains(operation) {
+            return std.sys.Output { status: .Code(code), stdout: "", stderr: "" }
+        }
+        if cmd.args.contains("check-ignore") && cmd.args.contains("-q") {
+            return std.sys.Output { status: .Code(1), stdout: "", stderr: "" }
+        }
+        let stdout = if cmd.args.contains("ls-files") && !cmd.args.contains("--deleted") {
+            "src/a.ts\0"
+        } else if cmd.args.contains("check-attr") {
+            "src/a.ts\0linguist-generated\0unspecified\0"
+        } else if cmd.args.contains("grep") {
+            "src/a.ts\0"
+        } else if cmd.args.contains("check-ignore") {
+            "::\t${cmd.args[cmd.args.len() - 1]}\n"
+        } else { "" }
+        std.sys.Output { status: .Code(0), stdout, stderr: "" }
+    }
+    ..
+}
+
+priv layer MissingZone: std.sys.Clock needs { std.sys.Clock } {
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } {
+        fail std.sys.IoError { path: "clock", kind: .Invalid }
+    }
+    ..
+}
+
+test "portable Git failures and empty responses cannot hide incomplete scans" {
+    let statuses: Vec<u8> = [0, 42]
+    for code in statuses {
+        for operation in ["none", "ls-files", "grep", "check-attr", "check-ignore"] {
+            provide {
+                std.sys.Process.Test, GitFault(operation.clone(), code),
+                std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed
+            } {
+                std.sys.Fs.make_dir_all("src")?
+                std.sys.write_text("src/a.ts", "small")?
+                std.sys.write_text("size-limits.txt", "")?
+                std.sys.write_text("markdown-paths.txt", "")?
+                let width = run(["width", "size-limits.txt", "src"])
+                let size = run(["file-size", "size-limits.txt"])
+                let md = run(["markdown", "markdown-paths.txt"])
+                assert width == (if operation == "check-ignore" { 2 } else { 0 })
+                assert size == (if operation == "none" || operation == "check-ignore" { 0 } else { 2 })
+                assert md == (if operation == "ls-files" { 2 } else { 0 })
+                std.sys.Fs.remove("src/a.ts")?
+                assert run(["file-size", "size-limits.txt"]) == 2
+            }
+        }
+    }
+}
+
+test "expiry needs the local date even for an empty file" {
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed, MissingZone } {
+        std.sys.write_text("size-limits.txt", "")?
+        assert run(["expiry", "size-limits.txt"]) == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("cannot determine the 90-day window")
+    }
+}
+
+test "expiry includes today and day ninety, rejects neighbors" {
+    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed } {
+        std.sys.write_text("limits", "until 1970-01-01\nuntil 1970-04-01\n")?
+        assert run(["expiry", "limits"]) == 0
+        std.sys.write_text("limits", "until 1969-12-31\nuntil 1970-04-02\n")?
+        assert run(["expiry", "limits"]) == 1
+        let report = std.sys.Stdio.Capture.stdout_text()?
+        assert report.contains("limits:1 expired on 1969-12-31")
+        assert report.contains("limits:2 runs until 1970-04-02, past 1970-04-01")
+    }
+}

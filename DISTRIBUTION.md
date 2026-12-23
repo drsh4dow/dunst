@@ -1,121 +1,74 @@
 # Install and update Dunst
 
-[Agent skills](#use-the-agent-skills) work independently without a checkout. [Kits](#apply-a-kit) add project-owned files and checks. [Verified snapshots](#install-or-verify-a-snapshot) reproduce a reviewed commit offline.
-
 ## Use the agent skills
 
-Latest: [dunst](README.md#try-it-on-your-next-change) or [dunstify](README.md#adopt-dunst-across-a-project). To pin either, set `DUNST_SHA` to a reviewed commit’s full 40-character lowercase SHA:
+Copy the complete reviewed `skills/dunst/` or `skills/dunstify/` directory into your agent's private skills directory, outside the application. Keep `framework/` with each. Record the full Git commit and the installed bundle's `VERSION`. Compare the CLI source digest and interface version separately with the trusted `distribution.tsv` manifest. [Bootstrap](adoption/workspace.md#bootstrap-without-dunst) in a writable private copy.
 
-```sh
-npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunst --gitignore
-npx skills add "drsh4dow/dunst@$DUNST_SHA" --skill dunstify --gitignore
-```
+- [dunst](skills/dunst/SKILL.md) can run automatically for design and review. Ask "Where should import retries live?" Expect one owner, a retry limit, and an operation that hides retries.
+- [dunstify](skills/dunstify/SKILL.md) runs only on request. It needs Git, isolated worktrees, independent workers, and the selected stack's tools. Without those, follow [manual adoption](adoption/gates.md).
 
-Add `--agent <name> --project` to select the agent and project scope explicitly. Commit `skills-lock.json` and ignore entries, not installed files (`--gitignore` excludes them from application checks). Restore with `npx skills install --frozen-lockfile`. To upgrade or roll back, pin another reviewed commit. Adopted files stay unchanged.
-
-- **[dunst](skills/dunst/SKILL.md)** can run automatically. For “Where should import retries live?”, expect one owner, a retry limit and an operation hiding retries from callers.
-- **[dunstify](skills/dunstify/SKILL.md)** requires Git, Bun, Node 26, stack tools, package access, isolated Git worktrees and independent workers. Invoke explicitly (“Use dunstify to migrate this repository”) and approve the design before changes. Installation never authorizes project changes.
-
-If your agent can’t limit automatic invocation, register only `dunst` and open `dunstify/SKILL.md` manually. Without workers or worktrees, use [manual adoption](adoption/gates.md).
+Installation grants no permission to edit a project. For a new project ask "Dunstify create: Build an inventory CLI with checkout". Expect a [Blood proposal](adoption/blood.md) on an eligible host, then a stop for approval. For existing code ask "Dunstify migrate: Adopt this Python app without changing its behavior". Expect a map, proposed gates, and behavior checks in Python before approval.
 
 ## Maintain an adopted project
 
-Invoke [dunstify maintain](skills/dunstify/maintain.md) explicitly. For example:
+Ask [dunstify maintain](skills/dunstify/maintain.md) to "Compare our import gates with the last approved layout. Leave upstream updates out." Expect a missing gate to be named even if the remaining checks pass. If nothing drifted, expect no edits.
 
-> Dunstify maintain: check our import boundaries against the last approved layout. Leave upstream updates out.
-
-> Dunstify maintain: compare our adopted gates with the reviewed bundle I just installed. Propose ports that preserve our local rules.
-
-For an update, supply the target and, if available, the old version as [verified snapshots](#install-or-verify-a-snapshot) or trusted skill bundles. Without a known base, expect questions about differences, not an automatic merge. Maintenance runs your project's checks, reports when nothing needs changing and waits for approval before repairs, ports or pin changes.
+For an update, supply both reviewed sources. Ask "Compare our adopted gates with this reviewed bundle. Propose ports that preserve local rules." Resolve unknown origins and overlapping edits explicitly. Approve the scope before repairs, ports, or pin changes.
 
 ## Apply a kit
 
 ### Get the files
 
-Set `DUNST` to the absolute path of a checkout or [verified snapshot](#install-or-verify-a-snapshot). To clone outside your project:
+Use a reviewed checkout, a [verified snapshot](#install-or-verify-a-snapshot), or a standalone `dunstify/framework/`. Build the CLI in a [private copy](adoption/workspace.md#bootstrap-without-dunst). Run apply from that distribution root. Substitute absolute paths for placeholders.
 
-```sh
-git clone https://github.com/drsh4dow/dunst.git
-DUNST="$PWD/dunst"
+### Copy the kit
+
+For an existing project, [pin behavior](adoption/pins.md) and [compare checks](adoption/gates.md) in a clean copy before adoption. For a new sample, create an empty Git root outside the distribution. Run one apply command per root:
+
+```text
+git init <target>
+dunst kit apply <target> --language blood --sample
 ```
 
-### 1. Copy the kit
+Choose `blood`, `typescript`, `python`, or `rust` explicitly. Missing language, conflicting installed kit, non-root directory, or an escaping destination symlink must fail before writing. The interactive default never applies to automation.
 
-**Existing project:** [record behavior](adoption/pins.md) and [compare checks](adoption/gates.md) first. Review scenarios before running them: they can read files and execute shell commands. Use a clean worktree; interruption can leave a partial copy. Set `app` to your Git root and run only the last line below.
+Omit `--sample` to supply your own names and owners. Replace all `<fill-…>` values using the approved layout. Review kept files, including dotfiles, arrays, and commented JSON. Reconcile conflicts by hand. For TypeScript with Effect, merge [project instructions](adoption/effect.md#project-instructions). Regenerate registries. Do not overwrite edits or use reapplication as an upgrade.
 
-**New project:** run all three lines. Substitute `python` or `rust` for `typescript` as needed.
+### Check the standalone sample
 
-```sh
-app="$PWD/my-service"
-git init -q "$app"
-bun "$DUNST/scripts/kit.ts" typescript "$app"
+Remove access to the distribution. In the target, rebuild from its own locked `tools/dunst/` with the offline recipe. Select that local binary. At the target root run:
+
+```text
+dunst prepare --offline
+dunst registry
+dunst registry --check
+dunst check:cold
 ```
 
-`kit.ts` copies missing files from `templates/<language>/` (including dotfiles), the kit’s `turbo.json`, `tools/verify-workspace.ts`, preparation and discovery scripts, and the four portable gates. It doesn’t upgrade kits. It can add missing keys to compatible `package.json` and `tsconfig.json` only if no other kit destinations exist except `.gitignore` and generated registries.
+Provision target dependencies before disconnecting. For a first connected preparation use `dunst prepare`. Follow the selected guide:
 
-For TypeScript projects using Effect, declare `effect` in the root `package.json` before copying if it belongs there. Otherwise merge the [Effect project instructions](adoption/effect.md#project-instructions) when adapting the kit.
+- [Blood](adoption/blood.md): seed one book and check receipt, shortage, and restart.
+- [TypeScript](adoption/typescript.md), [links-api fills](templates/fixtures/typescript/sample-fills.json): run `node --test src/links-api.test.ts`. Expect all four tests to pass.
+- [Python](adoption/python.md), [tallies fills](templates/fixtures/python/sample-fills.json): run `.venv/bin/python -m app tally book` twice in a clean sample. Expect `book: 1`, then `book: 2`.
+- [Rust](adoption/rust.md), [notes fills](templates/fixtures/rust/sample-fills.json): run `cargo run --locked -- notes.txt add book`, then `cargo run --locked -- notes.txt list`. Expect `book`.
 
-Review every `kept` line. Reconcile conflicts, differing arrays and commented JSON manually. Merge `node_modules/` and `.turbo/` and `.dunst/` into any kept `.gitignore`. Regenerate existing registries with the reported command; never edit them.
-
-**Manual copy:** preserve existing files. Use the kit’s own `turbo.json`. Copy `tools/verify-workspace.ts` to the same path, plus `prepare.sh`, `discovery.sh`, `file-size.sh`, `width.sh`, `expiry.sh` and `markdown.sh` from `scripts/` into `tools/`. Bun coordinates tasks in all three kits.
-
-### 2. Adapt the kit
-
-Find placeholders for project names, features and owners:
-
-```sh
-git -C "$app" grep --untracked -l -E '<fill-[a-z-]+>'
-```
-
-Replace them using the [sample app and `sample-fills.json`](templates/fixtures/) as examples. Follow your language guide below for the first feature, registry generation and checks. [Baseline existing violations](adoption/gates.md#the-baseline) and lower the baseline as you fix them.
-
-### 3. Run the project’s checks
-
-Run `sh tools/prepare.sh` at the Git root. Use `--offline` in linked worktrees. See [workspace verification](adoption/turbo.md) for runtime pins, discovery, cache policy and cold checks.
-
-| Guide                                | Edit          | Gates           | Full check      |
-| ------------------------------------ | ------------- | --------------- | --------------- |
-| [TypeScript](adoption/typescript.md) | `bun run dev` | `bun run gates` | `bun run check` |
-| [Python](adoption/python.md)         | `make dev`    | `make gates`    | `make check`    |
-| [Rust](adoption/rust.md)             | `just dev`    | `just gates`    | `just check`    |
-
-Review and commit the files, lockfiles and Dunst pin. Checks use the project’s `tools/`; you can remove the checkout or snapshot.
+Restore distribution access. Edit a sample file and save its bytes. Repeat the original apply. Require exit zero and byte-identical edits.
 
 ## Install or verify a snapshot
 
-Requires `sh`, Git and Python 3. Set `DUNST_SHA` to a reviewed commit (40 lowercase hex characters) and `DUNST_SOURCE` to a trusted local checkout containing it. Keep the cache private, trusted and outside the application.
+In a trusted local Git checkout, use a reviewed 40-character lowercase commit SHA and a private cache outside the application:
 
-```sh
-set -eu
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/dunst
-snapshot=$(sh "$DUNST_SOURCE/scripts/install.sh" "$DUNST_SHA" "$cache")
-DUNST=$snapshot
+```text
+git rev-parse HEAD
+dunst install <pin> <cache>
 ```
 
-Stdout is the absolute `<cache>/<sha>` path plus newline. Relative caches resolve from the caller’s directory. No `current` pointer.
+Expect the verified snapshot path. Repeat offline, including two concurrent calls for the same pin. Both must return the same complete tree. Each install verifies paths, modes, and bytes against raw Git objects, even on cache hits. One atomic rename publishes verified staging data. Do not edit snapshots or install dependencies in them.
 
-Every install, including cache hits, verifies regular files’ paths, modes and blob hashes against raw Git objects. Other file types are rejected. Checkout edits, replacement refs, filters and archives don’t apply. One rename publishes the adjacent staging tree; concurrent installs can reuse a verified pin.
-
-Missing objects, invalid pins or modified snapshots cause a nonzero exit with stderr diagnostics. No fallback. Investigate and move bad snapshots aside before retrying. Never edit snapshots or install dependencies inside them. Verification can’t authenticate approval, sandbox code or exclude concurrent writers with your privileges.
+Reject missing objects, unsafe paths, or altered bytes or modes. Investigate failed verification before retrying. This requires trusted storage and a trusted source. Verification cannot authenticate approval or exclude writers with your privileges.
 
 ## Upgrade and roll back deliberately
 
-Review the diff. Install alongside the old snapshot and commit the new pin. Revert that commit to roll back the pin.
-
-Port application changes **in a separate commit**. Start with a clean worktree and a reviewed `NEXT_SHA` changing `scripts/markdown.sh`:
-
-```sh
-next=$(sh "$DUNST_SOURCE/scripts/install.sh" "$NEXT_SHA" "$cache")
-git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts templates/typescript turbo.json tools/verify-workspace.ts
-patch=$(mktemp)
-git -C "$DUNST_SOURCE" --no-replace-objects diff "$DUNST_SHA" "$NEXT_SHA" -- scripts/markdown.sh >"$patch"
-git -C "$app" apply --check -p2 --directory=tools "$patch"
-git -C "$app" apply -p2 --directory=tools "$patch"
-rm "$patch"
-git -C "$app" diff -- tools/markdown.sh
-(cd "$app" && bun run check)
-git -C "$app" commit -m "Take markdown gate from Dunst $NEXT_SHA" -- tools/markdown.sh
-upgrade=$(git -C "$app" rev-parse HEAD)
-```
-
-On conflict, stop and reconcile local edits against both snapshots. Never overwrite the app with a template. To undo the port, run `git -C "$app" revert --no-edit "$upgrade"` and rerun the project check.
+1. Save local changes independently. Install the reviewed next pin alongside the old snapshot with `dunst install <next-pin> <cache>`. Compare `git --no-replace-objects diff <old-pin> <next-pin> -- tools/dunst templates adoption skills` in the source checkout.
+2. Compare both versions with the project. Resolve conflicts with the owner. Port only approved changes in a clean worktree. Keep the version change separate from local customizations. Rebuild the executable with its source, lock, registry, and policy. Compare behavior pins and run `dunst check:cold`.
+3. To roll back an approved update, use `git revert --no-edit <update-commit>` on the project branch. Revert only update commits, newest first. Restore any changed skill from its prior reviewed copy. Rebuild the prior CLI, select it, and compare its identity with the prior manifest. Repeat the cold check and pin comparisons. Verify the saved local edits byte for byte.

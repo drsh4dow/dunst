@@ -1,0 +1,8 @@
+namespace features.audit
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+    if !(args[0] == "audit") {
+        fail operations.Invalid { reason: "invalid audit command: ${args[0]}" }
+    }
+    operations.Commands.execute(.Audit(args.clone()))
+}

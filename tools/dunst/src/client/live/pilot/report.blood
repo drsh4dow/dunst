@@ -1,0 +1,120 @@
+namespace live.pilot
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "lowercase")
+priv enum Arm { Actionable, Generic }
+
+priv fn label(arm: Arm) -> str {
+    match arm {
+        .Actionable => "actionable",
+        .Generic => "generic",
+    }
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+priv struct Check {
+    id: str,
+    category: str,
+    passed: bool,
+    detail: str,
+    duration_ms: u64,
+}
+
+@derive(std.Json, Eq)
+priv struct Integrity {
+    clean: bool,
+    findings: Vec<Finding>,
+}
+
+@derive(std.Json, Eq)
+@std.Json(tag: "kind", rename_all: "snake_case")
+priv enum Agent {
+    Exited {
+        @std.Json(rename: "exitCode") code: i64,
+        signal: Option<str>,
+        @std.Json(rename: "durationMs") duration: u64,
+        stdout: str,
+        stderr: str,
+    },
+    TimedOut {
+        @std.Json(rename: "timeoutMs") timeout: u64,
+        @std.Json(rename: "durationMs") duration: u64,
+        stdout: str,
+        stderr: str,
+    },
+    SpawnError {
+        message: str,
+        @std.Json(rename: "durationMs") duration: u64,
+    },
+    OutputLimit {
+        @std.Json(rename: "durationMs") duration: u64,
+        stdout: str,
+        stderr: str,
+    },
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+priv struct ArmReport {
+    arm: Arm,
+    workspace_name: str,
+    workspace_path: Option<str>,
+    started_at: str,
+    finished_at: str,
+    total_duration_ms: u64,
+    agent: Agent,
+    tamper: Integrity,
+    checks: Vec<Check>,
+    all_checks_passed: bool,
+    git_status_short: str,
+    changed_files: Vec<str>,
+    diff_stat: str,
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+priv struct Report {
+    schema_version: u64 = 1,
+    task_id: str = "tallies-list-cli",
+    prompt: str,
+    agent_cmd: str,
+    timeout_ms: u64,
+    created_at: str,
+    arms: Vec<ArmReport>,
+}
+
+priv fn agent_result(result: Execution, timeout: u64) -> Agent {
+    let stdout = result.out.clone()
+    let stderr = result.err.clone()
+    let duration = result.ms
+    match result.end {
+        .Exited(status) => {
+            let code: i64 = if status is .Code(c) { c.to_i64() } else { -1 }
+            let signal: Option<str> = if status is .Signal(n) { .Some("SIG$n") } else { .None }
+            .Exited { code, signal, duration, stdout, stderr }
+        },
+        .SpawnError(path) => .SpawnError { message: "$stderr: $path", duration },
+        .Timeout => .TimedOut { timeout, duration, stdout, stderr },
+        .Overflow => .OutputLimit { duration, stdout, stderr },
+    }
+}
+
+priv fn check(id: str, passed: bool, detail: str, duration: u64) -> Check {
+    Check { id: id.clone(), category: id.split(":")[0].clone(), passed, detail: detail.clone(), duration_ms: duration }
+}
+
+priv fn timestamp() -> str needs { std.sys.Clock } {
+    std.time.format_rfc3339(std.sys.Clock.wall())
+}
+
+test "the saved timeout and checks use the original report schema" {
+    let result = Execution { end: .Timeout, out: "sleeper", err: "", ms: 507 }
+    let wire = std.json.encode(agent_result(result, 500))
+    assert wire.contains("\"kind\":\"timed_out\"")
+    assert wire.contains("\"timeoutMs\":500")
+    assert wire.contains("\"durationMs\":507")
+    let row = check("behavior:list-empty", true, "", 0)
+    assert std.json.encode(row).contains("\"durationMs\":0")
+    assert std.json.encode(Arm.Generic) == "\"generic\""
+}

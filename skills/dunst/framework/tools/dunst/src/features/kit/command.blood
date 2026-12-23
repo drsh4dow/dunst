@@ -1,0 +1,8 @@
+namespace features.kit
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+    if args.len() < 5 || args[1] != "apply" || !args.contains("--language") {
+        fail operations.Invalid { reason: "usage: dunst kit apply <target> --language <blood|typescript|python|rust> [--sample]" }
+    }
+    operations.Commands.execute(.Kit(args.clone()))
+}

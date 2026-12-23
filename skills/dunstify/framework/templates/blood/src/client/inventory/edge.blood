@@ -1,0 +1,20 @@
+namespace inventory
+
+@derive(Copy, Eq)
+pub struct Receipt {
+    pub quantity: u64,
+    pub remaining: u64,
+}
+
+@derive(Copy)
+pub struct Shortage {
+    pub available: u64,
+}
+
+pub struct Unavailable {
+    pub reason: str,
+}
+
+pub service Stock {
+    fn reserve(item: str, quantity: u64) -> Receipt fails { Shortage, Unavailable };
+}

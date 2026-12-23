@@ -1,0 +1,101 @@
+namespace live.workspace
+
+pub fn fixtures() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, live.execution.Linux } {
+    run_fixtures()
+}
+
+pub fn kind() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("workspace.blood") ?? false { return "blood" }
+    if std.sys.Fs.exists("pyproject.toml") ?? false { return "python" }
+    if std.sys.Fs.exists("Cargo.toml") ?? false { return "rust" }
+    if std.sys.Fs.exists("packages/domain") ?? false { return "alchemy" }
+    if (std.sys.Fs.exists("tools/dunst/src/app/main.blood") ?? false) && (std.sys.Fs.exists("templates/blood/workspace.blood") ?? false) { return "repository" }
+    if std.sys.Fs.exists("package.json") ?? false { return "typescript" }
+    "width"
+}
+
+pub fn run(mode: operations.Mode) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, live.execution.Linux, live.isolation.Environment } {
+    try {
+        let profile = kind()
+        let text = std.sys.Fs.read_regular_bounded("dunst.tsv", 1048576)?.to_str()?
+        let lines = text.lines()
+        let application = if profile == "blood" {
+            let .Some(review) = live.bloodpolicy.review() else { fail Refusal { reason: "restore the reviewed src/app/application.json" } }
+            review.name
+        } else { "" }
+        let reviewed = catalogue(profile, lines, application)
+        verify_rows(lines, reviewed)?
+        let visible = files()?
+        check_paths(lines, visible)?
+        if profile != "width" {
+            if live.isolation.enter(profile) != 0 || !live.discovery.check(profile, visible) { return 1 }
+        }
+        let edits = if mode == .Dev { changed() } else { [] }
+        let jobs = selected(reviewed, mode, edits)
+        let graph = indices(jobs)?
+        if jobs.is_empty() { fail Refusal { reason: "empty selection; restore the required jobs" } }
+        for job in jobs { std.sys.Stdio.write_out("plan\t${row(job)}\n")? }
+        if mode == .Verify { return 0 }
+        execute(jobs, graph)?
+    } catch {
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("workspace: $kind at $path; restore the file and check permissions")
+            1
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("workspace: dunst.tsv must contain UTF-8")
+            1
+        }
+        Refusal { reason } => {
+            std.sys.Stdio.eprintln("workspace: $reason")
+            1
+        }
+    }
+}
+
+priv fn record(path: str, job: Job, outcome: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let receipt = "${row(job)}\t$outcome\n"
+    std.sys.Fs.write_atomic("$path/${job.id}.tsv", receipt)?
+    std.sys.Stdio.write_out("receipt\t$receipt")?
+}
+
+priv fn execute(jobs: Vec<Job>, graph: Vec<Vec<u64>>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refusal, std.sys.IoError } {
+    let machine = scheduler.Machine.new(graph, 2)
+    let path = ".dunst/receipts/${std.sys.Clock.now()}-${live.execution.Linux.getpid()}"
+    std.sys.Fs.make_dir_all(path)?
+    let binary = std.sys.Process.self_path()?
+    for i in 0..jobs.len() {
+        let job = jobs[i]
+        if !scheduler.apply(mut machine, .Start(i)) {
+            fail Refusal { reason: "${job.id}: scheduler refused launch; check prerequisites" }
+        }
+        let argv = job.argv.clone()
+        if argv[0] == "dunst" { argv[0] = binary.clone() }
+        if job.id.starts_with("fault:") { argv.push("${live.execution.Linux.getpid()}") }
+        if job.id.ends_with(":build") { std.sys.Fs.make_dir_all("${job.cwd}/.dunst/bin")? }
+        record(path, job, "running")?
+        let result = live.execution.execute(argv, job.cwd, job.timeout_ms, job.max_bytes)
+        if !result.out.is_empty() { std.sys.Stdio.write_out(result.out)? }
+        if !result.err.is_empty() { std.sys.Stdio.write_err_bytes(result.err)? }
+        let event: scheduler.Action = if result.cancelled { .Cancel }
+        else if result.timed_out { .Timeout(i) }
+        else if result.code != 0 || result.overflow { .Fail(i) }
+        else { .Succeed(i) }
+        if !scheduler.apply(mut machine, event) {
+            fail Refusal { reason: "${job.id}: scheduler refused result" }
+        }
+        let outcome = if result.overflow { "output limit exceeded" }
+        else if result.cancelled { "cancelled" }
+        else if result.timed_out { "timeout" }
+        else if result.code != 0 { "exit ${result.code}" }
+        else { "passed" }
+        record(path, job, outcome)?
+        if scheduler.phase(machine, i) != .Passed {
+            let skipped = if result.cancelled { "cancelled" } else { "blocked" }
+            for k in i + 1..jobs.len() { record(path, jobs[k], skipped)? }
+            fail Refusal { reason: "${job.id}: $outcome; inspect $path" }
+        }
+    }
+    if scheduler.status(machine) != .Passed { fail Refusal { reason: "incomplete run; inspect $path" } }
+    0
+}

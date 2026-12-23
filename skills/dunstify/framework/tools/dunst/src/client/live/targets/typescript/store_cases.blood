@@ -1,0 +1,70 @@
+namespace live.targets.typescript
+
+priv fn store_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+    let store = "src/client/${p.store}"
+    let edge = "$dir/$store/index.ts"
+    let original = read(edge)?
+    let detail = "$dir/$store/gate-database.ts"
+    let sql = "import { DatabaseSync as Database } from \"node:sqlite\";\n\n"
+    let database = "$sql\nconst database = new Database(\":memory:\");\n\nconst display = (name: string): string => name.trim();\n\nconst readName = (): string => display(database.location() ?? \"\");\n\nexport { database, readName };\n"
+    let encapsulated = "$sql\nclass Store {\n\tprivate readonly connection = new Database(\":memory:\");\n\n\tpublic name(): string {\n\t\treturn this.connection.location() ?? \"\";\n\t}\n}\n\nconst store = new Store();\n\nexport { store };\n"
+    let operation = "export { readName } from \"./gate-database.ts\";\n"
+    write(edge, operation)?
+    for source in [database.clone(), database.replace("display", "normalize"), "const normalize = (name: string): string => name.trim();\n\nconst readName = (): string => normalize(\":memory:\");\n\nexport { readName };\n"] {
+        write(detail, source)?
+        check_hits(handles(dir, p)?, "", 0)?
+    }
+    write(detail, encapsulated)?
+    write(edge, "export { store } from \"./gate-database.ts\";\n")?
+    check_hits(handles(dir, p)?, "", 0)?
+    write(detail, encapsulated.replace("private readonly", "public readonly"))?
+    check_hits(handles(dir, p)?, "ownership(no-store-handle)", 1)?
+    write(detail, database)?
+    for export in ["{ database as handle }", "*"] {
+        write(edge, "export $export from \"./gate-database.ts\";\n")?
+        check_hits(handles(dir, p)?, "Call ${p.storeUse} from", 1)?
+    }
+    write(edge, operation)?
+    for source in ["$sql\nconst readName = (): Database => new Database(\":memory:\");\n", "import { open } from \"node:fs/promises\";\n\nconst readName = () => open(\"links.json\");\n"] {
+        write(detail, "$source\nexport { readName };\n")?
+        check_hits(handles(dir, p)?, "ownership(no-store-handle)", 1)?
+    }
+    write(edge, original)?
+    std.sys.Fs.remove(detail)?
+    std.sys.Stdio.write_out("storage: private implementations accepted; public field, alias, wildcard, return and file leaks rejected\n")?
+}
+
+priv fn gate_rejections(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    let gates: Vec<str> = [bin.clone(), "gates"]
+    let feature = "$dir/src/features/gate-fixture"
+    std.sys.Fs.make_dir_all(feature)?
+    write("$feature/route.ts", "export {};\n")?
+    rejection(dir, gates, "differs from the reserved files")?
+    let _ = checked(dir, [bin.clone(), "registry"])?
+    let first = read("$dir/src/registry.ts")?
+    let _ = checked(dir, [bin.clone(), "registry"])?
+    expect(first.contains("gateFixtureRoutes") && first == read("$dir/src/registry.ts")?, "registry should be stable and include gate-fixture")?
+    std.sys.Fs.remove("$feature/route.ts")?
+    rejection(dir, [bin.clone(), "registry", "--check"], "differs from the reserved files")?
+    let _ = checked(dir, [bin.clone(), "registry"])?
+    let nested = "$dir/src/features/links/deep/inside"
+    std.sys.Fs.make_dir_all(nested)?
+    write("$nested/value.ts", "export const title = \"private\";\n")?
+    write("$feature/index.ts", "export { title } from \"#src/features/links/deep/inside/value.ts\";\n")?
+    rejection(dir, gates, "edge-file")?
+    std.sys.Fs.remove_tree("$dir/src/features/links/deep")?
+    write("$feature/index.ts", "import { DatabaseSync as Open } from \"node:sqlite\";\n\nnew Open(\"links.db\").exec(\"DELETE FROM links\");\n")?
+    rejection(dir, gates, "Call readLinks or addLink")?
+    let edge = "$dir/src/client/links-store/index.ts"
+    let source = read(edge)?
+    write("$dir/src/client/links-store/driver.ts", "import { DatabaseSync } from \"node:sqlite\";\n\nexport const database = new DatabaseSync(\":memory:\");\n")?
+    write(edge, "$source\nexport { database as handle } from \"./driver.ts\";\n")?
+    write("$feature/index.ts", "import { handle } from \"#src/client/links-store/index.ts\";\n\nhandle.exec(\"DELETE FROM links\");\n")?
+    rejection(dir, gates, "ownership(no-store-handle)")?
+    write(edge, source)?
+    std.sys.Fs.remove("$dir/src/client/links-store/driver.ts")?
+    write("$feature/index.ts", "// oxlint-disable-next-line no-debugger\ndebugger;\n")?
+    rejection(dir, gates, "no-comments")?
+    std.sys.Fs.remove_tree(feature)?
+    let _ = checked(dir, gates)?
+}

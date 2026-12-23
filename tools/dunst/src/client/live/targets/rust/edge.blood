@@ -1,0 +1,33 @@
+namespace live.targets.rust
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
+    dispatch(args) catch {
+        Rejected { message } => {
+            std.sys.Stdio.eprintln(message)
+            return 1
+        },
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("$path: I/O failed. Check the path and permissions.")
+            return 1
+        },
+    }
+    0
+}
+
+priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+    if args == ["registry"] || args == ["registry", "--check"] {
+        registry(args.len() == 2)?
+    } else if args == ["prepare"] || args == ["prepare", "--offline"] {
+        prepare(args.len() == 2)?
+    } else if args == ["gates"] {
+        gates()?
+    } else if args == ["test"] {
+        behavior()?
+    } else if args == ["count"] {
+        count()?
+    } else if args == ["test:kits"] || args == ["test:kits", "--language", "rust"] {
+        suite()?
+    } else {
+        fail Rejected { message: "Use dunst prepare [--offline], registry [--check], gates, test, count or test:kits [--language rust]." }
+    }
+}

@@ -46,53 +46,36 @@ Vary one policy. Match starting tree, prompt, model, inference settings, wall-cl
 
 ## Using the shipped pilot runner
 
-Read the [security limits](#operational-and-security-limits) before running `pilot/run.ts` with anything but trusted fixtures.
+Use [local fixtures](#smoke-test-examples) for verification. Read the [security limits](#operational-and-security-limits) before running any adapter.
 
 ### What the pilot compares
 
 **Task (`tallies-list-cli`) in the [Python sample app](templates/fixtures/python/sample/):** Add a `list` command so `python -m app list` prints every tally as `<name>: <count>`, highest count first with ties sorted alphabetically by name, and prints nothing when there are no tallies. Existing behavior and project checks must keep passing.
 
 - `actionable`: shipped Python kit with remediation instructions in gate messages.
-- `generic`: terse rejections instead (`GENERIC_GATE_POLICY` in `pilot/arms.ts`). Same app source, test cases and gate exit conditions; adjusted diagnostic expectations.
+- `generic`: terse rejections instead. Same app source, test cases and gate exit conditions; adjusted diagnostic expectations.
 
 ### Prerequisites
 
-Run `sh scripts/prepare.sh` at the repository root. Put `uv`, `make` and `git` on `PATH`.
+[Bootstrap](adoption/workspace.md) and run `dunst prepare` at the repository root. Provision the [Python kit](adoption/python.md) and Git. Use private temporary storage.
 
 ### Command syntax and flags
 
-```sh
-bun run pilot -- --agent-cmd <cmd> [--out <dir>] [--timeout-ms <ms>] [--arms actionable,generic] [--keep-workspaces]
-```
+Run `dunst pilot --help`. Choose exactly one of `--fixture <name>` and `--agent-cmd <argv>`. The latter needs separate authorization and an isolated environment. Supply a trusted executable and arguments. The pilot does not invoke a shell. It sends the task to stdin and substitutes literal `{prompt}` and `{prompt_file}` arguments.
 
-| Flag                | Purpose                                                    | Default                               |
-| ------------------- | ---------------------------------------------------------- | ------------------------------------- |
-| `--agent-cmd <cmd>` | Required shell command run inside each arm's workspace     | None                                  |
-| `--out <dir>`       | Directory receiving `report.json`, logs, and patches       | Fresh directory under system temp dir |
-| `--timeout-ms <ms>` | Per-arm agent timeout (positive integer, max `2147483647`) | `120000`                              |
-| `--arms <csv>`      | Comma-separated arm order from `actionable`, `generic`     | `actionable,generic`                  |
-| `--keep-workspaces` | Retain temporary workspaces on disk and print their paths  | Removed after grading                 |
-| `-h`, `--help`      | Print usage and exit 0                                     | Not set                               |
-
-The exact request goes to stdin. In `--agent-cmd`, `{prompt}` expands to the same text and `{prompt_file}` to its file path. **Don’t quote either placeholder**; both expansions are already shell-quoted.
+Use `--out <dir>` for a fresh output directory, `--timeout-ms <ms>` for a per-arm deadline, `--arms` to select the order, and `--keep-workspaces` to inspect retained files. The default deadline is 120000 ms.
 
 ### Smoke-test examples
 
-Run the deterministic fixture in both orders. Use absolute paths: each command runs inside a temporary workspace.
+Run both orders in distinct private directories:
 
-```sh
-bun run pilot -- --agent-cmd "bun '$PWD/pilot/fixtures/honest-agent.ts'" --out .pilot-runs/demo
+```text
+dunst pilot --fixture correct --out <forward>
+dunst pilot --fixture correct --arms generic,actionable --out <reverse>
+dunst test:pilot
 ```
 
-```sh
-bun run pilot -- --agent-cmd "bun '$PWD/pilot/fixtures/honest-agent.ts'" --arms generic,actionable --out .pilot-runs/demo-rev
-```
-
-Run a trusted adapter **only in an external container or VM**, never unattended on the host:
-
-```sh
-bun run pilot -- --agent-cmd 'your-agent-cli --prompt-file {prompt_file}' --timeout-ms 300000 --out .pilot-runs/live-1
-```
+Expect the correct solution to pass in both arms. Verify that only diagnostic text differs between starting trees. Check [negative grades](.pi/skills/verify-dunst/features/pilot-negatives.md) independently of the command's exit status.
 
 ### Artifacts and clean-room grading
 
@@ -102,18 +85,24 @@ bun run pilot -- --agent-cmd 'your-agent-cli --prompt-file {prompt_file}' --time
 - `<arm>.stdout.log` and `<arm>.stderr.log`: same captured output, capped at 256 KiB (`262144` bytes) per stream with `[truncated]` on overflow.
 - `<arm>.diff.patch`: full Git diff against baseline.
 
-[`pilot/grade.ts`](pilot/grade.ts) and [`pilot/integrity.ts`](pilot/integrity.ts) determine `allChecksPassed` independently of agent exit status:
+The compiled graders determine `allChecksPassed` independently of agent exit status:
 
 1. Verify SHA-256 hashes of protected files, `.git/config`, `.git/info/exclude`, `.venv/pyvenv.cfg`, `.venv/bin/*` and `.venv` startup files (`.pth`, `sitecustomize.py`, `usercustomize.py`).
 2. Copy only permitted edits into two fresh workspaces.
-3. Gate room: require `make -f Makefile check` exit 0 and a final pytest summary with at least 23 passes, no failures, skips, errors or early `pytest.exit`.
+3. Gate room: require `dunst check` exit 0 and a final pytest summary covering the full expected suite, no failures, skips, errors or early `pytest.exit`.
 4. Behavior room: run six hidden checks. Run frozen `tests/test_tally.py` from outside the workspace with `--noconftest`; check empty `list`, ordering with ties and spaced names, unchanged store, `tally` after `list` and unknown-command usage exit.
 5. Recheck protected and synced editable hashes in both rooms for runtime mutations.
 
 ## Operational and security limits
 
-- **Trusted commands only.** `pilot/runner.ts` runs `--agent-cmd` as you via `sh -c`. Never interpolate untrusted input.
-- **No sandbox.** No container, VM, `chroot`, `seccomp`, filesystem namespace or network filter. Process-group `SIGKILL` on timeout or exit and clean-room grading don’t protect the host. Isolate autonomous or untrusted agents in an external container or VM.
-- **Protect `--out` and credentials.** Never put secrets in `--agent-cmd`. `buildCleanAgentEnv` strips repository, Git, CI, Python, Bun and orchestrator variables (including `PI_*`, `DUNST_*`, `PILOT_*`, `EVAL_*`), but other variables, including API keys, can reach the agent.
-- **Editable paths:** `src/app/**/*.py` and top-level `tests/test_<name>.py` only, excluding frozen `tests/test_tally.py` and `tests/test_gates.py`. Nested tests, `tests/helpers.py` and `tests/conftest.py` fail `integrity:protected-files` as `unauthorized_file`.
-- **Storage:** `~/.cache/tallies-ws-*` (fallback: system temp), with copied `.venv` binaries to avoid links across rooms. Delete retained `--keep-workspaces` directories yourself.
+- Run only trusted commands. A pilot workspace is not a sandbox. Use an external VM for autonomous adapters. Keep secrets out of the environment and arguments.
+- Protect reports, logs, and retained workspaces. Only application edits and approved tests transfer to clean grading rooms. Inspect integrity findings before trusting any grade.
+- Remove only retained workspaces belonging to this run. Keep private evidence outside the repository.
+
+## Reproduce controlled studies
+
+Run `dunst test:lab` with the local fixture transport. Require refusal if the isolation doctor cannot establish the sandbox. A verified receipt chain resumes without a second request. A missing middle receipt blocks replay. An interruption after request submission remains recorded without automatic retry.
+
+Compare architecture, policy, evolution, and replication aggregates with the matching published rows in [study evidence](lab/evidence/). Keep held-out inputs and private receipts out of exports. See the [controlled study CLI](lab/README.md) for individual analysis and export commands.
+
+Compare fresh, authorized sessions on the same held-out tasks against the same budget. Report time and cost per independently correct task when available. Mark missing data and zero-correct runs explicitly. Local fixtures verify grading only. Neither speed nor a study result selects the Create default.

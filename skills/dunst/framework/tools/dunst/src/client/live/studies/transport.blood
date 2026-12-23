@@ -1,0 +1,91 @@
+namespace live.studies
+
+@derive(std.Json)
+priv struct Reply {
+    model: str,
+    text: str,
+    cost: Option<f64>,
+    input: Option<u64>,
+    cached: Option<u64>,
+    output: Option<u64>,
+}
+
+priv fn protected(path: str, ext: str) -> bool {
+    if path.len() > 1024 || !path.starts_with("src/") || !path.ends_with(".$ext") { return true }
+    let stem = path.strip_suffix(".$ext") ?? ""
+    for part in stem.split("/") {
+        if part.is_empty() || part.len() > 255 || (!std.text.is_ascii_alpha(part.byte(0)) && part.byte(0) != 95) { return true }
+        for i in 1..part.len() {
+            let c = part.byte(i)
+            if !std.text.is_ascii_alnum(c) && c != 95 && c != 45 { return true }
+        }
+    }
+    let parts = path.split("/")
+    parts[parts.len() - 1].len() > 255
+}
+
+priv fn apply_files(base: Map<str, str>, ext: str, text: str) -> Map<str, str> fails { Refused } {
+    require(text.len() <= 65536, "format")?
+    let inside = false
+    let seen = false
+    let block = ""
+    for line in text.lines() {
+        if line.starts_with("```") && (line.trim() == "```json" || line.trim() == "```") {
+            if inside { inside = false } else { require(!seen, "format")?; seen = true; inside = true }
+        } else if inside { block.push("$line\n") }
+    }
+    require(!inside, "format")?
+    let data = if seen { block.clone() } else { text.clone() }
+    let patch = std.json.decode<Map<str, Option<str>>>(data) catch { _ => fail Refused { reason: "format" } }
+    let files = base.clone()
+    for name in patch.keys_view() {
+        require(!protected(name, ext), "integrity")?
+        if (patch.lookup(name) ?? .None) is .Some(value) {
+            require(!value.contains("\0"), "format")?
+            files.insert(name.clone(), value.clone())
+        } else { let _ = files.remove(name) }
+    }
+    require(files.len() <= 64 && std.json.encode(files).len() <= 65536, "oversize submission")?
+    files
+}
+
+priv fn reply(raw: str) -> Reply fails { Refused } {
+    let value = std.json.decode<Reply>(raw) catch { _ => fail Refused { reason: "transport" } }
+    let cost = value.cost ?? 0.0
+    require(value.model == "local/fixture" && value.text.len() <= 65536 && cost.is_finite() && cost >= 0.0, "transport")?
+    value
+}
+
+@derive(std.Json)
+priv struct Request {
+    id: str,
+    task: str,
+    files: Map<str, str>,
+    interrupt: bool,
+}
+
+priv fn fixture_transport() -> str needs { std.sys.Fs } fails { Refused, std.sys.IoError } {
+    let payload = read("/work/request.json")?
+    let request = std.json.decode<Request>(payload) catch { _ => fail Refused { reason: "invalid local request" } }
+    let ticket = std.r#test.TempDir.new_in("/data", "received")?
+    let path = ticket.keep()
+    std.sys.Fs.write_durable("$path/id", std.bytes.of_str(request.id), .Stable)?
+    require(!request.interrupt, "fixture interrupted after receiving request")?
+    let text = if request.task == "conflict" { "REFUSE: Cannot both increment and preserve the same count." } else {
+        std.json.encode(solve_tallies(request.files, [request.task.clone()])?)
+    }
+    let value = Reply { model: "local/fixture", text, input: .None, output: .None, cost: .None, cached: .None }
+    std.json.encode(value)
+}
+
+priv fn ask(box: Provider, dir: str, request: Request) -> Option<Reply>
+needs { std.sys.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
+    let data = std.json.encode(request)
+    std.sys.Fs.write_durable("$dir/request.json", std.bytes.of_str(data), .Stable)?
+    let calls = std.sys.Fs.resolve("$dir/../requests")?
+    let count = std.sys.Fs.list(calls)?.len()
+    let result = isolate(box, dir, calls, "fixture", [])?
+    require(std.sys.Fs.list(calls)?.len() == count + 1, "fixture did not receive exactly one request")?
+    if !successful(result) { return .None }
+    .Some(reply(std.text.from_utf8(result.stdout) ?? "")?)
+}

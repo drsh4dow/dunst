@@ -29,7 +29,7 @@ Try native API bans with custom messages. If scope is insufficient, use one ast-
 
 Inspect line, block and documentation forms separately. Substitute language and syntax:
 
-```sh
+```text
 ast-grep run --pattern '// x' --lang <language> --debug-query=cst .
 ```
 
@@ -37,7 +37,7 @@ Check for multiple node kinds, bare strings and documentation attributes. Adapt 
 
 ## Baseline
 
-Try native lint and type baselines. Verify a new violation outside the diff fails, then fix an old one and verify its stale allowance fails. For uncovered tools, implement the [budget workflow](gates.md#the-baseline) in the project language with machine-readable reports. Distinguish tool failure from empty output.
+Try native lint and type baselines. Verify a new violation outside the diff fails, then fix an old one and verify its stale allowance fails. For uncovered tools, implement the [budget workflow](gates.md#the-baseline) in compiled Blood with machine-readable reports. Distinguish tool failure from empty output.
 
 ## Dead code
 
@@ -45,4 +45,4 @@ Link to the tool's precise guarantee, as for [Vulture](python.md#dead-code). Con
 
 ## Check command
 
-Adapt the [Turbo setup and coverage tests](turbo.md) to the language's manifests and native commands. Run [portable scripts](gates.md#portable-scripts) at the repository root. Verify intermediate failures propagate and gate self-tests run.
+Adapt the [native workspace](workspace.md) to the language's manifests and native commands. Run [portable gates](gates.md#portable-gates) at the repository root. Verify intermediate failures propagate and gate self-tests run.
