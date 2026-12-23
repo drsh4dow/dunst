@@ -151,7 +151,7 @@ test "batched rule waves reject colliding paths, overlapping expectations and re
     let mixed = Case { name: "e", edits: [Edit { path: "src/e.ts", text: .Some("z"), append: .None, find: .None, replace: "", files: 0, bytes: 0, remove: false }], expect: "rule-e", also: [], uncheckable: true, batch: "g1" }
     assert (try validate_wave("blood", [a, mixed])) is .Err(_)
     let claimed: Set<u64> = Set.new()
-    let lines: Vec<str> = ["src/a.ts: rule-a: fix"]
-    assert match_line(lines, "rule-a", mut claimed).is_some()
+    let lines: Vec<str> = ["rule-a: 2 sites", "src/a.ts: rule-a: fix"]
+    assert match_line(lines, "rule-a", mut claimed) == .Some("src/a.ts: rule-a: fix")
     assert match_line(lines, "rule-a", mut claimed).is_none()
 }
