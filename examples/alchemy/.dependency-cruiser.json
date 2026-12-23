@@ -1,4 +1,78 @@
 {
+	"forbidden": [
+		{
+			"name": "no-circular",
+			"severity": "error",
+			"comment": "This import closes a cycle. Move what both sides need into the module both may import.",
+			"from": {},
+			"to": {
+				"circular": true
+			}
+		},
+		{
+			"name": "web-through-api",
+			"severity": "error",
+			"comment": "The browser reaches the shop only through Shop.api.ts and the Effect UI client.",
+			"from": {
+				"path": "^packages/web/"
+			},
+			"to": {
+				"pathNot": [
+					"^packages/web/",
+					"^packages/domain/Shop\\.api\\.ts$",
+					"^node_modules/effect/",
+					"^node_modules/@alchemy\\.run/domain/lib/EffectUI\\.js$"
+				]
+			}
+		},
+		{
+			"name": "pure-domain",
+			"severity": "error",
+			"comment": "The domain imports only itself and the Effect contracts. Keep runtime adapters in packages/server/.",
+			"from": {
+				"path": "^packages/domain/",
+				"pathNot": [
+					"\\.(test|verify)\\.ts$"
+				]
+			},
+			"to": {
+				"pathNot": [
+					"^packages/domain/",
+					"^node_modules/effect/dist/(Effect|Schema|rpc/RpcMiddleware)\\.js$",
+					"^node_modules/@alchemy\\.run/domain/lib/index\\.js$"
+				]
+			}
+		},
+		{
+			"name": "server-imports",
+			"severity": "error",
+			"comment": "The server imports the domain and packages, not the browser or the stack.",
+			"from": {
+				"path": "^packages/server/"
+			},
+			"to": {
+				"pathNot": [
+					"^packages/(server|domain)/",
+					"^node_modules/",
+					"^(node:test|assert/strict|node:assert/strict)$"
+				]
+			}
+		},
+		{
+			"name": "stack-through-entry",
+			"severity": "error",
+			"comment": "Compose the Worker through packages/server/ShopWorker.ts.",
+			"from": {
+				"path": "^alchemy\\.run\\.ts$"
+			},
+			"to": {
+				"pathNot": [
+					"^packages/server/ShopWorker\\.ts$",
+					"^node_modules/"
+				]
+			}
+		}
+	],
 	"options": {
 		"parser": "swc",
 		"tsPreCompilationDeps": true,

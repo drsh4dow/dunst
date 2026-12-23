@@ -1,0 +1,5 @@
+packages/domain/Shop.test.ts
+packages/server/Shop.test.ts
+test/Browser.test.ts
+test/Reserve.test.ts
+test/Types.test.ts
