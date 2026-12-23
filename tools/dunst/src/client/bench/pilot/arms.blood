@@ -123,9 +123,9 @@ test "the generic arm keeps the location and rule but drops the fix" {
     provide { std.sys.Host, execution.Linux, execution.Supervised } {
         provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
             std.sys.Env.Test.set("DUNST_BIN", "/bin/sh")
-            let script = "echo 'src/a.py:3: no-comments: Delete this comment. Say it: name it.' >&2\necho 'dunst lint: 1 to fix' >&2\nexit 1"
+            let script = "echo 'src/a.py:3: no-comments: Delete this comment. Say it: name it.\n\nsrc/b.py:4: naming:\n  Rename it.\n  Use a private name.\n\nfile-size: 2 sites\n  a.txt: estimated 5001 tokens.\n  b.txt: estimated 6000 tokens.\n\n  Delete dead code.\n\nsrc/x.py:1: import: app.x -> app.y\n  Use its edge.\ndunst lint: 5 to fix' >&2\nexit 1"
             assert generic(["generic", "-c", script]) == 1
-            assert std.sys.Stdio.Capture.stderr_text()? == "src/a.py:3: no-comments: Rejected.\ndunst lint: 1 to fix\n"
+            assert std.sys.Stdio.Capture.stderr_text()? == "src/a.py:3: no-comments: Rejected.\nsrc/b.py:4: naming: Rejected.\na.txt: file-size: Rejected.\nb.txt: file-size: Rejected.\nsrc/x.py:1: import: Rejected.\ndunst lint: 5 to fix\n"
         }
     }
 }
