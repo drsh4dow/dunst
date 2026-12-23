@@ -1,6 +1,5 @@
 {
 	"name": "shop",
-	"proofs": "c37daeb6cf93915957a83d7e32ee51b2eb4f0b5268db98fd86f8ea55fab678d6",
 	"contract": "inventory",
 	"live": [
 		"inventory_file"
