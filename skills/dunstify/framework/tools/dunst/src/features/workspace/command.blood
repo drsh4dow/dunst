@@ -1,6 +1,6 @@
 namespace features.workspace
 
-pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+pub fn run(args: Vec<str>) -> u8 needs { operations.Workspace } fails { operations.Invalid } {
     if args.len() != 1 { fail operations.Invalid { reason: "workspace commands take no arguments" } }
     let mode: operations.Mode = match args[0] {
         "verify-workspace" => .Verify,
@@ -10,5 +10,5 @@ pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operation
         "check:cold" => .Cold,
         _ => fail operations.Invalid { reason: "use verify-workspace, gates, dev, check or check:cold" },
     }
-    operations.Commands.execute(.Workspace(mode))
+    operations.Workspace.run(mode)
 }

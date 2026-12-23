@@ -31,7 +31,7 @@ priv fn requireNative(path: str) needs { std.sys.Fs } fails { Refusal } {
     }
 }
 
-priv fn origins(dir: str) -> Map<str, Role> needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+priv fn origins(dir: str) -> Map<str, Role> needs { std.sys.Fs, execution.Process } fails { Refusal } {
     let approved: Map<str, Role> = Map.new()
     let pins: Map<str, str> = Map.new()
     for row in read("$dir/origins.tsv")?.lines() {

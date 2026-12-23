@@ -40,7 +40,7 @@ priv struct Execution {
 }
 
 priv fn execute(dir: str, tool: str, args: Vec<str>, env: Vec<str>, seconds: u64) -> Execution
-needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+needs { std.sys.Env, execution.Process } fails { Refusal } {
     let cmd = std.sys.command(tool)
     cmd.args = args.clone()
     cmd.cwd = dir.clone()
@@ -64,7 +64,7 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal } {
     vars.push("GIT_CONFIG_GLOBAL=/dev/null")
     vars.push("GIT_CONFIG_NOSYSTEM=1")
     cmd.env = .Some(move vars)
-    let r = std.sys.run_bytes(cmd, 67108864) catch {
+    let r = execution.Runner.capture(cmd, 67108864) catch {
         std.sys.IoError { .. } => fail Refusal { reason: "$tool failed in $dir. Verify the installation and working directory." },
     }
     if r.truncated || r.timed_out || r.spawn.is_some() {
@@ -82,13 +82,13 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal } {
     }
 }
 
-priv fn git_status(repo: str, args: Vec<str>, env: Vec<str>) -> Execution needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn git_status(repo: str, args: Vec<str>, env: Vec<str>) -> Execution needs { execution.Process, std.sys.Env } fails { Refusal } {
     let flags: Vec<str> = ["--literal-pathspecs", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
     for a in args { flags.push(a.clone()) }
     execute(repo, "git", flags, env, 60)?
 }
 
-priv fn git(repo: str, args: Vec<str>) -> str needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn git(repo: str, args: Vec<str>) -> str needs { execution.Process, std.sys.Env } fails { Refusal } {
     let r = git_status(repo, args, [])?
     if r.code != 0 && !(args[0] == "grep" && r.code == 1) {
         fail Refusal { reason: "git ${args[0]} failed in $repo: ${r.err}. Check repository history and access." }
@@ -96,14 +96,14 @@ priv fn git(repo: str, args: Vec<str>) -> str needs { std.sys.Process, std.sys.E
     r.out
 }
 
-priv fn framework_root() -> str needs { std.sys.Env, std.sys.Process } {
+priv fn framework_root() -> str needs { std.sys.Env, execution.Process } {
     if std.sys.Env.var_non_empty("DUNST") is .Some(root) { return root.clone() }
     let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? (std.sys.Process.self_path() ?? "")
     let dir = parent_dir(bin)
     if dir.ends_with("/tools/dunst") { parent_dir(parent_dir(dir)) } else { dir }
 }
 
-priv fn framework() -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn framework() -> Option<str> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let root = framework_root()
     if !exists("$root/VERSION")? { return .None }
     let hash = read("$root/VERSION")?.trim()
@@ -128,7 +128,7 @@ priv struct Revision {
     priv clean: bool,
 }
 
-priv fn revision(repo: str) -> Option<Revision> needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn revision(repo: str) -> Option<Revision> needs { std.sys.Env, execution.Process } fails { Refusal } {
     let tip = git_status(repo, ["rev-parse", "--verify", "-q", "HEAD"], [])?
     if tip.code == 1 { return .None }
     if tip.code != 0 || !hex_id(tip.out.trim()) {

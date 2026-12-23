@@ -1,6 +1,6 @@
 namespace live.targets.python
 
-priv fn sqlite_cases(s: Sample) needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn sqlite_cases(s: Sample) needs { execution.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let app = "${s.root}/src/app"
     std.sys.Fs.remove_tree("$app/client/tallies")?
     overlay("$FIXTURES/refactored", s.root, 0)?
@@ -33,7 +33,7 @@ priv fn sqlite_cases(s: Sample) needs { std.sys.Process, std.sys.Fs, std.sys.Std
     check_sample(s)?
 }
 
-priv fn budget_cases(s: Sample) needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn budget_cases(s: Sample) needs { execution.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let path = "src/app/features/tally/_planted.py"
     let file = "${s.root}/$path"
     let budget = "${s.root}/budget.txt"

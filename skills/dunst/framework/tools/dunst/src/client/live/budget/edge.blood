@@ -14,7 +14,7 @@ priv fn require_raw_limits() needs { std.sys.Fs } fails { std.sys.IoError, Inval
     }
 }
 
-priv fn update(bin: str, verb: Verb) needs { std.sys.Fs, std.sys.Env, std.sys.Process }
+priv fn update(bin: str, verb: Verb) needs { std.sys.Fs, std.sys.Env, execution.Process }
 fails { std.sys.IoError, Invalid } {
     let dir = std.sys.Fs.open(".", .Read)?
     defer std.sys.Fs.close_quiet(move dir)
@@ -40,7 +40,7 @@ fails { std.sys.IoError, Invalid } {
     }
 }
 
-priv fn execute(args: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Process }
+priv fn execute(args: Vec<str>) needs { std.sys.Fs, std.sys.Env, execution.Process }
 fails { std.sys.IoError, Invalid } {
     let bin = std.sys.Env.var("DUNST_BIN") ?? ""
     if !bin.starts_with("/") {
@@ -58,7 +58,7 @@ fails { std.sys.IoError, Invalid } {
     update(bin, verb)?
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process } {
     try {
         execute(args)?
         0

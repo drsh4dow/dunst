@@ -4,7 +4,7 @@ pub fn node_query() -> str {
     "id: declarations\nlanguage: TypeScript\nrule:\n  any:\n    - pattern: test($$$$$$ARGS)\n    - pattern: it($$$$$$ARGS)\n---\nid: narrowed\nlanguage: TypeScript\nrule:\n  any:\n    - pattern: test.only($$$$$$ARGS)\n    - pattern: it.only($$$$$$ARGS)\n    - pattern: test.skip($$$$$$ARGS)\n    - pattern: it.skip($$$$$$ARGS)\n    - pattern: test.todo($$$$$$ARGS)\n    - pattern: it.todo($$$$$$ARGS)\n    - all:\n        - any:\n            - pattern: test($$$$$$ARGS)\n            - pattern: it($$$$$$ARGS)\n        - has:\n            kind: arguments\n            has:\n              kind: object\n              has:\n                kind: pair\n                has:\n                  field: key\n                  regex: ^['\"]?(only|skip|todo)['\"]?$$\n                not:\n                  has:\n                    field: value\n                    pattern: 'false'"
 }
 
-pub fn check(kind: str, visible: Vec<str>) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+pub fn check(kind: str, visible: Vec<str>) -> bool needs { execution.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     let .Ok(root) = try std.sys.Fs.resolve(".") else { return refuse("cannot resolve project root") }
     match kind {
         "repository" => blood("tools/dunst", visible) && blood("templates/blood", visible)
@@ -17,7 +17,7 @@ pub fn check(kind: str, visible: Vec<str>) -> bool needs { std.sys.Process, std.
     }
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+pub fn run(args: Vec<str>) -> u8 needs { execution.Process, std.sys.Stdio } {
     if args.get_cloned(0) == .Some("oxlint") { return oxlint(args) }
     if args == ["test:discovery"] {
         if !controls() { return 1 }

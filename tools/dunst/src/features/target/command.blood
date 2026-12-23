@@ -1,8 +1,5 @@
 namespace features.target
 
-pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
-    if !(args[0] == "target-tests" || args[0] == "target-gates" || args[0] == "count" || args[0] == "test" || args[0] == "oxlint") {
-        fail operations.Invalid { reason: "invalid target command: ${args[0]}" }
-    }
-    operations.Commands.execute(.Target(args.clone()))
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
+    operations.Tasks.target(args)
 }

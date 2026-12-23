@@ -1,6 +1,6 @@
 namespace live.studies
 
-priv fn check_evolution() needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+priv fn check_evolution() needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let main = "src/app/__main__.py"
     let helper = "src/app/extra.py"
     let initial = one_file(main, .Some("x = 1\n"))

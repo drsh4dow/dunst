@@ -15,7 +15,7 @@ priv fn check_hits(found: Vec<Finding>, text: str, n: u64) fails { Problem } {
     expect(count == n, "expected $n diagnostics matching '$text', saw $count:\n$report")?
 }
 
-priv fn collision_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+priv fn collision_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { Problem, std.sys.IoError } {
     let root = "templates/fixtures/typescript/collisions"
     let ledger = collisions()
     ledger.sort()
@@ -33,7 +33,7 @@ priv fn collision_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio,
         for entry in spellings {
             let _ = std.sys.Fs.copy_file("$root/$group/${entry.name}", "$dir/$folder/${entry.name}")?
         }
-        let report = lint(dir, config(p, off, []), [folder.clone()])?
+        let report = lint(dir, config(dir, p, off, [])?, [folder.clone()])?
         for entry in spellings {
             let file = "$folder/${entry.name}"
             let rejected = false
@@ -51,7 +51,7 @@ priv fn collision_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio,
     std.sys.Fs.remove_tree("$dir/src/collisions")?
 }
 
-priv fn effect_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+priv fn effect_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { Problem, std.sys.IoError } {
     let root = "templates/fixtures/typescript"
     let point = read("$root/effect/point.ts")?
     let target = "$dir/src"
@@ -65,13 +65,13 @@ priv fn effect_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, st
     for step in 0..3 {
         policy.usesEffect = step > 0
         policy.approveSchemaStruct = step != 1
-        let hits = lint(dir, config(policy, "", []), points)?
+        let hits = lint(dir, config(dir, policy, "", [])?, points)?
         if step == 2 { check_hits(hits, "", 0)? } else {
             check_hits(hits, "eslint(new-cap)", 2)?
             for file in points { check_hits(hits, "$file:3:", 1)? }
         }
     }
-    let unrelated = lint(dir, config(policy, "", []), ["src/calls.ts", "src/calls.test.ts"])?
+    let unrelated = lint(dir, config(dir, policy, "", [])?, ["src/calls.ts", "src/calls.test.ts"])?
     check_hits(unrelated, "eslint(new-cap)", 8)?
     for suffix in [".ts", ".test.ts"] {
         for line in 1..5 {
@@ -90,17 +90,17 @@ priv fn effect_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, st
     for name in ["grid.ts", "missing-point.ts", "point.ts"] {
         let _ = std.sys.Fs.copy_file("$root/effect/$name", "$dir/$grid/$name")?
     }
-    let initial = lint(dir, config(policy, "", []), [grid.clone()])?
+    let initial = lint(dir, config(dir, policy, "", [])?, [grid.clone()])?
     check_hits(initial, "", 3)?
     check_hits(initial, "eslint(new-cap)", 2)?
     check_hits(initial, "unicorn(throw-new-error)", 1)?
     check_hits(initial, "$grid/missing-point.ts", 2)?
     check_hits(initial, "$grid/grid.ts", 1)?
     let approved: Vec<str> = [
-        "{\"files\":[\"$grid/grid.ts\"],\"rules\":{\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Context.Service\"]}]}}",
-        "{\"files\":[\"$grid/missing-point.ts\"],\"rules\":{\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Schema.TaggedError\"]}],\"unicorn/throw-new-error\":\"off\"}}",
+        "{\"files\":[${lint_path(dir, "$grid/grid.ts")}],\"rules\":{\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Context.Service\"]}]}}",
+        "{\"files\":[${lint_path(dir, "$grid/missing-point.ts")}],\"rules\":{\"new-cap\":[\"error\",{\"capIsNewExceptions\":[\"Schema.TaggedError\"]}],\"unicorn/throw-new-error\":\"off\"}}",
     ]
-    let settings = config(policy, "", approved)
+    let settings = config(dir, policy, "", approved)?
     check_hits(lint(dir, settings, [grid.clone()])?, "", 0)?
     let _ = std.sys.Fs.copy_file("$root/grid.test.ts", "$dir/grid.test.ts")?
     let result = checked(dir, ["node", "--test", "--test-reporter=tap", "grid.test.ts"])?

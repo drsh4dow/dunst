@@ -47,7 +47,7 @@ priv fn workflow(path: str, raw: str) fails { Refusal } {
     let required = match path {
         ".github/workflows/check.yml" => "check:cold",
         ".github/workflows/kit-conformance.yml" => "test:kits",
-        ".github/workflows/alchemy.yml" => "check:cold",
+        ".github/workflows/alchemy.yml" => "test:performance",
         _ => "",
     }
     let runs: u64 = 0

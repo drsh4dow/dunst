@@ -12,7 +12,7 @@ priv struct Ceiling {
 }
 
 priv fn lint(repo: str, roots: Vec<str>, config: str, bin: str, env: Vec<str>) -> Map<str, u64>
-needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+needs { std.sys.Env, execution.Process } fails { Refusal } {
     let flags: Vec<str> = [bin.clone(), "-c", config.clone(), "--format=json", "--"]
     for root in roots { flags.push(root.clone()) }
     let run = execute(repo, "node", flags, env, 120)?
@@ -33,7 +33,7 @@ needs { std.sys.Env, std.sys.Process } fails { Refusal } {
 }
 
 priv fn ceiling(repo: str, roots: Vec<str>, dir: str) -> Ceiling
-needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
+needs { std.sys.Env, execution.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
     if dir.is_empty() { return Ceiling {} }
     let shipped = exists("$dir/ceiling.json")?
     let path = if shipped { "$dir/ceiling.json" } else { "$dir/.oxlintrc.json" }
@@ -45,7 +45,7 @@ needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal, std.sys.IoEr
         hash.update(std.bytes.of_str(config).view_of())
         let digest = ""
         std.enc.push_hex(mut digest, hash.finish(), 32)
-        if digest != "dd96f3e5c8b538805a1ad839be6dd8782fc7f8481bc3bcc4f7c543d243051934" {
+        if digest != "4e5535921438c8c54913ad80261fed9e312d40396c860602a369021807d287dc" {
             fail Refusal { reason: "Unreviewed plugins or extends. Restore the shipped ceiling or use a declarative rules file." }
         }
         let root = std.json.encode("${parent_dir(tools()?)}/")

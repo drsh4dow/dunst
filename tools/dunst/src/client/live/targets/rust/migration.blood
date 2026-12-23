@@ -1,6 +1,6 @@
 namespace live.targets.rust
 
-priv fn portable(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn portable(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let huge = "$dir/src/gate_fixture.rs"
     std.sys.Fs.write_atomic(huge, std.text.repeat("x", 20_001))?
     negative(dir, [bin.clone(), "file-size", "size-limits.txt"], [("src/gate_fixture.rs is 5001 tokens, over the cap of 5000", 1)])?
@@ -21,7 +21,7 @@ priv fn portable(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sy
     std.sys.Stdio.write_out("rust size, width, expiry, markdown ... ok\n")?
 }
 
-priv fn budget(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn budget(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let path = "src/primitives/text.rs"
     let file = "$dir/$path"
     let ledger = "$dir/budget.txt"

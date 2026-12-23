@@ -1,23 +1,23 @@
 namespace live.distribution
 
-priv fn init_repo(dir: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn init_repo(dir: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     std.sys.Fs.make_dir_all(dir)?
     let _ = output(git(dir, ["init", "-q"]))?
     let _ = output(git(dir, ["config", "user.name", "Distribution fixture"]))?
     let _ = output(git(dir, ["config", "user.email", "fixture@example.invalid"]))?
 }
 
-priv fn revision(dir: str, name: str) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn revision(dir: str, name: str) -> str needs { execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     std.text.trim(output(git(dir, ["rev-parse", name.clone()]))?)
 }
 
-priv fn record(dir: str, title: str) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn record(dir: str, title: str) -> str needs { execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let _ = output(git(dir, ["add", "-A"]))?
     let _ = output(git(dir, ["commit", "-qm", title.clone()]))?
     revision(dir, "HEAD")?
 }
 
-priv fn refused(cmd: std.sys.Command, reason: str) needs { std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn refused(cmd: std.sys.Command, reason: str) needs { execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let out = execute(cmd)?
     let message = out.stderr.to_str()?
     check(out.status == .Code { code: 1 } && out.stdout.len() == 0 && std.text.contains(message, reason), "expected refusal '$reason' for ${std.text.join(cmd.args, " ")}; got: $message")?
@@ -29,7 +29,7 @@ priv fn installer(repo: str, bin: str, pin: str) -> std.sys.Command {
     cmd
 }
 
-priv fn tamper(cmd: std.sys.Command, dest: str, repo: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn tamper(cmd: std.sys.Command, dest: str, repo: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let file = "$dest/distribution.tsv"
     let original = std.sys.Fs.read(file)?
     let inode = std.sys.Fs.stat(file)?.inode
@@ -65,7 +65,7 @@ priv fn tamper(cmd: std.sys.Command, dest: str, repo: str) needs { std.sys.Fs, s
     std.sys.Fs.rename("$dest-moved", dest)?
 }
 
-priv fn missing_object(repo: str, cmd: std.sys.Command, dest: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn missing_object(repo: str, cmd: std.sys.Command, dest: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let remote = "$repo/../remote"
     init_repo(remote)?
     let _ = std.sys.Fs.copy_file("$repo/distribution.tsv", "$remote/distribution.tsv")?
@@ -82,7 +82,7 @@ priv fn missing_object(repo: str, cmd: std.sys.Command, dest: str) needs { std.s
     check(!std.sys.Fs.exists(object)? && !std.sys.Fs.exists(dest)?, "missing object was fetched or published")?
 }
 
-priv fn install_suite(base: str, bin: str) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
+priv fn install_suite(base: str, bin: str) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError, std.Malformed } {
     let repo = "$base/trusted clone"
     let cache = "$base/release cache"
     init_repo(repo)?
@@ -111,7 +111,7 @@ priv fn install_suite(base: str, bin: str) needs { std.sys.Fs, std.sys.Process }
     std.sys.write_text("$repo/sample", "dirty\n")?
     let cmd = installer(repo, bin, first)
     let dest = "$cache/$first"
-    let results = std.sys.run_capture_batch([cmd.clone(), cmd.clone(), cmd.clone(), cmd.clone()], 4)?
+    let results = execution.Runner.batch([cmd.clone(), cmd.clone(), cmd.clone(), cmd.clone()])?
     check(results.len() == 4, "missing install result")?
     for result in results {
         check(!result.timed_out && !result.truncated && result.status == .Code { code: 0 } && result.stdout.to_str()? == "$dest\n", "concurrent install failed: ${result.stderr.to_str()?}")?

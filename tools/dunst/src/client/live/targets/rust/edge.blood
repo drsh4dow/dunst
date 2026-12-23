@@ -1,6 +1,6 @@
 namespace live.targets.rust
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process } {
     dispatch(args) catch {
         Rejected { message } => {
             std.sys.Stdio.eprintln(message)
@@ -14,7 +14,7 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env,
     0
 }
 
-priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     if args == ["registry"] || args == ["registry", "--check"] {
         registry(args.len() == 2)?
     } else if args == ["prepare"] || args == ["prepare", "--offline"] {

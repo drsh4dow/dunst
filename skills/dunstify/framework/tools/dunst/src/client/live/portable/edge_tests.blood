@@ -1,6 +1,6 @@
 namespace live.portable
 
-priv layer GitFault(move operation: str, move code: u8): std.sys.Process needs { std.sys.Process } {
+priv layer GitFault(move operation: str, move code: u8): execution.Runner needs { execution.Runner } {
     fn run_status(cmd: std.sys.Command) -> std.sys.Output {
         if cmd.args.contains(operation) {
             return std.sys.Output { status: .Code(code), stdout: "", stderr: "" }
@@ -34,7 +34,7 @@ test "portable Git failures and empty responses cannot hide incomplete scans" {
     for code in statuses {
         for operation in ["none", "ls-files", "grep", "check-attr", "check-ignore"] {
             provide {
-                std.sys.Process.Test, GitFault(operation.clone(), code),
+                std.sys.Process.Test, execution.Linux, execution.Supervised, GitFault(operation.clone(), code),
                 std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed
             } {
                 std.sys.Fs.make_dir_all("src")?
@@ -55,7 +55,7 @@ test "portable Git failures and empty responses cannot hide incomplete scans" {
 }
 
 test "expiry needs the local date even for an empty file" {
-    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed, MissingZone } {
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed, MissingZone } {
         std.sys.write_text("size-limits.txt", "")?
         assert run(["expiry", "size-limits.txt"]) == 2
         assert std.sys.Stdio.Capture.stderr_text()?.contains("cannot determine the 90-day window")
@@ -63,7 +63,7 @@ test "expiry needs the local date even for an empty file" {
 }
 
 test "expiry includes today and day ninety, rejects neighbors" {
-    provide { std.sys.MemFs, std.sys.Process.Test, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.Clock.Fixed } {
         std.sys.write_text("limits", "until 1970-01-01\nuntil 1970-04-01\n")?
         assert run(["expiry", "limits"]) == 0
         std.sys.write_text("limits", "until 1969-12-31\nuntil 1970-04-02\n")?

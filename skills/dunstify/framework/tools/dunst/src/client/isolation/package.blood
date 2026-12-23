@@ -1,0 +1,8 @@
+Package {
+    name: "isolation"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+    ffi: Ffi { symbols: ["setenv", "unsetenv"] }
+    deps: [
+        Dep { name: "execution", caps: [.Fs, .Process, .Stdio, .Clock], allow_ffi: true }
+    ]
+}

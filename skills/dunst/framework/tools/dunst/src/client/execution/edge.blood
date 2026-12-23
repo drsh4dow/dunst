@@ -1,0 +1,177 @@
+namespace execution
+
+pub extern service Linux {
+    fn prctl(option: i32, arg: u64, third: u64, fourth: u64, fifth: u64) -> i32 = "prctl";
+    fn kill(pid: i32, signal: i32) -> i32 = "kill";
+    fn waitpid(pid: i32, status: u64, options: i32) -> i32 = "waitpid";
+    fn getppid() -> i32 = "getppid";
+    fn getpid() -> i32 = "getpid";
+}
+
+pub struct Result {
+    pub code: u8,
+    pub out: str = "",
+    pub err: str = "",
+    pub timed_out: bool = false,
+    pub cancelled: bool = false,
+    pub overflow: bool = false,
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio, Linux } {
+    try {
+        if args.len() == 1 && args[0] == "test:process" {
+            return verify()?
+        }
+        if args.len() == 3 && args[0] == "test:process" {
+            return fixture(args[1], args[2])?
+        }
+        std.sys.Stdio.write_err_bytes("unexpected arguments; run test:process\n")?
+        2
+    } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.write_err_bytes("process fixture I/O failed at $path; check Linux procfs and executable permissions\n") ?? ()
+            1
+        },
+    }
+}
+
+pub fn orphan_fixture(hold_pipes: bool) -> u32 needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command([std.sys.Process.self_path()?, "pilot", "--sleeper"])
+    cmd.timeout_ns = 31_000_000_000
+    let stream: std.sys.Stream = if hold_pipes { .Inherit } else { .Null }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+            stdin: .Null, stdout: stream.clone(), stderr: stream.clone(), own_group: false, reset_sigpipe: true,
+        })?
+    let pid = child.pid()
+    let detached = std.sys.IoChild.detach(move child)
+    match move detached {
+        .Ok(_) => (),
+        .Err(std.sys.IoDetachError { child: other, error }) => {
+            std.sys.IoChild.abort(move other)
+            fail error
+        },
+    }
+    pid
+}
+
+priv fn refused(message: str) -> Result {
+    Result { code: 125, err: message.clone() }
+}
+
+pub fn execute(argv: Vec<str>, cwd: str, timeout_ms: u64, max_bytes: u64) -> Result needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux } {
+    if argv.len() == 0 || argv[0] == "" || timeout_ms == 0 || timeout_ms > std.u64.MAX / 1000000 {
+        return refused("supply an executable and a positive deadline in milliseconds")
+    }
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() {
+        std.sys.arg(mut cmd, argv[i])
+    }
+    std.sys.in_dir(mut cmd, cwd)
+    std.sys.timeout(mut cmd, timeout_ms * 1000000)
+    let result = supervise([cmd], "", .Shared(max_bytes)) catch {
+        std.sys.IoError { path, kind } => return refused("$path: ${kind.message()}; check process limits and permissions"),
+    }
+    let .Some(raw) = result.outputs.get_view(0) else {
+        return Result { code: result.cancelled ?? 125, cancelled: result.cancelled.is_some() }
+    }
+    let code: u8 = match raw.status {
+        .Code(status) => status,
+        .Signal(n) => 128 + n,
+        .Unknown => 125,
+    }
+    Result {
+        code: result.cancelled ?? (if raw.timed_out { 124 } else if raw.truncated { 125 } else { code }),
+        cancelled: result.cancelled.is_some(),
+        out: std.text.from_utf8_lossy(raw.stdout.view_of()),
+        err: std.text.from_utf8_lossy(raw.stderr.view_of()),
+        timed_out: raw.timed_out,
+        overflow: raw.truncated,
+    }
+}
+
+pub bundle Process = { std.sys.Process, Runner }
+
+pub service Runner {
+    fn capture(cmd: std.sys.Command, limit: u64) -> std.sys.BytesOutput fails { std.sys.IoError };
+    fn exchange(cmd: std.sys.Command, input: str, limit: u64) -> std.sys.BytesOutput fails { std.sys.IoError };
+    fn batch(commands: Vec<std.sys.Command>) -> Vec<std.sys.BytesOutput> fails { std.sys.IoError };
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError };
+    fn start(cmd: std.sys.Command, mode: Mode) -> Session fails { std.sys.IoError };
+    fn stop(move session: Session) fails { std.sys.IoError };
+}
+
+pub layer Supervised: Runner needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux } {
+    fn capture(cmd: std.sys.Command, limit: u64) -> std.sys.BytesOutput fails { std.sys.IoError } {
+        capture_one(cmd, "", limit)?
+    }
+
+    fn exchange(cmd: std.sys.Command, input: str, limit: u64) -> std.sys.BytesOutput fails { std.sys.IoError } {
+        capture_one(cmd, input, limit)?
+    }
+
+    fn batch(commands: Vec<std.sys.Command>) -> Vec<std.sys.BytesOutput> fails { std.sys.IoError } {
+        let result = supervise(commands, "", .Separate(std.sys.MAX_CAPTURE_BYTES))?
+        if result.cancelled.is_some() { fail std.sys.io(.Other(4), "batch cancelled") }
+        result.outputs
+    }
+
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let result = capture_one(cmd, "", 16777216)?
+        if result.truncated { fail std.sys.io(.Other(27), cmd.program) }
+        std.sys.Output {
+            status: result.status,
+            stdout: std.text.from_utf8(result.stdout) ?? fail std.sys.io(.Invalid, cmd.program),
+            stderr: std.text.from_utf8(result.stderr) ?? fail std.sys.io(.Invalid, cmd.program),
+            timed_out: result.timed_out,
+            elapsed_ms: result.elapsed_ms,
+        }
+    }
+
+    fn start(cmd: std.sys.Command, mode: Mode) -> Session fails { std.sys.IoError } {
+        start_session(cmd, mode)?
+    }
+
+    fn stop(move session: Session) fails { std.sys.IoError } {
+        let Session { child, group, started: _, duration: _ } = move session
+        child.abort()
+        if finish(move group)?.is_some() { fail std.sys.io(.Other(4), "session cancelled") }
+    }
+}
+
+pub enum Mode { Server, Pipe }
+
+pub struct Session {
+    priv child: std.sys.IoChild,
+    priv group: Group,
+    priv started: u64,
+    priv duration: u64,
+}
+
+pub fn Session.running(mut session: Session) -> bool needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    check_session(session)?
+    session.child.try_wait()?.is_none()
+}
+
+pub fn Session.write(mut session: Session, bytes: [u8]) needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    check_session(session)?
+    session.child.write_all(bytes)?
+}
+
+pub fn Session.read(mut session: Session, mut data: std.bytes.Bytes) -> u64 needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        check_session(session)?
+        let count = session.child.read_stdout_within(mut data, 10000000) catch {
+            e => if e.kind is .TimedOut { continue } else { fail e },
+        }
+        return count
+    }
+}
+
+pub fn Session.complete(mut session: Session) -> bool needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    session.child.close_stdin()
+    loop {
+        check_session(session)?
+        if session.child.try_wait()? is .Some(status) { return status == .Code(0) }
+        std.sys.Clock.sleep(std.time.millis(1))
+    }
+}

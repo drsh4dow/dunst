@@ -1,6 +1,6 @@
 namespace live.targets.typescript
 
-priv fn prepare(offline: bool) needs { std.sys.Process } fails { Problem } {
+priv fn prepare(offline: bool) needs { execution.Process } fails { Problem } {
     if checked(".", ["node", "--version"])?.trim() != "v26.15.1" || checked(".", ["npm", "--version"])?.trim() != "11.21.3" {
         fail Problem { message: "TypeScript requires Node 26.15.1 and npm 11.21.3. Install these versions on PATH." }
     }
@@ -31,7 +31,7 @@ priv fn routes(name: str) -> str fails { Problem } {
     "${alias}Routes"
 }
 
-priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn registry(check: bool) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Problem, std.sys.IoError } {
     let entries: Vec<str> = []
     let imports = ""
     if std.sys.Fs.exists("src/features")? {
@@ -56,9 +56,10 @@ priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio
         "import type { Route } from \"#src/client/$owner/index.ts\";\n$imports\nconst routes: ReadonlyArray<Route> = [${std.text.join(entries, ", ")}];\n\nexport { routes };\n"
     }
     let path = "src/registry.ts"
-    let temp = unique(".", ".ts")
+    let scratch = std.r#test.TempDir.with_prefix("dunst-ts-")?
+    defer { scratch.close_quiet() }
+    let temp = scratch.join("registry.ts")?
     write(temp, content)?
-    defer { remove_temp(temp) }
     let _ = checked(".", ["node_modules/.bin/oxfmt", "-c", ".oxfmtrc.json", temp.clone()])?
     let expected = read(temp)?
     if std.sys.Fs.exists(path)? && read(path)? == expected { return }
@@ -68,7 +69,7 @@ priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio
     write(path, expected)?
 }
 
-priv fn behavior() needs { std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn behavior() needs { execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let files = checked(".", ["git", "ls-files", "-co", "--exclude-standard", "--", "src"])?
     let args: Vec<str> = ["node", "--test", "--test-reporter=tap", "--test-forbid-only"]
     for file in files.lines() {
@@ -82,7 +83,7 @@ priv fn behavior() needs { std.sys.Process, std.sys.Stdio } fails { Problem, std
     }
 }
 
-priv fn execute(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Problem, std.sys.IoError } {
+priv fn execute(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } fails { Problem, std.sys.IoError } {
     if args == ["prepare"] || args == ["prepare", "--offline"] { return prepare(args.len() == 2)? }
     if args == ["registry"] || args == ["registry", "--check"] { return registry(args.len() == 2)? }
     if args == ["test"] { return behavior()? }
@@ -92,7 +93,7 @@ priv fn execute(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, 
     fail Problem { message: "Use prepare [--offline], registry [--check], gates, test, count or test:kits --language typescript." }
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
     let reason = try {
         execute(args)?
         return 0

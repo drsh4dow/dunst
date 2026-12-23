@@ -209,6 +209,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@ast-grep/cli-linux-x64-gnu':
+        specifier: 0.51.3
+        version: 0.51.3
       '@cloudflare/workers-types':
         specifier: 5.20261214.1
         version: 5.20261214.1
@@ -412,6 +415,12 @@ packages:
         optional: true
       pg:
         optional: true
+
+  '@ast-grep/cli-linux-x64-gnu@0.51.3':
+    resolution: {integrity: sha512-7mKLyI664ntH+/U/a0KVopsSKxUFwz6YT80FW0kMt5reMoBqeEJdkO3p1Ub1p25Usv2EWHz6FbCxipHO2MZerg==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
 
   '@cloudflare/unenv-preset@2.16.2':
     resolution: {integrity: sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ==}
@@ -2228,6 +2237,8 @@ snapshots:
     optionalDependencies:
       '@types/pg': 8.23.1
       mysql2: 3.27.0(@types/node@26.6.12)
+
+  '@ast-grep/cli-linux-x64-gnu@0.51.3': {}
 
   '@cloudflare/unenv-preset@2.16.2(unenv@2.0.0-rc.25)(workerd@1.20261117.1)':
     dependencies:

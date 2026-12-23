@@ -18,11 +18,11 @@ priv fn read(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
     }
 }
 
-priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal } {
+priv fn git(args: Vec<str>) -> str needs { execution.Process } fails { Refusal } {
     let cmd = std.sys.command("/usr/bin/git")
     cmd.args = args.clone()
     cmd.timeout_ns = 30000000000
-    let result = std.sys.run_bytes(cmd, 16777216) catch {
+    let result = execution.Runner.capture(cmd, 16777216) catch {
         std.sys.IoError { .. } => fail Refusal { detail: "cannot execute Git" },
     }
     if result.status != .Code(0) || result.timed_out || result.truncated || result.spawn.is_some() {
@@ -33,16 +33,16 @@ priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal } {
     }
 }
 
-priv fn blob(path: str) -> str needs { std.sys.Process } fails { Refusal } {
+priv fn blob(path: str) -> str needs { execution.Process } fails { Refusal } {
     git(["hash-object", "--no-filters", "--", path.clone()])?.trim()
 }
 
-priv fn checked(path: str, digest: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+priv fn checked(path: str, digest: str) -> str needs { std.sys.Fs, execution.Process } fails { Refusal } {
     if blob(path)? != digest { fail Refusal { detail: "$path: reviewed Git blob $digest required" } }
     read(path)?
 }
 
-priv fn audit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn audit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Env, std.sys.Clock } fails { Refusal } {
     if args == ["test:audit"] {
         controls()?
         return
@@ -82,7 +82,7 @@ priv fn audit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process
     std.sys.Stdio.eprintln("audit: verified source roles, migration inventory and ${suites.len()} traced suites")
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Env, std.sys.Clock } {
     try {
         audit(args)?
         0

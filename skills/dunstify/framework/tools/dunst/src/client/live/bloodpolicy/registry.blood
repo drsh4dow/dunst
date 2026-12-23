@@ -24,10 +24,17 @@ priv struct Application {
     proofs: str,
     contract: str,
     live: Vec<str>,
+    adapters: Vec<str> = [],
     service: str,
     arguments: Vec<Argument>,
     result: str,
     errors: Vec<str>,
+}
+
+priv fn clients(app: Application) -> Vec<str> {
+    let all = app.live.clone()
+    for name in app.adapters { all.push(name.clone()) }
+    all
 }
 
 priv fn type_name(name: str) -> bool {
@@ -50,7 +57,7 @@ priv fn application(root: str) -> Application needs { std.sys.Fs } fails { Refus
     for name in ["app", "features", "primitives", app.contract.clone()] {
         if !names.insert(name.clone()) { fail invalid }
     }
-    for client in app.live {
+    for client in clients(app) {
         if !command_name(client) || !names.insert(client.clone()) { fail invalid }
     }
     for error in app.errors {
@@ -64,12 +71,24 @@ priv fn application(root: str) -> Application needs { std.sys.Fs } fails { Refus
     app
 }
 
-priv fn registry(files: Vec<str>, app: Application) -> str fails { Refusal } {
+priv fn routes(root: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let path = "src/features/$name/routes.json"
+    if !std.sys.Fs.exists("$root/$path")? { return [name.clone()] }
+    let invalid = Refusal { reason: "registry: $path must list 1 to 64 lowercase command names; use letters, digits, _, - or :" }
+    let keys = std.json.decode<Vec<str>>(read(root, path)?) ?? fail invalid
+    if keys.is_empty() || keys.len() > 64 { fail invalid }
+    for key in keys {
+        if !command_name(key.replace("-", "_").replace(":", "_")) { fail invalid }
+    }
+    keys
+}
+
+priv fn registry(root: str, files: Vec<str>, app: Application) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let contract = app.contract
     if !files.contains("src/client/$contract/package.blood") {
         fail Refusal { reason: "registry: restore the reviewed client contract src/client/$contract/package.blood" }
     }
-    for owner in app.live {
+    for owner in clients(app) {
         if !files.contains("src/client/$owner/package.blood") {
             fail Refusal { reason: "registry: restore the reviewed live owner src/client/$owner/package.blood" }
         }
@@ -81,7 +100,8 @@ priv fn registry(files: Vec<str>, app: Application) -> str fails { Refusal } {
     let error = failures[failures.len() - 1]
     let signature = "${std.text.join(declarations, ", ")}) -> ${app.result} needs { $contract.${app.service} } fails { ${std.text.join(failures, ", ")} }"
     let result = "namespace app\n\npub fn dispatch(name: str, $signature {\n    match name {\n"
-    let commands: u64 = 0
+    let commands: Map<str, str> = Map.new()
+    let spellings: Vec<str> = []
     for file in files {
         if !file.starts_with("src/features/") || !file.ends_with("/command.blood") { continue }
         let parts = file.split("/")
@@ -89,11 +109,19 @@ priv fn registry(files: Vec<str>, app: Application) -> str fails { Refusal } {
             fail Refusal { reason: "registry: $file must be src/features/<lowercase_name>/command.blood" }
         }
         let name = parts[2]
-        result.push("        \"$name\" => features.$name.run($params)?,\n")
-        commands += 1
+        for key in routes(root, name)? {
+            if commands.contains(key) { fail Refusal { reason: "registry: duplicate command $key; choose one feature owner" } }
+            commands.insert(key.clone(), name.clone())
+            spellings.push(key.clone())
+        }
     }
-    if commands == 0 {
+    if spellings.is_empty() {
         fail Refusal { reason: "registry: no commands; add src/features/<name>/command.blood" }
+    }
+    spellings.sort()
+    for key in spellings {
+        let name = commands.lookup(key) ?? fail Refusal { reason: "registry: missing owner for $key" }
+        result.push("        \"$key\" => features.$name.run($params)?,\n")
     }
     result.push("        _ => fail $error { reason: \"unknown command: $$name\" },\n    }\n}\n")
     result

@@ -9,12 +9,12 @@ priv struct Outcome {
     output: str,
 }
 
-priv fn invoke(cwd: str, argv: Vec<str>) -> Outcome needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn invoke(cwd: str, argv: Vec<str>) -> Outcome needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let cmd = std.sys.argv_command(argv)
     cmd.cwd = cwd.clone()
     cmd.stdout = .Capture
     cmd.timeout_ns = 180_000_000_000
-    let result = std.sys.run_bytes(cmd, 4_194_304)?
+    let result = execution.Runner.capture(cmd, 4_194_304)?
     if result.truncated || result.timed_out {
         fail Refusal { message: "${argv[0]} exceeded 180 seconds or 4 MiB. Reduce the work and retry." }
     }
@@ -26,7 +26,7 @@ priv fn invoke(cwd: str, argv: Vec<str>) -> Outcome needs { std.sys.Process } fa
     Outcome { code, output: "$out$err" }
 }
 
-priv fn success(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn success(cwd: str, argv: Vec<str>) -> str needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let done = invoke(cwd, argv)?
     if done.code != 0 {
         fail Refusal { message: "${argv[0]} exited ${done.code}:\n${done.output}\nFix the reported error and rerun." }

@@ -1,6 +1,6 @@
 namespace live.analysis
 
-priv fn verify_workspace(root: str) needs { std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_workspace(root: str) needs { std.sys.Env, execution.Process, std.sys.Fs, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "inventory")?
     let code = "export const tax = (amount: number) => amount / 10;\n"
     put("$repo/package.json", r#"{"workspaces":["packages/*"],"scripts":{"gates":"true"}}"#)?
@@ -35,7 +35,7 @@ priv fn verify_workspace(root: str) needs { std.sys.Env, std.sys.Process, std.sy
     expect_json(pnpm, r#"{"packages":[{},{},{},{"memberOf":["package.json"]},{"memberOf":[]},{}],"configs":["pnpm-workspace.yaml"]}"#, "pnpm exclusions")?
 }
 
-priv fn verify_history(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_history(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "history")?
     put("$repo/src/a.ts", "export const a = 0;\n")?
     commit(repo, 40, "fix: an old pull request (#3)")?
@@ -55,7 +55,7 @@ priv fn verify_history(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.E
     expect_json(report(root, ["measure", repo])?, r#"{"copyLoad":{"mergedPrs30d":2,"reverts30d":2}}"#, "history")?
 }
 
-priv fn verify_errors(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_errors(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let broken = repo_at(root, "broken")?
     put("$broken/src/bad.py", "def broken(:\n")?
     refusal(root, ["measure", broken], 1, "cannot parse the Python in src/bad.py")?
@@ -78,7 +78,7 @@ priv fn verify_errors(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.En
     refusal(root, ["measure", repo, "--run", "git mv src/app.ts src/changed.ts"], 1, "Repository changed during measurement")?
 }
 
-priv fn verify_ceiling(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
+priv fn verify_ceiling(root: str) needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refusal, std.sys.IoError } {
     let cfg = "$root/ceiling"
     let repo = repo_at(root, "lint")?
     put("$cfg/package.json", r#"{"private":true,"devDependencies":{"oxlint":"1.96.0"}}"#)?

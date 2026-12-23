@@ -13,7 +13,7 @@ priv fn require(proven: bool, context: str) fails { Refusal } {
     }
 }
 
-priv fn rejected(root: str, argv: Vec<str>, message: str, expected: u64) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn rejected(root: str, argv: Vec<str>, message: str, expected: u64) needs { execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let done = invoke(root, argv)?
     let matches: u64 = 0
     for line in done.output.lines() {
@@ -23,7 +23,7 @@ priv fn rejected(root: str, argv: Vec<str>, message: str, expected: u64) needs {
     std.sys.Stdio.write_out("python rejected: $message ($matches)\n")?
 }
 
-priv fn reject(s: Sample, verb: str, message: str) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn reject(s: Sample, verb: str, message: str) needs { execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     rejected(s.root, [s.bin.clone(), verb.clone()], message, 1)?
 }
 
@@ -41,7 +41,7 @@ priv fn overlay(source: str, dest: str, depth: u64) needs { std.sys.Fs } fails {
     }
 }
 
-priv fn suite() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn suite() needs { std.sys.Env, std.sys.Fs, execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let bin = std.sys.Env.var("DUNST_BIN") ?? ""
     require(bin.starts_with("/"), "set DUNST_BIN to the absolute dunst path")?
     let temp = std.r#test.TempDir.with_prefix("dunst-python-")?
@@ -76,7 +76,7 @@ priv fn suite() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio 
     std.sys.Stdio.write_out("python: tallies, SQLite, collision proofs, gate fixtures and budget passed\n")?
 }
 
-priv fn check_sample(s: Sample) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn check_sample(s: Sample) needs { execution.Process, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let out = success(s.root, [s.bin.clone(), "check:cold"])?
     require(out.contains(" passed"), "no passing behavior tests for tallies: $out")?
     std.sys.Stdio.write_out(out)?

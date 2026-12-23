@@ -1,6 +1,5 @@
 namespace inventory_file
 
-// One step spans one serialized attempt. A repeated offer after a lost reply is a retry.
 @derive(Copy, Eq, Hash, Show)
 priv enum Buyer { Checkout, Bulk }
 

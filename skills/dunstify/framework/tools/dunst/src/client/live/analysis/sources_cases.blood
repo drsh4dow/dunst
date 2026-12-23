@@ -7,7 +7,7 @@ priv fn ts_lines(count: u64, first: str) -> str {
     text
 }
 
-priv fn verify_ts(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_ts(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "ts")?
     let src = "$repo/src"
     put("$repo/package.json", r##"{"imports":{"#src/*":"./src/*"}}"##)?
@@ -41,7 +41,7 @@ priv fn verify_ts(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, s
     expect_json(result, r#"{"importEdges":[{"from":"src/app.ts","to":"src/store","imports":1},{"from":"src/index.ts","to":"src/app.ts","imports":1}],"importCycles":[],"copyLoad":{"testLines":9,"testLinesPerSourceLine":0.14,"proseLines":0},"filesOver5000Tokens":[{"path":"src/big.ts","tokens":5001}],"foldersOver20":[{"path":"src/wide","entries":21}],"ruleCounts":null,"unstableRules":[],"runs":[]}"#, "ts edges and thresholds")?
 }
 
-priv fn verify_python(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn verify_python(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "python")?
     let src = "$repo/src/app"
     put("$src/__init__.py", "")?
@@ -59,7 +59,7 @@ priv fn verify_python(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Proces
     expect_json(result, r#"{"importCycles":[["src/app/api","src/app/main.py"]],"sourceLines":41,"copyLoad":{"testLines":5,"testLinesPerSourceLine":0.12,"proseLines":8,"proseShare":0.195}}"#, "python cycle and prose")?
 }
 
-priv fn verify_mixed(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn verify_mixed(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "mixed")?
     put("$repo/package.json", r##"{"imports":{"#src/*":"./src/*"}}"##)?
     put("$repo/src/a.ts", "import { b } from \"#src/b\";\nexport const a = b;\n")?
@@ -74,7 +74,7 @@ priv fn verify_mixed(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process
     expect_json(result, r#"{"importEdges":[{"from":"src/a.ts","to":"src/b.ts","imports":1},{"from":"src/app.py","to":"src/pkg","imports":1},{"from":"src/b.ts","to":"src/a.ts","imports":1},{"from":"src/pkg","to":"src/app.py","imports":1}],"importCycles":[["src/a.ts","src/b.ts"],["src/app.py","src/pkg"]],"runs":[{"exitCode":3},{"exitCode":0}]}"#, "mixed imports and runs")?
 }
 
-priv fn verify_graph(root: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn verify_graph(root: str) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = repo_at(root, "graph")?
     put("$repo/lib/main.go", "package main\n\nimport \"fmt\"\n")?
     expect_json(report(root, ["measure", repo.clone(), "--root", "lib"])?, r#"{"importEdges":null,"importCycles":null,"modules":[{"path":"lib/main.go","lines":3}]}"#, "unsupported")?

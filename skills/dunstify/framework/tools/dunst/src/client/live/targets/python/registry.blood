@@ -3,7 +3,7 @@ namespace live.targets.python
 priv const REGISTRY: str = "src/app/registry.py"
 priv const FEATURES: str = "src/app/features"
 
-priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, Refusal } {
     let names: Vec<str> = []
     for item in std.sys.Fs.list(FEATURES)? {
         let name = item.name

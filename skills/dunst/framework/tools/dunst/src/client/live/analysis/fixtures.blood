@@ -9,33 +9,33 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError }
     std.sys.write_text(path, text)?
 }
 
-priv fn repo_at(root: str, name: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn repo_at(root: str, name: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal, std.sys.IoError } {
     let repo = "$root/$name"
     std.sys.Fs.make_dir_all(repo)?
     let _ = git(repo, ["init", "-q", "-b", "main"])?
     repo
 }
 
-priv fn commit(repo: str, days: u64, subject: str) needs { std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refusal } {
+priv fn commit(repo: str, days: u64, subject: str) needs { execution.Process, std.sys.Env, std.sys.Clock } fails { Refusal } {
     let _ = git(repo, ["add", "-A"])?
     let date = "${std.sys.Clock.wall().ns / 1000000000 - days.to_i64() * 86400} +0000"
     let result = git_status(repo, ["-c", "user.name=test", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-qm", subject.clone()], ["GIT_AUTHOR_DATE=$date", "GIT_COMMITTER_DATE=$date"])?
     require(result.code == 0, "commit $subject: ${result.err}")?
 }
 
-priv fn invoke(root: str, args: Vec<str>, code: u64) -> Execution needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn invoke(root: str, args: Vec<str>, code: u64) -> Execution needs { std.sys.Env, execution.Process } fails { Refusal } {
     let bin = std.sys.Env.var("DUNST_BIN") ?? (std.sys.Process.self_path() ?? "")
     let run = execute(root, bin, args, ["DUNST=$root", "TMPDIR=$root/tmp"], 150)?
     require(run.code == code, "${std.text.join(args, " ")} expected $code, got ${run.code}: ${run.err}")?
     run
 }
 
-priv fn report(root: str, args: Vec<str>) -> std.json.Value needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn report(root: str, args: Vec<str>) -> std.json.Value needs { std.sys.Env, execution.Process } fails { Refusal } {
     let result = invoke(root, args, 0)?
     json(result.out, args[0])?
 }
 
-priv fn refusal(root: str, args: Vec<str>, code: u64, detail: str) needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn refusal(root: str, args: Vec<str>, code: u64, detail: str) needs { std.sys.Env, execution.Process } fails { Refusal } {
     let result = invoke(root, args, code)?
     require(result.out.is_empty() && result.err.contains(detail), "expected no report and '$detail': ${result.err}")?
 }
@@ -63,7 +63,7 @@ priv fn expect_json(actual: std.json.Value, expected: str, site: str) fails { Re
     matches(actual, json(expected, site)?, site)?
 }
 
-priv fn verify_analysis() needs { std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { Refusal, std.sys.IoError } {
+priv fn verify_analysis() needs { std.sys.Env, execution.Process, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { Refusal, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("dunst-analysis-")?
     errdefer tmp.close_quiet()
     let root = tmp.path()

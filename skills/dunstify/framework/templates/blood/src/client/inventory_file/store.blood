@@ -5,7 +5,6 @@ priv fn decide(available: u64, quantity: u64) -> inventory.Receipt fails { inven
     inventory.Receipt { quantity, remaining: available - quantity }
 }
 
-// Lock the directory: replacing the stock file must not replace the lock.
 priv fn acquire(root: str) -> std.os.Fd needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(root, .Read)?
     errdefer std.sys.Fs.close_quiet(move fd)
@@ -33,16 +32,8 @@ priv fn load(root: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, inv
     available
 }
 
-priv fn pause(root: str, phase: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
-    std.sys.write_text("$root/.shop-paused", phase)?
-    std.sys.Clock.sleep(std.time.seconds(30))
-    fail std.sys.io(.TimedOut, root)
-}
-
-priv fn publish(root: str, remaining: u64, stop: Stop) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+priv fn publish(root: str, remaining: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("$root/.shop-next", "$remaining")?
-    if stop is .Before { pause(root, "before")? }
     std.sys.Fs.rename("$root/.shop-next", "$root/.shop-stock")?
-    if stop is .After { pause(root, "after")? }
     std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(root))?
 }

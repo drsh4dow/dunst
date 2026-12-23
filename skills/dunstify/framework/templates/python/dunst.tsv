@@ -10,8 +10,13 @@ python:tests	test	.	dunst target-tests	width,expiry,file-size,markdown,python:po
 manifest	pyproject.toml
 manifest	tools/dunst/package.blood
 manifest	tools/dunst/src/app/package.blood
+manifest	tools/dunst/src/client/execution/package.blood
+manifest	tools/dunst/src/client/isolation/package.blood
 manifest	tools/dunst/src/client/live/package.blood
 manifest	tools/dunst/src/client/operations/package.blood
+manifest	tools/dunst/src/client/performance/package.blood
+manifest	tools/dunst/src/client/pins/package.blood
+manifest	tools/dunst/src/client/runtime/package.blood
 manifest	tools/dunst/src/client/scheduler/package.blood
 manifest	tools/dunst/src/features/package.blood
 manifest	tools/dunst/workspace.blood

@@ -24,7 +24,7 @@ priv fn collision_ledger(manifest: str, pair: str) -> str fails { Rejected } {
     lints.replace(disabled, "$off = \"warn\" # collides with ")
 }
 
-priv fn collisions(dir: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn collisions(dir: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let root = "templates/fixtures/rust/collisions"
     let manifest = read("templates/rust/Cargo.toml")?
     let required: Vec<str> = []

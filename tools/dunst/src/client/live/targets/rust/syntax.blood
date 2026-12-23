@@ -15,7 +15,7 @@ priv struct Node {
     end: u64,
 }
 
-priv fn syntax(dir: str, root: str, owners: Vec<str>) -> Vec<Finding> needs { std.sys.Fs, std.sys.Process } fails { Rejected } {
+priv fn syntax(dir: str, root: str, owners: Vec<str>) -> Vec<Finding> needs { std.sys.Fs, execution.Process } fails { Rejected } {
     let kinds: Vec<str> = [
         "source_file", "ERROR", "use_declaration", "scoped_identifier", "scoped_type_identifier",
         "attribute", "block > attribute_item > attribute", "mod_item > visibility_modifier",

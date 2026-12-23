@@ -5,7 +5,7 @@ priv struct Refusal {
     priv code: u8 = 1,
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
     try {
         if args.len() == 1 && args[0] == "test:analysis" {
             verify_analysis()?

@@ -3,8 +3,8 @@ namespace live.workspace
 priv const WIDTH: str = "width\tgate\t.\tdunst width size-limits.txt src\t\tsrc\t60000\t67108864\tnever\n"
 priv const DEPENDENT: str = "dependent\ttest\t.\tdunst file-size size-limits.txt\twidth\tsrc\t60000\t67108864\tnever\n"
 
-priv fn expect(root: str, name: str, pass: bool, needle: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refusal, std.sys.IoError } {
-    let result = live.execution.execute([std.sys.Process.self_path()?, name.clone()], root, 30000, 1048576)
+priv fn expect(root: str, name: str, pass: bool, needle: str) needs { std.sys.Fs, execution.Process, std.sys.Clock, execution.Linux } fails { Refusal, std.sys.IoError } {
+    let result = execution.execute([std.sys.Process.self_path()?, name.clone()], root, 30000, 1048576)
     let text = "${result.out}${result.err}"
     if (result.code == 0) != pass || !text.contains(needle) || result.overflow || result.timed_out ||
     (name == "verify-workspace" && text.contains("receipt\t")) {
@@ -26,7 +26,7 @@ priv fn include_fault(mut jobs: Vec<Job>, lines: Vec<str>) {
     }
 }
 
-priv fn failure_plans(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refusal, std.sys.IoError } {
+priv fn failure_plans(root: str) needs { std.sys.Fs, execution.Process, std.sys.Clock, execution.Linux } fails { Refusal, std.sys.IoError } {
     let failures: Vec<(str, str, str)> = [
         ("exit", "2000\t67108864", "exit 17"),
         ("streams", "2000\t4", "output limit exceeded"),
@@ -37,7 +37,7 @@ priv fn failure_plans(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Cl
         let task = "fault:$fault\tgate\t.\tdunst test:process $fault\t\tsrc\t$bounds\tnever"
         let next = DEPENDENT.replace("\twidth\tsrc", "\twidth,fault:$fault\tsrc")
         std.sys.write_text("$root/dunst.tsv", "$WIDTH$task\n$next")?
-        let result = live.execution.execute([std.sys.Process.self_path()?, "check"], root, 15000, 1048576)
+        let result = execution.execute([std.sys.Process.self_path()?, "check"], root, 15000, 1048576)
         let skipped = if fault == "term" { "cancelled" } else { "blocked" }
         if result.code != 1 || !result.err.contains("workspace: fault:$fault: $outcome; inspect") ||
         !result.out.contains("receipt\t$task\t$outcome\n") || !result.out.contains("receipt\t${next.trim()}\t$skipped\n") ||
@@ -47,8 +47,8 @@ priv fn failure_plans(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Cl
     }
 }
 
-priv fn verify_fixtures(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refusal, std.sys.IoError } {
-    let git_init = live.execution.execute(["git", "init", "-q", "-b", "main"], root, 10000, 4096)
+priv fn verify_fixtures(root: str) needs { std.sys.Fs, execution.Process, std.sys.Clock, execution.Linux } fails { Refusal, std.sys.IoError } {
+    let git_init = execution.execute(["git", "init", "-q", "-b", "main"], root, 10000, 4096)
     if git_init.code != 0 { fail Refusal { reason: "cannot initialize workspace fixture: ${git_init.err}" } }
     std.sys.Fs.make_dir_all("$root/src")?
     std.sys.write_text("$root/.gitignore", ".dunst/\nignored\n")?
@@ -84,7 +84,7 @@ priv fn verify_fixtures(root: str) needs { std.sys.Fs, std.sys.Process, std.sys.
     }
 }
 
-priv fn run_fixtures() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, live.execution.Linux } {
+priv fn run_fixtures() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock, execution.Linux } {
     try {
         let temp = std.r#test.TempDir.with_prefix("dunst-workspace-")?
         defer { temp.close_quiet() }

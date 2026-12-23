@@ -1,17 +1,17 @@
 namespace live.targets.typescript
 
-priv fn rejection(dir: str, argv: Vec<str>, reason: str) needs { std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn rejection(dir: str, argv: Vec<str>, reason: str) needs { execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let report = invoke(dir, argv)?
     let output = "${report.out}${report.err}"
     expect(report.code == 1 && output.contains(reason), "${std.text.join(argv, " ")} should reject $reason, got ${report.code}: $output")?
     std.sys.Stdio.write_out("rejected: $reason\n")?
 }
 
-priv fn lint_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn lint_cases(dir: str, p: Project) needs { std.sys.Fs, execution.Process, std.sys.Env, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let path = "src/gate-fixture.ts"
     let test_path = "src/gate-fixture.test.ts"
     let both: Vec<str> = [path.clone(), test_path.clone()]
-    let settings = config(p, "", [])
+    let settings = config(dir, p, "", [])?
     write("$dir/$path", "const   badlyFormatted =   1\nexport { badlyFormatted }\n")?
     rejection(dir, ["node_modules/.bin/oxfmt", "--check", path.clone()], "Format issues found")?
     write("$dir/$path", "debugger;\nconst count: number = \"one\";\nexport { count };\nexport const widen = (value: \"a\" | \"b\") => value as string;\n")?
@@ -74,7 +74,7 @@ priv fn lint_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Process, st
     std.sys.Stdio.write_out("lint: types, declarations, casts, bans, exemptions, comments and import.meta passed\n")?
 }
 
-priv fn boundary_cases(dir: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn boundary_cases(dir: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let reader = "src/features/gate-reader/index.ts"
     for folder in ["features/gate-reader", "features/gate-directory", "primitives/gate-label", "client/gate-fixture", "gate-fixture-utils"] {
         std.sys.Fs.make_dir_all("$dir/src/$folder")?

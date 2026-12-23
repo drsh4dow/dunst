@@ -52,79 +52,41 @@ priv fn elapsed(start: u64) -> u64 needs { std.sys.Clock } {
     (std.sys.Clock.now() - start) / 1_000_000
 }
 
-priv fn pull(mut child: std.sys.IoChild, mut bytes: std.bytes.Bytes, stdout: bool, wait: u64) -> u64 fails { std.sys.IoError } {
-    try {
-        if stdout { child.read_stdout_within(mut bytes, wait)? }
-        else { child.read_stderr_within(mut bytes, wait)? }
-    } catch {
-        std.sys.IoError { kind: .TimedOut, .. } => 0,
-        std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
-    }
-}
-
-priv fn collect(mut child: std.sys.IoChild, input: str, deadline: u64, limit: u64, mut out: std.bytes.Bytes, mut err: std.bytes.Bytes) -> End needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    if !input.is_empty() {
-        if (try child.write_all(input)) is .Err(error) {
-            if error.kind != .BrokenPipe { fail error }
-        }
-    }
-    child.close_stdin()
-    loop {
-        let now = std.sys.Clock.now()
-        if now >= deadline { return .Timeout }
-        let status = child.try_wait()?
-        let wait: u64 = if status is .None { std.num.min(deadline - now, 2_000_000) } else { 0 }
-        let n = pull(mut child, mut out, true, wait)?
-        let m = pull(mut child, mut err, false, 0)?
-        if out.len() > limit || err.len() > limit { return .Overflow }
-        if n + m == 0 {
-            if status is .Some(exit) { return .Exited { status: exit } }
-            std.sys.Clock.sleep(std.time.millis(1))
-        }
-    }
-}
-
-priv fn captured(move bytes: std.bytes.Bytes, limit: u64) -> str {
-    let large = bytes.len() > limit
-    if large { bytes.truncate(limit) }
-    let value = std.sys.decode_utf8_lossy(std.bytes.Bytes.into_vec(move bytes))
-    if large { value.push("\n[truncated]\n") }
+priv fn captured(bytes: Vec<u8>, truncated: bool, limit: u64) -> str {
+    let value = std.text.from_utf8_lossy(bytes.view_of())
+    if truncated && bytes.len() == limit { value.push("\n[truncated]\n") }
     value
 }
 
-priv fn execute(cwd: str, argv: Vec<str>, input: str, ms: u64, limit: u64) -> Execution needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+priv fn execute(cwd: str, argv: Vec<str>, input: str, ms: u64, limit: u64) -> Execution needs { execution.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let start = std.sys.Clock.now()
     let cmd = std.sys.command(argv[0])
     cmd.args = argv.slice(1, argv.len())
     cmd.cwd = cwd.clone()
     cmd.env = .Some(clean_env(!input.is_empty())?)
     cmd.timeout_ns = ms * 1_000_000
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
-            stdin: .Pipe, stdout: .Capture, stderr: .Capture, own_group: true, reset_sigpipe: true,
-        }) catch {
+    let result = execution.Runner.exchange(cmd, input, limit) catch {
+        std.sys.IoError { kind: .Other(4), path } => fail std.sys.io(.Other(4), path),
         std.sys.IoError { path, .. } => return Execution { end: .SpawnError { path }, out: "", err: "could not launch ${argv[0]}", ms: elapsed(start) },
     }
-    let out = std.bytes.Bytes.new()
-    let err = std.bytes.Bytes.new()
-    let answer = try collect(mut child, input, start + cmd.timeout_ns, limit, mut out, mut err)
-    std.sys.IoChild.abort(move child)
-    let end = match answer {
-        .Ok(value) => value.clone(),
-        .Err(e) if e.kind is .TimedOut => End.Timeout,
-        .Err(e) => fail e,
+    let end: End = if result.timed_out { .Timeout } else if result.truncated { .Overflow } else { .Exited(result.status) }
+    Execution {
+        end,
+        out: captured(result.stdout, result.truncated, limit),
+        err: captured(result.stderr, result.truncated, limit),
+        ms: elapsed(start),
     }
-    Execution { end, out: captured(move out, limit), err: captured(move err, limit), ms: elapsed(start) }
 }
 
 priv fn success(result: Execution) -> bool {
     result.end is .Exited { status: .Code { code: 0 } }
 }
 
-priv fn tool(cwd: str, argv: Vec<str>, ms: u64) -> Execution needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+priv fn tool(cwd: str, argv: Vec<str>, ms: u64) -> Execution needs { execution.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     execute(cwd, argv, "", ms, 67_108_864)?
 }
 
-priv fn require_ok(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+priv fn require_ok(cwd: str, argv: Vec<str>) -> str needs { execution.Process, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let result = tool(cwd, argv, 180_000)?
     if !success(result) {
         fail std.sys.io(.Invalid, "$cwd: ${std.text.join(argv, " ")} failed\n${result.out}${result.err}")
@@ -133,7 +95,7 @@ priv fn require_ok(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process, std
 }
 
 test "captures both exit status and output" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
         let r = tool(".", ["git", "--version"], 5000)?
         assert success(r)
         assert r.out.starts_with("git version ")

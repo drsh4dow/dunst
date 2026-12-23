@@ -1,8 +1,5 @@
 namespace features.evaluation
 
-pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
-    if !(args[0] == "pilot" || args[0] == "lab" || args[0] == "performance") {
-        fail operations.Invalid { reason: "invalid evaluation command: ${args[0]}" }
-    }
-    operations.Commands.execute(.Evaluation(args.clone()))
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
+    operations.Tasks.evaluation(args)
 }

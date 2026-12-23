@@ -1,6 +1,6 @@
 namespace live.portable
 
-priv fn git(command: str, options: Vec<str>, paths: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn git(command: str, options: Vec<str>, paths: Vec<str>) -> std.sys.Output needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let cmd = std.sys.command("git")
     if command != "check-ignore" { cmd.args.push("--literal-pathspecs") }
     cmd.args.push("-c")
@@ -10,7 +10,7 @@ priv fn git(command: str, options: Vec<str>, paths: Vec<str>) -> std.sys.Output 
     if !paths.is_empty() { cmd.args.push("--") }
     for path in paths { cmd.args.push(path.clone()) }
     cmd.timeout_ns = 30000000000
-    let out = std.sys.Process.run_status(cmd)?
+    let out = execution.Runner.run_status(cmd)?
     if out.timed_out || out.stdout.len() > 16777216 || out.stderr.len() > 65536 {
         fail Refusal { message: "git $command exceeded the scan budget. Narrow the input and retry." }
     }
@@ -31,13 +31,13 @@ priv fn records(data: str, command: str) -> Vec<str> fails { Refusal } {
     data[0..data.len() - 1].clone().split("\0")
 }
 
-priv fn files(options: Vec<str>, paths: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn files(options: Vec<str>, paths: Vec<str>) -> Vec<str> needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let out = git("ls-files", options, paths)?
     complete(out, "ls-files", false)?
     records(out.stdout, "ls-files")?
 }
 
-priv fn in_repo() -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, Refusal } {
+priv fn in_repo() -> bool needs { execution.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, Refusal } {
     let out = git("rev-parse", [], [])?
     if out.status == .Code(128) {
         let dir = std.sys.Fs.resolve(".")?

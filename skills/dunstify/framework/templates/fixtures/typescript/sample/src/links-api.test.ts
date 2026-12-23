@@ -1,4 +1,4 @@
-import { after, beforeEach, test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -31,16 +31,12 @@ beforeEach(() => {
 	process.env["LINKS_FILE"] = path.join(linksDirectory, `${crypto.randomUUID()}.json`);
 });
 
-after(async () => {
-	await server.stop();
-	await rm(linksDirectory, { force: true, recursive: true });
-});
-
-await Promise.all([
-	test("the links list is empty before the first link", async () => {
+try {
+	await test("the links list is empty before the first link", async () => {
 		deepStrictEqual(await list(), []);
-	}),
-	test("a link added is listed with whether it answered", async () => {
+	});
+
+	await test("a link added is listed with whether it answered", async () => {
 		const reachable = `${base}/health`;
 		const unreachable = "http://127.0.0.1:9/";
 
@@ -50,14 +46,19 @@ await Promise.all([
 			{ reachable: true, url: reachable },
 			{ reachable: false, url: unreachable },
 		]);
-	}),
-	test("a link without a url is rejected", async () => {
+	});
+
+	await test("a link without a url is rejected", async () => {
 		strictEqual(await post("{}"), badRequest);
 		strictEqual(await post(JSON.stringify({ url: "not a url" })), badRequest);
-	}),
-	test("the server answers its health check", async () => {
+	});
+
+	await test("the server answers its health check", async () => {
 		const health = await fetch(`${base}/health`);
 
 		strictEqual(await health.text(), "ok");
-	}),
-]);
+	});
+} finally {
+	await server.stop();
+	await rm(linksDirectory, { force: true, recursive: true });
+}

@@ -77,7 +77,7 @@ priv fn forwards(block: str) -> bool {
     true
 }
 
-priv fn signals(files: Map<str, str>) -> Signals needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refused, std.sys.IoError } {
+priv fn signals(files: Map<str, str>) -> Signals needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refused, std.sys.IoError } {
     let tmp = std.r#test.TempDir.with_prefix("lab-source")?
     defer tmp.close_quiet()
     let input = tmp.join("input.py")?
@@ -153,7 +153,7 @@ priv fn add_metric(total: Option<f64>, value: Option<f64>) -> Option<f64> {
     .Some(x + y)
 }
 
-priv fn evolution(steps: Vec<Step>) -> Vec<History> needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
+priv fn evolution(steps: Vec<Step>) -> Vec<History> needs { std.sys.Env, execution.Process, std.sys.Fs } fails { Refused, std.sys.IoError } {
     require(!steps.is_empty() && steps.len() <= 128, "need initial roadmap step")?
     let accepted = steps[0].initial.clone()
     let state = History { source: signals(accepted)? }

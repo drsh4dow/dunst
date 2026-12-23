@@ -1,6 +1,6 @@
 namespace live.analysis
 
-priv fn visible_files(repo: str) -> Vec<str> needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal } {
+priv fn visible_files(repo: str) -> Vec<str> needs { std.sys.Env, execution.Process, std.sys.Fs } fails { Refusal } {
     let listing = git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "."])?
     let seen: Set<str> = Set.new()
     let files: Vec<str> = []
@@ -89,7 +89,7 @@ priv fn folder_counts(roots: Vec<str>, files: Vec<str>) -> Vec<Wide> {
     wide
 }
 
-priv fn large_files(repo: str, roots: Vec<str>, files: Vec<str>) -> Vec<Large> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn large_files(repo: str, roots: Vec<str>, files: Vec<str>) -> Vec<Large> needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Refusal } {
     let locks: Vec<str> = ["package-lock.json", "bun.lock", "bun.lockb", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "uv.lock", "poetry.lock", "go.sum", "Gemfile.lock", "composer.lock", "package.lock"]
     let large: Vec<Large> = []
     for path in files {
@@ -117,14 +117,14 @@ priv struct Module {
     priv commits90d: u64 = 0,
 }
 
-priv fn recent(repo: str, roots: Vec<str>, history: bool) -> u64 needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn recent(repo: str, roots: Vec<str>, history: bool) -> u64 needs { execution.Process, std.sys.Env } fails { Refusal } {
     if !history { return 0 }
     let args: Vec<str> = ["rev-list", "--count", "--since=90 days ago", "HEAD", "--"]
     for root in roots { args.push(root.clone()) }
     number(git(repo, args)?.trim())?
 }
 
-priv fn modules_of(repo: str, sources: Vec<Source>, history: bool) -> Vec<Module> needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn modules_of(repo: str, sources: Vec<Source>, history: bool) -> Vec<Module> needs { execution.Process, std.sys.Env } fails { Refusal } {
     let modules: Vec<Module> = []
     let index: Map<str, u64> = Map.new()
     for src in sources {
@@ -141,7 +141,7 @@ priv fn modules_of(repo: str, sources: Vec<Source>, history: bool) -> Vec<Module
     modules
 }
 
-priv fn subjects(repo: str, history: bool, prs: bool) -> u64 needs { std.sys.Process, std.sys.Env } fails { Refusal } {
+priv fn subjects(repo: str, history: bool, prs: bool) -> u64 needs { execution.Process, std.sys.Env } fails { Refusal } {
     if !history { return 0 }
     let args: Vec<str> = ["log", "--since=30 days ago", "--format=%s"]
     if prs { args.push("--first-parent") }

@@ -1,8 +1,8 @@
 namespace features.prepare
 
-pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
     if args.len() > 2 || (args.len() == 2 && args[1] != "--offline") {
         fail operations.Invalid { reason: "usage: dunst prepare [--offline]" }
     }
-    operations.Commands.execute(.Prepare(args.len() == 2))
+    operations.Tasks.prepare(args.len() == 2)
 }

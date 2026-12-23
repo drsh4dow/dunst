@@ -45,7 +45,7 @@ priv fn description(result: Execution) -> str {
     "($status)\n${result.out}${result.err}"
 }
 
-priv fn gates(repo: str, bin: str) -> Check needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn gates(repo: str, bin: str) -> Check needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let pytest = "$repo/$SITE/_pytest/__init__.py"
     let pristine = read_file(pytest)?
     let result = tool(repo, [bin.clone(), "check"], 180_000)?
@@ -57,7 +57,7 @@ priv fn gates(repo: str, bin: str) -> Check needs { std.sys.Fs, std.sys.Env, std
     check(GATES, success(result) && tests >= 1 && unchanged, detail, result.ms)
 }
 
-priv fn frozen_test(repo: str, scratch: str, frozen: str) -> Check needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn frozen_test(repo: str, scratch: str, frozen: str) -> Check needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let test_file = "$scratch/test_frozen_tally.py"
     std.sys.write_text(test_file, frozen)?
     let result = tool(repo, [
@@ -73,7 +73,7 @@ priv struct Trial {
     log: str = "",
 }
 
-priv fn Trial.app(mut trial: Trial, args: Vec<str>) -> Execution needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn Trial.app(mut trial: Trial, args: Vec<str>) -> Execution needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let argv: Vec<str> = [trial.python.clone(), "-m", "app"]
     for arg in args { argv.push(arg.clone()) }
     let run = execute(trial.data, argv, "", 15_000, 65_536)?
@@ -81,7 +81,7 @@ priv fn Trial.app(mut trial: Trial, args: Vec<str>) -> Execution needs { std.sys
     run
 }
 
-priv fn Trial.seed(mut trial: Trial) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn Trial.seed(mut trial: Trial) -> bool needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let names: Vec<str> = ["red apples", "pears", "red apples", "kiwi", "kiwi"]
     for _ in 0..10 { names.push("figs") }
     for name in names {
@@ -95,7 +95,7 @@ priv fn store(path: str) -> Option<str> needs { std.sys.Fs } {
     .Some(bytes.to_str() ?? return .None)
 }
 
-priv fn exercise(mut trial: Trial, id: str) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn exercise(mut trial: Trial, id: str) -> bool needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     if id == "behavior:list-empty" {
         let listed = trial.app(["list"])?
         return success(listed) && listed.out == "" && listed.err == ""
@@ -124,7 +124,7 @@ priv fn exercise(mut trial: Trial, id: str) -> bool needs { std.sys.Fs, std.sys.
     }
 }
 
-priv fn behavior(repo: str, scratch: str, frozen: str) -> Vec<Check> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn behavior(repo: str, scratch: str, frozen: str) -> Vec<Check> needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock } fails { std.sys.IoError } {
     let checks: Vec<Check> = [frozen_test(repo, scratch, frozen)?]
     for id in ["behavior:list-empty", ORDER, "behavior:list-no-mutation", AFTER, "regression:unknown-command"] {
         let start = std.sys.Clock.now()

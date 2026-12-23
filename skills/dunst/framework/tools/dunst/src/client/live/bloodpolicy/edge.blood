@@ -1,6 +1,6 @@
 namespace live.bloodpolicy
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Env } {
     try {
         if args == ["test:boundaries"] {
             fixtures()?
@@ -32,21 +32,22 @@ pub fn review() -> Option<Review> needs { std.sys.Fs } {
     .Some(Review { name: app.name, proofs: app.proofs, live: app.live })
 }
 
-priv fn execute(root: str, args: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn execute(root: str, args: Vec<str>) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
     let check = args.len() == 2 && args[1] == "--check"
     if args.len() == 1 || check {
         let files = sources(root)?
         let command = args[0]
         if command == "fmt" {
-            format_files(root, files, check)?
+            let mode: FormatMode = if check { .Check } else { .Write }
+            format_files(root, files, mode)?
             return
         }
         let gates = args == ["gates"]
         if command == "registry" || gates {
             let app = application(root)?
-            reconcile(root, REGISTRY, registry(files, app)?, check || gates, "registry drift for src/features/<name>/command.blood; run dunst registry")?
+            reconcile(root, REGISTRY, registry(root, files, app)?, check || gates, "registry drift for src/features/<name>/command.blood; run dunst registry")?
             if gates {
-                format_files(root, files, true)?
+                format_files(root, files, .Gate)?
                 boundaries(root, files, app)?
                 let _ = blood(root, ["lint", "--frozen"])?
             }

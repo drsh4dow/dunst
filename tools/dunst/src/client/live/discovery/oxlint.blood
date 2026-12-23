@@ -76,7 +76,7 @@ priv fn lint(args: Vec<str>, invoke: |Vec<str>| -> Report) -> Report {
     }
 }
 
-priv fn oxlint(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+priv fn oxlint(args: Vec<str>) -> u8 needs { execution.Process, std.sys.Stdio } {
     let report = lint(args) { argv =>
         capture(".", argv) ?? Report { status: 1, out: "", err: "Oxlint invocation failed; check the installation and process limits.\n" }
     }

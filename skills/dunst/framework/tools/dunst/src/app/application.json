@@ -5,6 +5,13 @@
 	"live": [
 		"live"
 	],
+	"adapters": [
+		"execution",
+		"isolation",
+		"performance",
+		"pins",
+		"runtime"
+	],
 	"service": "Commands",
 	"arguments": [
 		{

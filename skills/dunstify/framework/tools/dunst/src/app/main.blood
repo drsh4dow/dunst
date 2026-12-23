@@ -1,20 +1,5 @@
 namespace app
 
-priv fn topic(name: str) -> str {
-    match name {
-        "verify-workspace" | "gates" | "dev" | "check" | "check:cold" => "workspace",
-        "width" | "expiry" | "file-size" | "markdown" => "portable",
-        "install" | "build:skills" => "distribution",
-        "fmt" | "blood-gates" => "registry",
-        "prove" | "test:blood" => "evidence",
-        "measure" | "survey" | "pin" => "migration",
-        "pilot" | "lab" | "performance" => "evaluation",
-        "test" | "count" | "target-tests" | "target-gates" | "oxlint" => "target",
-        _ if name.starts_with("test:") => "suite",
-        _ => name.clone(),
-    }
-}
-
 priv const HELP: str = """
 usage: dunst <command> [arguments]
 workspace: prepare [--offline], verify-workspace, dev, gates, check, check:cold
@@ -23,7 +8,7 @@ verification: test:scripts, test:kits, test:pilot, test:lab, test:cache, audit
 """
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, live.execution.Linux, live.isolation.Environment, live.performance.Accounting, live.Runtime } {
+    provide { std.sys.Host, execution.Linux, execution.Supervised, isolation.Environment, performance.Accounting, runtime.Runtime, runtime.Workspace } {
         let args: Vec<str> = []
         let bytes: u64 = 0
         for i in 0..257 {
@@ -47,7 +32,7 @@ pub fn main() -> u8 {
             std.sys.Stdio.write_out(message) catch { std.sys.IoError { .. } => return 1 }
             return 0
         }
-        dispatch(topic(name), args) catch {
+        dispatch(name, args) catch {
             operations.Invalid { reason } => {
                 std.sys.Stdio.eprintln("dunst: $reason")
                 2

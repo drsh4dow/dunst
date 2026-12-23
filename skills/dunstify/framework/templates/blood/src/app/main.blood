@@ -18,14 +18,8 @@ pub fn main() -> u8 {
                 std.sys.Stdio.write_out("seeded book $quantity\n")?
                 return 0
             }
-            let stop: inventory_file.Stop = match args[0] {
-                "stop-before" => .Before,
-                "stop-after" => .After,
-                _ => .Never,
-            }
-            let name = if stop is .Never { args[0].clone() } else { "checkout" }
-            provide { inventory_file.Live(".", stop) } {
-                let receipt = dispatch(name, args[1], quantity)?
+            provide { inventory_file.Live(".") } {
+                let receipt = dispatch(args[0], args[1], quantity)?
                 std.sys.Stdio.write_out("receipt book ${receipt.quantity} remaining ${receipt.remaining}\n")?
             }
             0

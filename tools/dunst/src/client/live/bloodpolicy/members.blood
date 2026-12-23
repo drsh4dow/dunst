@@ -12,7 +12,7 @@ priv fn role(package: str, app: Application) -> Role {
     if package == "app" { return .App }
     if package == "features" { return .Features }
     if package == app.contract { return .Contract }
-    if app.live.contains(package) { return .Live }
+    if app.live.contains(package) || app.adapters.contains(package) { return .Live }
     .Pure
 }
 

@@ -1,6 +1,6 @@
 namespace live.targets.rust
 
-priv fn suite() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } fails { Rejected, std.sys.IoError } {
+priv fn suite() needs { std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env } fails { Rejected, std.sys.IoError } {
     let bin = std.sys.Env.var("DUNST_BIN") ?? ""
     check(bin.starts_with("/"), "Set DUNST_BIN to the absolute path of the dunst executable.")?
     let scratch = std.r#test.TempDir.with_prefix("rust-kit")?
@@ -33,7 +33,7 @@ priv fn suite() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env 
     collisions(proof)?
 }
 
-priv fn sample(dir: str, bin: str) needs { std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn sample(dir: str, bin: str) needs { execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let _ = require(dir, [bin.clone(), "registry", "--check"])?
     let _ = require(dir, [bin.clone(), "gates"])?
     let count = require(dir, [bin.clone(), "count"])?
@@ -49,12 +49,12 @@ priv fn sample(dir: str, bin: str) needs { std.sys.Process, std.sys.Stdio } fail
     std.sys.Stdio.write_out("rust notes tests and add/list ... ok\n")?
 }
 
-priv fn refuse(dir: str, bin: str, hint: str) needs { std.sys.Process } fails { Rejected } {
+priv fn refuse(dir: str, bin: str, hint: str) needs { execution.Process } fails { Rejected } {
     let done = invoke(dir, [bin.clone(), "gates"])?
     check(done.code != 0 && (done.out.contains(hint) || done.err.contains(hint)), "Expected gates to reject '$hint':\n${done.out}${done.err}")?
 }
 
-priv fn shortcuts(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn shortcuts(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let folder = "$dir/src/features/gate_fixture"
     std.sys.Fs.make_dir_all(folder)?
     std.sys.Fs.write_atomic("$folder/mod.rs", "pub(crate) fn probe() {\n    dbg!(1_u8);\n}\n")?

@@ -4,11 +4,11 @@ priv struct Refusal {
     reason: str,
 }
 
-priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal } {
+priv fn git(args: Vec<str>) -> str needs { execution.Process } fails { Refusal } {
     let cmd = std.sys.command("git")
     for arg in args { std.sys.arg(mut cmd, arg) }
     std.sys.timeout(mut cmd, 30000000000)
-    let output = std.sys.run_bytes(cmd, 33554432) catch {
+    let output = execution.Runner.capture(cmd, 33554432) catch {
         std.sys.IoError { .. } => fail Refusal { reason: "git: inventory failed or exceeded 32 MiB" },
     }
     if output.truncated || output.timed_out || !(output.status is .Code { code: 0 }) { fail Refusal { reason: "git ${std.text.join(args, " ")}: command failed" } }
@@ -17,7 +17,7 @@ priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal } {
     }
 }
 
-priv fn files() -> Vec<str> needs { std.sys.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
+priv fn files() -> Vec<str> needs { execution.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let visible: Vec<str> = []
     let names = git(["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "."])?
     for path in names.split("\0") {
@@ -85,7 +85,7 @@ priv fn verify_rows(lines: Vec<str>, jobs: Vec<Job>) fails { Refusal } {
     if seen < jobs.len() { fail Refusal { reason: "dunst.tsv: omitted suite ${jobs[seen].id}; restore its reviewed invocation" } }
 }
 
-priv fn changed() -> Vec<str> needs { std.sys.Process, std.sys.Env } {
+priv fn changed() -> Vec<str> needs { execution.Process, std.sys.Env } {
     let branch = std.sys.Env.var_non_empty("DUNST_BASE") ?? "main"
     let base = git(["merge-base", "HEAD", "--", branch]) ?? ""
     if base.trim() == "" { return [] }

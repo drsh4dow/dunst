@@ -1,6 +1,6 @@
 namespace live.targets.rust
 
-priv fn files(dir: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Rejected } {
+priv fn files(dir: str) -> Vec<str> needs { std.sys.Fs, execution.Process } fails { Rejected } {
     let listed = require(dir, ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "src"])?
     let paths: Vec<str> = []
     for path in listed.out.split("\0") {
@@ -16,7 +16,7 @@ priv fn files(dir: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails 
     paths
 }
 
-priv fn gates() needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Rejected, std.sys.IoError } {
+priv fn gates() needs { std.sys.Fs, execution.Process, std.sys.Env } fails { Rejected, std.sys.IoError } {
     tools()?
     registry(true)?
     let raw = !std.sys.Fs.exists("budget.txt")?
@@ -44,7 +44,7 @@ priv fn gates() needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Rejec
     }
 }
 
-priv fn behavior() needs { std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn behavior() needs { execution.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     let result = require(".", ["cargo", "test", "--workspace", "--frozen"])?
     if !result.out.contains(" ... ok") {
         fail Rejected { message: "cargo test selected no passing tests. Restore the interface tests." }
@@ -52,7 +52,7 @@ priv fn behavior() needs { std.sys.Process, std.sys.Stdio } fails { Rejected, st
     std.sys.Stdio.write_out(result.out)?
 }
 
-priv fn warnings(dir: str, by_crate: bool) -> Vec<Finding> needs { std.sys.Process } fails { Rejected } {
+priv fn warnings(dir: str, by_crate: bool) -> Vec<Finding> needs { execution.Process } fails { Rejected } {
     let done = require(dir, ["cargo", "clippy", "--workspace", "--all-targets", "--frozen", "--message-format=json"])?
     compiler_messages(done.out, dir, by_crate) catch {
         std.json.Bad { .. } => fail Rejected { message: "Malformed Clippy diagnostics. Install the pinned toolchain." },
@@ -106,7 +106,7 @@ priv fn compiler_messages(stream: str, dir: str, by_crate: bool) -> Vec<Finding>
     found
 }
 
-priv fn count() needs { std.sys.Env, std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+priv fn count() needs { std.sys.Env, execution.Process, std.sys.Fs, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
     tools()?
     let found = syntax(".", "src", read("rust-owners.txt")?.lines())?
     for item in warnings(".", false)? {

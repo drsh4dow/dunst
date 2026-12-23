@@ -7,22 +7,23 @@ pub struct Invalid {
 @derive(Copy, Eq)
 pub enum Mode { Verify, Gates, Dev, Check, Cold }
 
-pub enum Request {
-    Workspace(Mode),
-    Portable(Vec<str>),
-    Prepare(bool),
-    Registry(Vec<str>),
-    Distribution(Vec<str>),
-    Kit(Vec<str>),
-    Budget(Vec<str>),
-    Suite(Vec<str>),
-    Evidence(bool),
-    Target(Vec<str>),
-    Migration(Vec<str>),
-    Evaluation(Vec<str>),
-    Audit(Vec<str>),
+pub service Workspace {
+    fn run(mode: Mode) -> u8;
 }
 
-pub service Commands {
-    fn execute(request: Request) -> u8;
+pub service Tasks {
+    fn audit(args: Vec<str>) -> u8;
+    fn budget(args: Vec<str>) -> u8;
+    fn distribution(args: Vec<str>) -> u8;
+    fn evaluation(args: Vec<str>) -> u8;
+    fn evidence(proofs: bool) -> u8;
+    fn kit(args: Vec<str>) -> u8;
+    fn migration(args: Vec<str>) -> u8;
+    fn portable(args: Vec<str>) -> u8;
+    fn prepare(offline: bool) -> u8;
+    fn registry(args: Vec<str>) -> u8;
+    fn suite(args: Vec<str>) -> u8;
+    fn target(args: Vec<str>) -> u8;
 }
+
+pub bundle Commands = { Workspace, Tasks }

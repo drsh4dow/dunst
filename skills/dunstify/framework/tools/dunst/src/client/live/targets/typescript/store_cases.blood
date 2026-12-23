@@ -1,6 +1,6 @@
 namespace live.targets.typescript
 
-priv fn store_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { Problem, std.sys.IoError } {
+priv fn store_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { Problem, std.sys.IoError } {
     let store = "src/client/${p.store}"
     let edge = "$dir/$store/index.ts"
     let original = read(edge)?
@@ -34,7 +34,7 @@ priv fn store_cases(dir: str, p: Project) needs { std.sys.Fs, std.sys.Stdio, std
     std.sys.Stdio.write_out("storage: private implementations accepted; public field, alias, wildcard, return and file leaks rejected\n")?
 }
 
-priv fn gate_rejections(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+priv fn gate_rejections(dir: str, bin: str) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
     let gates: Vec<str> = [bin.clone(), "gates"]
     let feature = "$dir/src/features/gate-fixture"
     std.sys.Fs.make_dir_all(feature)?

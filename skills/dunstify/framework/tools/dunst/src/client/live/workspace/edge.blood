@@ -1,6 +1,6 @@
 namespace live.workspace
 
-pub fn fixtures() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, live.execution.Linux } {
+pub fn fixtures() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock, execution.Linux } {
     run_fixtures()
 }
 
@@ -14,7 +14,7 @@ pub fn kind() -> str needs { std.sys.Fs } {
     "width"
 }
 
-pub fn run(mode: operations.Mode) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, live.execution.Linux, live.isolation.Environment } {
+pub fn run(mode: operations.Mode) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock, execution.Linux, isolation.Environment } {
     try {
         let profile = kind()
         let text = std.sys.Fs.read_regular_bounded("dunst.tsv", 1048576)?.to_str()?
@@ -28,7 +28,7 @@ pub fn run(mode: operations.Mode) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.s
         let visible = files()?
         check_paths(lines, visible)?
         if profile != "width" {
-            if live.isolation.enter(profile) != 0 || !live.discovery.check(profile, visible) { return 1 }
+            if isolation.enter(profile) != 0 || !live.discovery.check(profile, visible) { return 1 }
         }
         let edits = if mode == .Dev { changed() } else { [] }
         let jobs = selected(reviewed, mode, edits)
@@ -59,9 +59,9 @@ priv fn record(path: str, job: Job, outcome: str) needs { std.sys.Fs, std.sys.St
     std.sys.Stdio.write_out("receipt\t$receipt")?
 }
 
-priv fn execute(jobs: Vec<Job>, graph: Vec<Vec<u64>>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Clock, live.execution.Linux } fails { Refusal, std.sys.IoError } {
+priv fn execute(jobs: Vec<Job>, graph: Vec<Vec<u64>>) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Clock, execution.Linux } fails { Refusal, std.sys.IoError } {
     let machine = scheduler.Machine.new(graph, 2)
-    let path = ".dunst/receipts/${std.sys.Clock.now()}-${live.execution.Linux.getpid()}"
+    let path = ".dunst/receipts/${std.sys.Clock.now()}-${execution.Linux.getpid()}"
     std.sys.Fs.make_dir_all(path)?
     let binary = std.sys.Process.self_path()?
     for i in 0..jobs.len() {
@@ -71,10 +71,10 @@ priv fn execute(jobs: Vec<Job>, graph: Vec<Vec<u64>>) -> u8 needs { std.sys.Fs, 
         }
         let argv = job.argv.clone()
         if argv[0] == "dunst" { argv[0] = binary.clone() }
-        if job.id.starts_with("fault:") { argv.push("${live.execution.Linux.getpid()}") }
+        if job.id.starts_with("fault:") { argv.push("${execution.Linux.getpid()}") }
         if job.id.ends_with(":build") { std.sys.Fs.make_dir_all("${job.cwd}/.dunst/bin")? }
         record(path, job, "running")?
-        let result = live.execution.execute(argv, job.cwd, job.timeout_ms, job.max_bytes)
+        let result = execution.execute(argv, job.cwd, job.timeout_ms, job.max_bytes)
         if !result.out.is_empty() { std.sys.Stdio.write_out(result.out)? }
         if !result.err.is_empty() { std.sys.Stdio.write_err_bytes(result.err)? }
         let event: scheduler.Action = if result.cancelled { .Cancel }

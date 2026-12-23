@@ -6,20 +6,20 @@ priv struct Fixture {
     env: Vec<str>,
 }
 
-priv fn Fixture.invoke(f: Fixture, program: str, args: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn Fixture.invoke(f: Fixture, program: str, args: Vec<str>) -> std.sys.Output needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let cmd = std.sys.command(program)
     cmd.cwd = f.root.clone()
     cmd.env = .Some(f.env.clone())
     cmd.args = args.clone()
     cmd.timeout_ns = 30000000000
-    let out = std.sys.Process.run_status(cmd)?
+    let out = execution.Runner.run_status(cmd)?
     if out.timed_out || out.stdout.len() + out.stderr.len() > 1048576 {
         fail Refusal { message: "test:portable: $program exceeded its fixture budget. Check the command and retry." }
     }
     out
 }
 
-priv fn Fixture.git(f: Fixture, args: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn Fixture.git(f: Fixture, args: Vec<str>) needs { execution.Process } fails { std.sys.IoError, Refusal } {
     complete(f.invoke("git", args)?, args[0], false)?
 }
 
@@ -29,7 +29,7 @@ priv fn Fixture.write(f: Fixture, name: str, source: str) needs { std.sys.Fs } f
     std.sys.write_text(path, source)?
 }
 
-priv fn Fixture.expect(f: Fixture, args: Vec<str>, status: u8, wanted: str) needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn Fixture.expect(f: Fixture, args: Vec<str>, status: u8, wanted: str) needs { execution.Process } fails { std.sys.IoError, Refusal } {
     let out = f.invoke(f.bin, args)?
     let result = "${out.stdout}${out.stderr}"
     let exact = wanted.is_empty() || wanted.ends_with("\n")
@@ -38,7 +38,7 @@ priv fn Fixture.expect(f: Fixture, args: Vec<str>, status: u8, wanted: str) need
     }
 }
 
-priv fn Fixture.unreadable(f: Fixture, path: str, args: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn Fixture.unreadable(f: Fixture, path: str, args: Vec<str>) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal } {
     let name = "${f.root}/$path"
     let fd = std.sys.Fs.open(name, .Read)?
     defer std.sys.Fs.close_quiet(move fd)
@@ -51,7 +51,7 @@ priv fn Fixture.unreadable(f: Fixture, path: str, args: Vec<str>) needs { std.sy
     f.expect(args, 2, path)?
 }
 
-priv fn fixtures() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
+priv fn fixtures() needs { std.sys.Env, std.sys.Fs, execution.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, Refusal } {
     let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? std.sys.Process.self_path()?
     let path = std.sys.Env.var("PATH") ?? "/usr/bin:/bin"
     for name in ["width", "file-size", "expiry", "markdown"] {
@@ -73,7 +73,7 @@ priv fn fixtures() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clo
     }
 }
 
-priv fn width_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn width_cases(f: Fixture) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal } {
     let args: Vec<str> = ["width", "size-limits.txt", "src"]
     f.expect(["width", "size-limits.txt", "srcc"], 2, "srcc is not a folder. usage:")?
     std.sys.Fs.make_dir_all("${f.root}/src/wide")?
@@ -105,7 +105,7 @@ priv fn width_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process } fails { st
     f.unreadable("src", args)?
 }
 
-priv fn expiry_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, Refusal } {
+priv fn expiry_cases(f: Fixture) needs { std.sys.Fs, execution.Process, std.sys.Clock } fails { std.sys.IoError, Refusal } {
     let args: Vec<str> = ["expiry", "size-limits.txt"]
     let now = std.time.local(std.sys.Clock.wall())?.date
     let near = std.time.format_date(std.time.add_days(now, 30))
@@ -127,7 +127,7 @@ priv fn over(path: str, tokens: u64, cap: u64) -> str {
     "$path is $tokens tokens, over the cap of $cap. Apply the folder rule: make it a folder named for its concept, put what callers use in its edge file, and place each part by the placement order.\n"
 }
 
-priv fn size_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn size_cases(f: Fixture) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal } {
     let args: Vec<str> = ["file-size", "size-limits.txt"]
     let src: Vec<str> = ["file-size", "size-limits.txt", "src"]
     f.expect(["file-size", "absent.txt"], 2, "usage:")?
@@ -187,7 +187,7 @@ priv fn size_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process } fails { std
     f.unreadable("src", args)?
 }
 
-priv fn markdown_cases(f: Fixture) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal } {
+priv fn markdown_cases(f: Fixture) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal } {
     let args: Vec<str> = ["markdown", "markdown-paths.txt"]
     f.expect(args, 2, "usage:")?
     f.write("markdown-paths.txt", "")?

@@ -1,6 +1,6 @@
 namespace live.audit
 
-priv fn capture(dir: str, id: str, args: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Refusal } {
+priv fn capture(dir: str, id: str, args: Vec<str>) needs { std.sys.Fs, execution.Process, std.sys.Stdio } fails { Refusal } {
     if !dir.starts_with("/") || !commandWord(id) || id.contains("/") || id.contains(".") ||
     !args[0].starts_with("/") || !oneOf(basename(args[0]), ["blood", "dunst"]) {
         fail Refusal { detail: "expected absolute evidence directory, suite ID and absolute Blood or dunst path" }
@@ -9,7 +9,7 @@ priv fn capture(dir: str, id: str, args: Vec<str>) needs { std.sys.Fs, std.sys.P
     let version = std.sys.command("strace")
     version.args = ["-V"]
     version.timeout_ns = 5000000000
-    let tracer = std.sys.run_bytes(version, 4096) catch {
+    let tracer = execution.Runner.capture(version, 4096) catch {
         std.sys.IoError { .. } => fail Refusal { detail: "install strace 7.3 on PATH" },
     }
     let banner = std.text.from_utf8(tracer.stdout) catch {
@@ -29,7 +29,7 @@ priv fn capture(dir: str, id: str, args: Vec<str>) needs { std.sys.Fs, std.sys.P
         cmd.args = ["--seccomp-bpf", "-f", "-z", "--decode-pids=pidns", "-s", "65536", "-e", "trace=execve,execveat,rename,clone,clone3,vfork,fork", "-e", "signal=kill,term,int,pipe", "-o", path.clone(), "--"]
         for arg in args { cmd.args.push(arg.clone()) }
         cmd.timeout_ns = 10800000000000
-        let result = std.sys.run_bytes(cmd, 67108864)?
+        let result = execution.Runner.capture(cmd, 67108864)?
         if result.timed_out || result.truncated || result.spawn.is_some() {
             fail Refusal { detail: "$id: trace failed or exceeded 3 hours/64 MiB" }
         }

@@ -87,8 +87,7 @@
 			"exemptDestructuredRootsFromChecks": false,
 			"tagNamePreference": {}
 		},
-		"vitest": { "typecheck": false },
-		"jest": { "version": null }
+		"vitest": { "typecheck": false }
 	},
 	"env": { "browser": true, "builtin": true, "es2024": true, "node": true },
 	"globals": {},
@@ -189,8 +188,7 @@
 				"typescript/switch-exhaustiveness-check": "deny",
 				"typescript/unbound-method": "deny"
 			}
-		},
-		{ "files": ["**/*.test.ts"], "env": null, "globals": null, "plugins": ["jest"], "rules": {} }
+		}
 	],
 	"options": { "typeAware": true, "typeCheck": true, "reportUnusedDisableDirectives": "error" }
 }

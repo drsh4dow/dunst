@@ -2,7 +2,7 @@ namespace live.targets.inventory
 
 priv struct Failure { reason: str }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process } {
     try {
         if args.len() != 1 || args[0] != "test:inventory" {
             fail Failure { reason: "run dunst test:inventory from the Dunst checkout" }
@@ -32,7 +32,7 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env,
     }
 }
 
-priv fn exercise(root: str, dunst: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn exercise(root: str, dunst: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     copy_kit(root, false)?
     let path = "$root/src/app/registry.blood"
     let original = read(path)?
@@ -53,8 +53,12 @@ priv fn exercise(root: str, dunst: str) needs { std.sys.Fs, std.sys.Process } fa
     if generated != read(path)? { fail Failure { reason: "registry bytes changed; make generation deterministic" } }
     tool(root, [dunst.clone(), "registry", "--check"], "")?
     tool(root, ["blood", "pkg", "fetch", "--offline"], "")?
+    let entry = "$root/src/app/main.blood"
+    let main = read(entry)?
+    std.sys.Fs.write_atomic(entry, crash_fixture(main)?)?
     build(root)?
     tool(root, ["blood", "test", "--frozen", "-k", "bulk"], "")?
+    std.sys.Fs.write_atomic(entry, main)?
     race(root)?
     recovery(root, "before")?
     recovery(root, "after")?
@@ -67,7 +71,7 @@ priv fn exercise(root: str, dunst: str) needs { std.sys.Fs, std.sys.Process } fa
     smoke(root)?
 }
 
-priv fn build(root: str) needs { std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn build(root: str) needs { execution.Process } fails { Failure, std.sys.IoError } {
     tool(root, ["blood", "check"], "")?
     tool(root, ["blood", "build", "app.main", "--frozen", "-o", "$root/shop"], "")?
 }
@@ -77,7 +81,7 @@ priv fn ledger_text(text: str, ledger: bool) -> str {
     text.replace("inventory", "ledger").replace("shop", "book").replace("Stock", "Balances").replace("Receipt", "Entry")
 }
 
-priv fn ledger_fixture(root: str, dunst: str) needs { std.sys.Fs, std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn ledger_fixture(root: str, dunst: str) needs { std.sys.Fs, execution.Process } fails { Failure, std.sys.IoError } {
     std.sys.Fs.create_dir(root)?
     copy_kit(root, true)?
     let pins = "$root/src/app/proofs.json"
@@ -135,12 +139,12 @@ priv fn read(path: str) -> str needs { std.sys.Fs } fails { Failure, std.sys.IoE
     }
 }
 
-priv fn tool(root: str, argv: Vec<str>, refusal: str) needs { std.sys.Process } fails { Failure, std.sys.IoError } {
+priv fn tool(root: str, argv: Vec<str>, refusal: str) needs { execution.Process } fails { Failure, std.sys.IoError } {
     let cmd = std.sys.argv_command(argv)
     cmd.stdout = .Capture
     cmd.cwd = root.clone()
     cmd.timeout_ns = 180000000000
-    let result = std.sys.run_bytes(cmd, 1048576)?
+    let result = execution.Runner.capture(cmd, 1048576)?
     let err = std.bytes.to_str(result.stderr) ?? "invalid UTF-8"
     let expected = if refusal.is_empty() {
         result.status is .Code { code: 0 }

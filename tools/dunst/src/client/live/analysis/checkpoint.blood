@@ -84,7 +84,7 @@ priv fn check_before(state: str, original: str, version: str, ci: Option<str>) n
 }
 
 priv fn status(repo: str, state: str, resume: bool) -> Checkpoint
-needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let fields: Map<str, str> = Map.new()
     for line in read("$state/facts.md")?.lines() {
         if !line.starts_with("Migration ") { continue }

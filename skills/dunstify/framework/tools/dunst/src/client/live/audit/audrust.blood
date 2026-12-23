@@ -182,7 +182,6 @@ priv fn audrustAlnum(value: str) -> bool {
     true
 }
 
-// cc invokes collect2, which starts the toolchain's ld.lld shim. The shim execs rust-lld.
 priv fn audrustLink(tool: str, args: Vec<str>) -> bool {
     let n = args.len()
     if n < 40 { return false }

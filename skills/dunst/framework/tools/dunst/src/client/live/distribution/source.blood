@@ -17,7 +17,7 @@ priv fn source(path: str) -> bool {
     path == "tools/dunst/.gitignore" || path == "tools/dunst/package.blood" || path == "tools/dunst/workspace.blood" || path == "tools/dunst/package.lock" || std.text.starts_with(path, "tools/dunst/src/")
 }
 
-priv fn tracked() -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+priv fn tracked() -> Vec<str> needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
     let paths: Vec<str> = []
     let dirs: Set<str> = Set.new()
     let listing = output(git(".", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "tools/dunst", "distribution.tsv", "LICENSE", "PHILOSOPHY.md", "GLOSSARY.md", "SPECIFICATION.md", "adoption", "templates", "examples/alchemy", "skills/dunst", "skills/dunstify"]))?

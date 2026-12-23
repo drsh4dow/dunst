@@ -106,7 +106,7 @@ priv fn wave(path: str, cap: Limits) -> Wave needs { std.sys.Fs } fails { Refusa
     Wave { limits: cap, kind: if useHeavy { "heavy" } else { "readers" }, active, start, queued }
 }
 
-priv fn survey(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal } {
+priv fn survey(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     if args.len() >= 2 && args[1] == "capacity" && args.len() <= 3 {
         return std.json.encode(capacity(number(args.get(2) ?? "2")?)?)
     }

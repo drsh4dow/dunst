@@ -2,12 +2,12 @@ namespace live.bloodpolicy
 
 priv const PIN: str = "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)"
 
-priv fn blood(root: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn blood(root: str, args: Vec<str>) -> str needs { execution.Process } fails { Refusal, std.sys.IoError } {
     let cmd = std.sys.command("blood")
     cmd.args = args.clone()
     std.sys.in_dir(mut cmd, root)
     std.sys.timeout(mut cmd, 120000000000)
-    let result = std.sys.run_bytes(cmd, 16777216)?
+    let result = execution.Runner.capture(cmd, 16777216)?
     let verb = args[0]
     if result.truncated || result.timed_out {
         fail Refusal { reason: "blood $verb: $root hit 120 s or 16 MiB; split the workspace" }
@@ -51,7 +51,7 @@ priv struct Report {
     items: Vec<Reference>,
 }
 
-priv fn definitions(root: str) -> Vec<Symbol> needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn definitions(root: str) -> Vec<Symbol> needs { execution.Process } fails { Refusal, std.sys.IoError } {
     if blood(root, ["--version"])?.trim() != PIN {
         fail Refusal { reason: "blood toolchain: $root requires $PIN; install the pinned distribution" }
     }
@@ -62,7 +62,7 @@ priv fn definitions(root: str) -> Vec<Symbol> needs { std.sys.Process } fails { 
     }
 }
 
-priv fn references(root: str, names: Vec<str>) -> Vec<Reference> needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+priv fn references(root: str, names: Vec<str>) -> Vec<Reference> needs { execution.Process } fails { Refusal, std.sys.IoError } {
     let args: Vec<str> = ["show", "--callers", "--kind", "all", "--json"]
     let bytes: u64 = 0
     for name in names {

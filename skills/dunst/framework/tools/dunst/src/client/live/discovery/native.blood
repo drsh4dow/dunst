@@ -7,18 +7,18 @@ priv struct Report {
     err: str,
 }
 
-priv fn capture(dir: str, argv: Vec<str>) -> Report needs { std.sys.Process } fails { std.sys.IoError, std.Malformed, NotFound } {
+priv fn capture(dir: str, argv: Vec<str>) -> Report needs { execution.Process } fails { std.sys.IoError, std.Malformed, NotFound } {
     let cmd = std.sys.argv_command(argv)
     cmd.stdout = .Capture
     std.sys.in_dir(mut cmd, dir)
     std.sys.timeout(mut cmd, 120_000_000_000)
-    let result = std.sys.run_bytes(cmd, 33_554_432)?
+    let result = execution.Runner.capture(cmd, 33_554_432)?
     if result.truncated || result.timed_out || result.spawn.is_some() { fail NotFound {} }
     let .Code(code) = result.status else { fail NotFound {} }
     Report { status: code, out: std.text.from_utf8(result.stdout)?, err: std.text.from_utf8(result.stderr)? }
 }
 
-priv fn listing(dir: str, argv: Vec<str>) -> str needs { std.sys.Process, std.sys.Stdio } {
+priv fn listing(dir: str, argv: Vec<str>) -> str needs { execution.Process, std.sys.Stdio } {
     let label = std.text.join(argv, " ")
     let result = capture(dir, argv) ?? Report { status: 1, out: "", err: "launch, encoding, 120 s or 32 MiB limit" }
     if result.status != 0 {

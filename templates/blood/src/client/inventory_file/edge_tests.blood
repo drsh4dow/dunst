@@ -6,7 +6,7 @@ test "Stock refuses unavailable stock and invalid quantities without a write" {
         let root = "${std.sys.temp_dir()}/stock-$pid-$nonce"
         std.sys.Fs.create_dir_mode(root, 448)?
         defer std.sys.Fs.remove_tree(root)?
-        provide { Live(root, .Never) } {
+        provide { Live(root) } {
             let missing = try {
                 inventory.Stock.reserve("book", 1)?
                 false
@@ -53,15 +53,23 @@ test "Stock refuses unavailable stock and invalid quantities without a write" {
     }
 }
 
+priv layer LostReply(before: bool): std.sys.Fs needs { std.sys.Fs } {
+    fn rename(from: str, to: str) fails { std.sys.IoError } {
+        if !before { std.sys.Fs.rename(from, to)? }
+        fail std.sys.io(.TimedOut, to)
+    }
+    ..
+}
+
 test "Stock recovers the published count after a lost reply" {
     provide { std.sys.Host } {
-        for stop in [Stop.Before, Stop.After] {
+        for before in [true, false] {
             let (pid, nonce) = std.sys.Fs.temp_seed("recovery")
             let root = "${std.sys.temp_dir()}/recovery-$pid-$nonce"
             std.sys.Fs.create_dir_mode(root, 448)?
             defer std.sys.Fs.remove_tree(root)?
             seed(root, 1)?
-            provide { std.sys.Clock.Fixed, Live(root, stop) } {
+            provide { LostReply(before), Live(root) } {
                 let lost = try {
                     inventory.Stock.reserve("book", 1)?
                     false
@@ -71,14 +79,14 @@ test "Stock recovers the published count after a lost reply" {
                 }
                 assert lost
             }
-            provide { Live(root, .Never) } {
+            provide { Live(root) } {
                 let sold = try {
                     inventory.Stock.reserve("book", 1)?.remaining == 0
                 } catch {
                     inventory.Shortage { .. } => false,
                     _ => ?,
                 }
-                assert sold == (stop is .Before)
+                assert sold == before
                 assert readback(root)? == 0
             }
         }
