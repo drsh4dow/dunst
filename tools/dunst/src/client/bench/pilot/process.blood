@@ -100,6 +100,15 @@ priv fn require_ok(cwd: str, argv: Vec<str>) -> str needs { execution.Process, s
     result.out.clone()
 }
 
+test "pilot tools use the suite's temporary directory when TMPDIR is unset" {
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
+        provide { std.sys.Env.Test } {
+            let tmp = require_ok(".", ["/usr/bin/printenv", "TMPDIR"])?
+            assert tmp.trim() == std.sys.temp_dir()
+        }
+    }
+}
+
 test "captures both exit status and output" {
     provide { std.sys.Host, execution.Linux, execution.Supervised } {
         let r = tool(".", ["git", "--version"], 5000)?
