@@ -6,6 +6,8 @@ priv struct Case {
     name: str,
     edits: Vec<Edit>,
     expect: str,
+    @std.Json(default) also: Vec<str>,
+    @std.Json(default) uncheckable: bool,
 }
 
 @derive(std.Json)
@@ -50,17 +52,21 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.
     let missed: u64 = 0
     for item in cases {
         for edit in item.edits { plant(repo, edit)? }
+        if language == "blood" && !item.uncheckable && item.edits.any({ edit => edit.path.ends_with(".blood") }) {
+            let _ = bench.host.ok(repo, ["blood", "check"], env)?
+        }
         let done = bench.host.run(repo, [bin.clone(), "lint"], env)?
         let hit = done.err.lines().filter { line => line.contains(item.expect) }
-        if done.code == 1 && !hit.is_empty() {
+        if done.code == 1 && !hit.is_empty() && item.also.all({ detail => done.err.contains(detail) }) {
             std.sys.Stdio.write_out("$language\treject\t${item.name}\t${hit[0]}\n")?
         } else {
             missed += 1
-            std.sys.Stdio.write_out("$language\tMISS\t${item.name}\texpected '${item.expect}', exit ${done.code}\n${done.err}\n")?
+            std.sys.Stdio.write_out("$language\tMISS\t${item.name}\texpected '${item.expect}' ${std.text.join(item.also, ", ")}, exit ${done.code}\n${done.err}\n")?
         }
         let _ = bench.host.ok(repo, ["git", "reset", "-q", "--hard"], env)?
         let _ = bench.host.ok(repo, ["git", "clean", "-fdq"], env)?
     }
+    if language == "blood" { let _ = bench.host.ok(repo, ["blood", "check"], env)? }
     let _ = bench.host.ok(repo, [bin.clone(), "lint"], env)?
     bench.host.require(missed == 0, "$language: $missed of ${cases.len()} mistakes were accepted")?
 }
