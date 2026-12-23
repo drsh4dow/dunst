@@ -58,7 +58,8 @@ priv fn check_reference(caller: Caller, owner: Site, target: Symbol, layout: Lay
     connect(mut graph, owner.module, dest.module)
 }
 
-priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
+priv fn boundaries(root: str, files: Vec<str>, app: Application) -> Vec<str> needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
+    let found: Vec<str> = []
     if !std.sys.Fs.exists("$root/package.lock")? {
         fail Refusal { reason: "blood lock: missing $root/package.lock; restore the reviewed lock before running gates" }
     }
@@ -83,7 +84,7 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys
     let covered: Set<str> = Set.new()
     for symbol in symbols {
         let owner = locate(layout, symbol.file)?
-        check_symbol(symbol, owner)?
+        check_symbol(symbol, owner) catch { Refusal { reason } => found.push(reason) }
         let _ = covered.insert(symbol.file.clone())
         if symbol.kind == "test" || symbol.kind == "impl" { continue }
         names.push(symbol.name.clone())
@@ -92,7 +93,7 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys
     for file in files {
         if manifest(file).is_some() { continue }
         if !covered.contains(file) {
-            fail Refusal { reason: "workspace coverage: $file has no mapped definitions; include its member and remove empty files" }
+            found.push("workspace coverage: $file has no mapped definitions; include its member and remove empty files")
         }
     }
     let graph = Graph { links: Map.new() }
@@ -103,14 +104,15 @@ priv fn boundaries(root: str, files: Vec<str>, app: Application) needs { std.sys
             let owner = locate(layout, caller.file)?
             if owner.package != "execution" && (launches.contains(record.target) ||
                 (record.target == "std.sys.Process" && runs_status(read(root, caller.file)?)?)) {
-                fail Refusal { reason: "raw process: ${caller.file} uses ${record.target}; launch through execution.Runner in src/client/execution/edge.blood" }
+                found.push("raw process: ${caller.file}:${caller.line} uses ${record.target}; launch through execution.Runner in src/client/execution/edge.blood")
             }
             if targets.lookup(record.target) is .Some(target) {
-                check_reference(caller, owner, target, layout, mut graph)?
+                check_reference(caller, owner, target, layout, mut graph) catch { Refusal { reason } => found.push(reason) }
             } else {
-                check_host(caller, owner, record.target)?
+                check_host(caller, owner, record.target) catch { Refusal { reason } => found.push(reason) }
             }
         }
     }
-    acyclic(graph)?
+    acyclic(graph) catch { Refusal { reason } => found.push(reason) }
+    found
 }

@@ -1,10 +1,10 @@
 [
-	{"name":"wide folder","edits":[{"path":"src/gate_wide","files":21}],"expect":"gate_wide holds 21 entries, over 20"},
-	{"name":"large file","edits":[{"path":"gate_large.txt","bytes":20001}],"expect":"gate_large.txt is 5001 tokens, over the cap of 5000"},
+	{"name":"wide folder","edits":[{"path":"src/gate_wide","files":21}],"expect":"holds 21 entries, over 20"},
+	{"name":"large file","edits":[{"path":"gate_large.txt","bytes":20001}],"expect":"5001 tokens, over the cap of 5000"},
 	{"name":"expired exception","edits":[{"path":"size-limits.txt","append":"src/none 30 exception until 2020-01-01\n"}],"expect":"expired on 2020-01-01"},
 	{"name":"distant exception","edits":[{"path":"size-limits.txt","append":"src/none 30 exception until 2999-01-01\n"}],"expect":"An exception lasts at most 90 days"},
-	{"name":"loose baseline","edits":[{"path":"size-limits.txt","append":"src/gone 40 baseline\n"}],"expect":"src/gone holds 0 entries. Delete its baseline line"},
-	{"name":"stray markdown","edits":[{"path":"gate_stray.md","text":"# stray\n"}],"expect":"gate_stray.md is markdown outside markdown-paths.txt"},
+	{"name":"loose baseline","edits":[{"path":"size-limits.txt","append":"src/gone 40 baseline\n"}],"expect":"holds 0 entries. Delete its baseline line"},
+	{"name":"stray markdown","edits":[{"path":"gate_stray.md","text":"# stray\n"}],"expect":"markdown outside markdown-paths.txt"},
 	{"name":"line comment","edits":[{"path":"src/features/checkout/command.blood","find":"inventory.Stock.reserve(item, quantity)?","replace":"inventory.Stock.reserve(item, quantity)? // ignore"}],"expect":"remove the comment"},
 	{"name":"doc comment","edits":[{"path":"src/features/checkout/command_tests.blood","find":"priv layer Counter","replace":"/// docs\npriv layer Counter"}],"expect":"remove the comment"},
 	{"name":"late license header","edits":[{"path":"src/app/main.blood","find":"namespace app","replace":"namespace app\n// Copyright late"}],"expect":"remove the comment"},
@@ -17,10 +17,10 @@
 	{"name":"feature capability","edits":[{"path":"src/features/package.blood","find":"caps: []","replace":"caps: [.Fs]"}],"expect":"capability grant"},
 	{"name":"feature uses the host","edits":[{"path":"src/features/checkout/command.blood","find":"namespace features.checkout","replace":"namespace features.checkout\n\npriv fn leak() needs { std.sys.Stdio } { std.sys.Stdio.eprintln(\"leak\") }"}],"expect":"direct host"},
 	{"name":"service bypass","edits":[{"path":"src/client/inventory/edge.blood","append":"\npub fn Receipt.shortcut(r: Receipt) -> u64 { r.quantity }\n"},{"path":"src/features/checkout/command.blood","find":"quantity)?","replace":"inventory.Receipt { quantity, remaining: 0 }.shortcut())?"}],"expect":"service bypass"},
-	{"name":"raw process","edits":[{"path":"src/client/inventory_file/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/edge.blood","append":"\npriv fn launch(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let _ = std.sys.Process.run_status(cmd)?\n}\n"}],"expect":"raw process"},
-	{"name":"raw spawn","edits":[{"path":"src/client/inventory_file/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/edge.blood","append":"\npriv fn launch(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?\n    std.sys.IoChild.abort(move child)\n}\n"}],"expect":"raw process"},
+	{"name":"raw process","edits":[{"path":"src/app/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/edge.blood","append":"\npriv fn launch(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let _ = std.sys.Process.run_status(cmd)?\n}\n"}],"expect":"raw process"},
+	{"name":"raw spawn","edits":[{"path":"src/app/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/package.blood","find":"caps: [.Fs, .Clock]","replace":"caps: [.Fs, .Clock, .Process]"},{"path":"src/client/inventory_file/edge.blood","append":"\npriv fn launch(cmd: std.sys.Command) needs { std.sys.Process } fails { std.sys.IoError } {\n    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?\n    std.sys.IoChild.abort(move child)\n}\n"}],"expect":"raw process"},
 	{"name":"registry drift","edits":[{"path":"src/features/bulk/command.blood","text":"namespace features.bulk\n\npub fn run(item: str, quantity: u64) -> inventory.Receipt needs { inventory.Stock } fails { inventory.Shortage, inventory.Unavailable } {\n    inventory.Stock.reserve(item, quantity)?\n}\n"}],"expect":"registry drift"},
 	{"name":"type error","edits":[{"path":"src/app/main.blood","text":"namespace app\n\npub fn main() -> u8 { \"invalid\" }\n"}],"expect":"type_mismatch"},
-	{"name":"removed suite","edits":[{"path":"src/features/checkout/command_tests.blood","remove":true}],"expect":"command_tests.blood"},
-	{"name":"removed proof","edits":[{"path":"src/client/inventory_file/model_tests.blood","find":"test \"inventory conservation\"","replace":"test \"inventory maintenance\""}],"expect":"inventory_file.inventory conservation"}
+	{"name":"removed suite","edits":[{"path":"src/features/checkout/command_tests.blood","remove":true}],"expect":"features.checkout.checkout forwards the order and preserves the receipt and shortage does not run"},
+	{"name":"removed proof","edits":[{"path":"src/client/inventory_file/model_tests.blood","find":"test \"inventory conservation\"","replace":"test \"inventory maintenance\""}],"expect":"inventory_file.inventory conservation does not run"}
 ]

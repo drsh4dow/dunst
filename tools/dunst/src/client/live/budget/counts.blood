@@ -59,33 +59,16 @@ priv fn read_counts(path: str) -> Counts needs { std.sys.Fs } fails { std.sys.Io
     parse(path, text)?
 }
 
-priv fn measure(bin: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env, execution.Process }
-fails { std.sys.IoError, Invalid } {
-    let tmp = std.r#test.TempDir.with_prefix("dunst-count")?
-    defer std.r#test.TempDir.close_quiet(move tmp)
-    let path = tmp.join("counts")?
-    let env: Vec<str> = []
-    for (name, value) in std.sys.Env.vars() {
-        if name != "DUNST_BUDGET_DETAILS" { env.push("$name=$value") }
+priv fn measure() -> Vec<Row> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, Invalid } {
+    let found = try {
+        let kind = live.languages.kind()
+        let paths = live.scan.visible(".")?
+        let owned = live.languages.policy(kind, paths)?
+        owned.append_cloned(native(kind)?)
+        owned
+    } catch {
+        live.scan.Refusal { reason } => fail Invalid { reason },
+        _ => ?,
     }
-    env.push("DUNST_BUDGET_DETAILS=$path")
-    let cmd = std.sys.command(bin)
-    cmd.args = ["count"]
-    cmd.timeout_ns = 120_000_000_000
-    cmd.env = .Some(move env)
-    let result = execution.Runner.capture(cmd, 65_536)?
-    if result.truncated || result.timed_out || result.status != .Code(0) {
-        let detail = std.bytes.to_str(result.stderr.view_of()) ?? ""
-        fail Invalid { reason: "dunst count failed or exceeded its limit. $detail Run dunst count in the prepared kit root." }
-    }
-    let output = std.bytes.to_str(result.stdout.view_of()) ?? ""
-    let total = decimal(output.trim())?
-    if output != "$total\n" {
-        fail Invalid { reason: "dunst count: unexpected stdout. Print the decimal total followed by LF only." }
-    }
-    let counts = read_counts(path)?
-    if total != counts.total {
-        fail Invalid { reason: "dunst count: total $total differs from details ${counts.total}. Restore a complete count report." }
-    }
-    counts.rows
+    parse("diagnostics", live.scan.budget_text(found))?.rows
 }

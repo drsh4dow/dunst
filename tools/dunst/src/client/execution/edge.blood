@@ -17,43 +17,6 @@ pub struct Result {
     pub overflow: bool = false,
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio, Linux } {
-    try {
-        if args.len() == 1 && args[0] == "test:process" {
-            return verify()?
-        }
-        if args.len() == 3 && args[0] == "test:process" {
-            return fixture(args[1], args[2])?
-        }
-        std.sys.Stdio.write_err_bytes("unexpected arguments; run test:process\n")?
-        2
-    } catch {
-        std.sys.IoError { path, .. } => {
-            std.sys.Stdio.write_err_bytes("process fixture I/O failed at $path; check Linux procfs and executable permissions\n") ?? ()
-            1
-        },
-    }
-}
-
-pub fn orphan_fixture(hold_pipes: bool) -> u32 needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.argv_command([std.sys.Process.self_path()?, "pilot", "--sleeper"])
-    cmd.timeout_ns = 31_000_000_000
-    let stream: std.sys.Stream = if hold_pipes { .Inherit } else { .Null }
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
-            stdin: .Null, stdout: stream.clone(), stderr: stream.clone(), own_group: false, reset_sigpipe: true,
-        })?
-    let pid = child.pid()
-    let detached = std.sys.IoChild.detach(move child)
-    match move detached {
-        .Ok(_) => (),
-        .Err(std.sys.IoDetachError { child: other, error }) => {
-            std.sys.IoChild.abort(move other)
-            fail error
-        },
-    }
-    pid
-}
-
 priv fn refused(message: str) -> Result {
     Result { code: 125, err: message.clone() }
 }

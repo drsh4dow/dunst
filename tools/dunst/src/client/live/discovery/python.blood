@@ -1,66 +1,20 @@
 namespace live.discovery
 
-priv fn only_path(config: toml.Value, key: str, path: str) -> bool {
-    let .Some(paths) = config.get_array(key) else { return false }
-    if paths.len() != 1 { return false }
-    let .Str(actual) = paths[0] else { return false }
-    actual == path
-}
-
-priv fn python_roots(text: str) -> bool {
-    let .Ok(config) = try toml.parse(text) else { return false }
-    let .Some(tool) = config.get_table("tool") else { return false }
-    let .Some(checker) = tool.get_table("basedpyright") else { return false }
-    if !only_path(checker, "exclude", "gate_fixtures") { return false }
-    if checker.get("include").is_some() && !only_path(checker, "include", ".") { return false }
-    let .Some(pytest) = tool.get_table("pytest") else { return false }
-    let .Table(entries) = pytest else { return false }
-    entries.len() == 1 && only_path(pytest, "testpaths", "tests")
-}
-
-priv fn python_tests(raw: str, tests: Set<str>) -> Set<str> fails { std.json.Bad, NotFound } {
-    let doc = std.json.Doc.parse(raw)?
-    let items = doc.root()
-    let found = Set.new<str>()
-    let entries = items.elems()
-    while entries.next(items) is .Some(item) {
-        let file = item.get("file").get()?.as_str().get()?
-        let names = item.get("metaVariables").get()?.get("single").get()?
-        let name = names.get("NAME").get()?.get("text").get()?.as_str().get()?
-        if tests.contains(file) && name.starts_with("test") { let _ = found.insert("$file::$name") }
-    }
-    found
-}
-
-priv fn python(root: str, visible: Vec<str>) -> bool needs { std.sys.Fs, execution.Process, std.sys.Stdio, std.sys.Env } {
-    if !python_roots(content("pyproject.toml")) || std.sys.Env.var_non_empty("PYTEST_ADDOPTS").is_some() {
-        return refuse("pyproject.toml: review basedpyright and pytest discovery; clear PYTEST_ADDOPTS")
-    }
-    let files = Set.new<str>()
-    let tests = Set.new<str>()
-    for path in visible {
-        if !source(path) || !path.ends_with(".py") || !(path.starts_with("src/") || path.starts_with("tests/") || path.starts_with("tools/")) { continue }
-        let _ = files.insert(path.clone())
+priv fn python(paths: Vec<str>) -> Suite needs { execution.Process } fails { live.scan.Refusal } {
+    let expected = paths.filter { path =>
         let name = std.path.file_name(path) ?? ""
-        if path.starts_with("tests/") && (name.starts_with("test_") || name.ends_with("_test.py")) {
-            let _ = tests.insert(path.clone())
-        }
+        name.starts_with("test_") && name.ends_with(".py") || name.ends_with("_test.py")
     }
-    let ruff = listing(".", [".venv/bin/ruff", "check", "--show-files"])
-    if !covered("ruff", files, local_files(root, ruff, "")) { return false }
-    let query = "id: declarations\nlanguage: Python\nrule:\n  kind: function_definition\n  has:\n    field: name\n    pattern: $$NAME"
-    let ast = listing(".", [".venv/bin/ast-grep", "scan", "--inline-rules", query, "--json=compact", "tests"])
-    let expected = python_tests(ast, tests) ?? Set.new<str>()
-    let raw = listing(".", [".venv/bin/pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "tests"])
-    let collected = Set.new<str>()
-    let cases = Set.new<str>()
-    for line in raw.lines() {
-        if line.contains("deselected") || line.contains(" skipped") { return refuse("pytest: $line") }
-        if !line.starts_with("tests/") || !line.contains("::") { continue }
-        let parts = line.split("[")[0].split("::")
-        if parts.len() < 2 { return refuse("pytest: invalid case $line") }
-        let _ = collected.insert(parts[0].clone())
-        let _ = cases.insert("${parts[0]}::${parts[parts.len() - 1]}")
+    let listed = live.scan.run(".", [".venv/bin/pytest", "--collect-only", "-q", "-p", "no:cacheprovider"])?
+    if listed.code != 0 && listed.code != 5 {
+        fail live.scan.Refusal { reason: "pytest --collect-only exited ${listed.code}:\n${listed.out}${listed.err}" }
     }
-    exact("pytest files", tests, collected) && exact("pytest cases", expected, cases)
+    let tests = Set.new<str>()
+    for line in listed.out.lines() {
+        if line.contains(" deselected") || line.contains(" skipped") { fail live.scan.Refusal { reason: "pytest skips tests: $line. Run every test" } }
+        if !line.contains("::") { continue }
+        let _ = tests.insert(line.clone())
+        let _ = tests.insert(line.split("::")[0].clone())
+    }
+    compare(expected, move tests)
 }

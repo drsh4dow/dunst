@@ -1,29 +1,52 @@
 namespace live.discovery
 
-pub fn node_query() -> str {
-    "id: declarations\nlanguage: TypeScript\nrule:\n  any:\n    - pattern: test($$$$$$ARGS)\n    - pattern: it($$$$$$ARGS)\n---\nid: narrowed\nlanguage: TypeScript\nrule:\n  any:\n    - pattern: test.only($$$$$$ARGS)\n    - pattern: it.only($$$$$$ARGS)\n    - pattern: test.skip($$$$$$ARGS)\n    - pattern: it.skip($$$$$$ARGS)\n    - pattern: test.todo($$$$$$ARGS)\n    - pattern: it.todo($$$$$$ARGS)\n    - all:\n        - any:\n            - pattern: test($$$$$$ARGS)\n            - pattern: it($$$$$$ARGS)\n        - has:\n            kind: arguments\n            has:\n              kind: object\n              has:\n                kind: pair\n                has:\n                  field: key\n                  regex: ^['\"]?(only|skip|todo)['\"]?$$\n                not:\n                  has:\n                    field: value\n                    pattern: 'false'"
+priv const REQUIRED: str = "required-tests.txt"
+
+priv fn missing(path: str, fix: str) -> live.scan.Finding {
+    live.scan.Finding { path: path.clone(), rule: "suites", fix: fix.clone() }
 }
 
-pub fn check(kind: str, visible: Vec<str>) -> bool needs { execution.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
-    let .Ok(root) = try std.sys.Fs.resolve(".") else { return refuse("cannot resolve project root") }
-    match kind {
-        "repository" => blood("tools/dunst", visible) && blood("templates/blood", visible)
-        "blood" => blood(".", visible)
-        "typescript" => typescript(root, visible, false)
-        "alchemy" => typescript(root, visible, true)
-        "python" => python(root, visible)
-        "rust" => live.targets.rust.run(["registry", "--check"]) == 0 && rust(root, visible)
-        _ => refuse("unknown project $kind")
+pub fn check(kind: str, paths: Vec<str>, owners: Vec<str>) -> Vec<live.scan.Finding>
+needs { execution.Process, std.sys.Fs, std.sys.Env } fails { live.scan.Refusal } {
+    let suite = match kind {
+        "blood" => blood(paths)?,
+        "typescript" => typescript(paths)?,
+        "python" => python(paths)?,
+        "rust" => rust(paths)?,
+        _ => return [],
     }
+    let found = suite.findings
+    let source = live.scan.optional(REQUIRED)?
+    let lines = source.lines()
+    let names: Vec<str> = []
+    for i in 0..lines.len() {
+        let name = lines[i].trim()
+        if name.is_empty() || name.starts_with("#") { continue }
+        names.push(name.clone())
+        if !suite.tests.contains(name) {
+            found.push(live.scan.Finding { path: REQUIRED, line: i + 1, rule: "suites", fix: "$name does not run. Restore the test, or remove its line with approval." })
+        }
+    }
+    if names.is_empty() {
+        found.push(missing(REQUIRED, "lists no tests. Add one line per test file or test name that must keep running."))
+    }
+    for owner in owners {
+        if !(names.any { name => name.starts_with("$owner.") }) {
+            found.push(missing(REQUIRED, "names no proof for the live client $owner. Add its proof tests."))
+        }
+    }
+    found
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { execution.Process, std.sys.Stdio } {
-    if args.get_cloned(0) == .Some("oxlint") { return oxlint(args) }
-    if args == ["test:discovery"] {
-        if !controls() { return 1 }
-        let .Ok(_) = try std.sys.Stdio.write_out("discovery: file, test selection and Oxlint controls passed\n") else { return 1 }
-        return 0
+priv struct Suite {
+    tests: Set<str>,
+    findings: Vec<live.scan.Finding> = [],
+}
+
+priv fn compare(expected: Vec<str>, move tests: Set<str>) -> Suite {
+    let findings: Vec<live.scan.Finding> = []
+    for path in expected {
+        if !tests.contains(path) { findings.push(missing(path, "the test runner does not run this file. Restore the project's test selection.")) }
     }
-    std.sys.Stdio.eprintln("discovery: expected test:discovery or oxlint; check the command.")
-    1
+    Suite { tests, findings }
 }

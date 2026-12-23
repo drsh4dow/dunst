@@ -1,0 +1,93 @@
+namespace live.languages.typescript
+
+priv const REGISTRY: str = "src/registry.ts"
+
+priv fn installer() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists("package-lock.json")? { return ["npm", "ci", "--no-audit", "--no-fund"] }
+    if std.sys.Fs.exists("yarn.lock")? { return ["yarn", "install", "--immutable"] }
+    if std.sys.Fs.exists("bun.lock")? { return ["bun", "install", "--frozen-lockfile"] }
+    ["pnpm", "install"]
+}
+
+pub fn prepare(offline: bool) needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    let cmd = installer()?
+    if offline { cmd.push("--offline") }
+    let _ = live.scan.ok(".", cmd)?
+}
+
+priv fn alias(name: str) -> Option<str> {
+    let result = ""
+    for part in name.split("-") {
+        if part.is_empty() || !std.text.is_ascii(part) { return .None }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            if !std.text.is_ascii_lower(b) && !(std.text.is_ascii_digit(b) && (i > 0 || !result.is_empty())) { return .None }
+        }
+        if result.is_empty() { result.push(part) } else {
+            result.push(std.text.ascii_upper_str(part[0..1].clone()))
+            result.push(part[1..part.len()])
+        }
+    }
+    .Some("${result}Routes")
+}
+
+pub fn registry(paths: Vec<str>, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs } fails { live.scan.Refusal, std.sys.IoError } {
+    let names: Vec<str> = []
+    for path in paths {
+        let parts = path.split("/")
+        if parts.len() == 4 && path.starts_with("src/features/") && parts[3] == "route.ts" { names.push(parts[2].clone()) }
+    }
+    if names.is_empty() && !paths.contains(REGISTRY) { return [] }
+    names.sort()
+    let imports = ""
+    let entries: Vec<str> = []
+    for name in names {
+        let .Some(routes) = alias(name) else {
+            return [live.scan.Finding { path: "src/features/$name", rule: "registry", fix: "use a lower-case kebab name." }]
+        }
+        imports.push("import { routes as $routes } from \"#src/features/$name/index.ts\";\n")
+        entries.push("...$routes")
+    }
+    let expected = if names.is_empty() { "const routes: ReadonlyArray<never> = [];\n\nexport { routes };\n" } else {
+        "$imports\nconst routes = [${std.text.join(entries, ", ")}];\n\nexport { routes };\n"
+    }
+    if live.scan.optional(REGISTRY)? == expected { return [] }
+    if write {
+        std.sys.Fs.write_atomic(REGISTRY, expected)?
+        return []
+    }
+    [live.scan.Finding { path: REGISTRY, rule: "registry", fix: "differs from the reserved files src/features/*/route.ts. Run dunst lint --fix." }]
+}
+
+pub fn tool(path: str) -> str needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    let dir = std.sys.Process.self_path() ?? ""
+    while dir.len() > 1 {
+        dir = std.path.parent(dir) ?? "/"
+        if std.sys.Fs.exists("$dir/node_modules/$path") ?? false { return "$dir/node_modules/$path" }
+    }
+    if std.sys.Fs.exists("node_modules/$path") ?? false { return "node_modules/$path" }
+    fail live.scan.Refusal { reason: "missing $path. Install the dunst npm package and run dunst prepare" }
+}
+
+pub struct Match {
+    pub path: str,
+    pub line: u64,
+    pub rule: str,
+}
+
+pub fn matches(argv: Vec<str>) -> Vec<Match> needs { execution.Process } fails { live.scan.Refusal } {
+    let done = live.scan.run(".", argv)?
+    let unreadable = live.scan.Refusal { reason: "ast-grep: ${done.err}${done.out}" }
+    let rows = std.json.Cursor.new(done.out)
+    let found: Vec<Match> = []
+    try {
+        while rows.next_elem()? is .Some(row) {
+            let line = row.field("range")?.field("start")?.field("line")?.as_u64()? + 1
+            found.push(Match { path: row.field("file")?.as_str()?, line, rule: row.field("ruleId")?.as_str()? })
+        }
+    } catch { std.json.Bad { .. } => fail unreadable }
+    if done.code != 0 && found.is_empty() { fail unreadable }
+    found
+}
+
+pub fn policy(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } { policy_rows(paths)? }

@@ -1,47 +1,59 @@
 namespace live.bloodpolicy
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Process, std.sys.Env } {
+priv fn finding(reason: str) -> live.scan.Finding {
+    let parts = reason.splitn(": ", 2)
+    let site = parts[parts.len() - 1].split(" ")[0]
+    let place = site.split(":")
+    if parts.len() == 2 && place[0].ends_with(".blood") {
+        let line = std.num.parse_u64(place.get_cloned(1) ?? "") ?? 0
+        return live.scan.Finding { path: place[0].clone(), line, rule: parts[0].clone(), fix: parts[1][std.num.min(site.len() + 1, parts[1].len())..parts[1].len()].clone() }
+    }
+    if parts.len() == 2 { return live.scan.Finding { path: "", rule: parts[0].clone(), fix: parts[1].clone() } }
+    live.scan.Finding { path: "", rule: "blood", fix: reason.clone() }
+}
+
+pub fn registry(root: str, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs } {
     try {
-        if args == ["test:boundaries"] {
-            fixtures()?
-            std.sys.Stdio.write_out("blood boundaries: verified service, registry, format and rejection fixtures\n")?
-        } else {
-            execute(".", args)?
+        let expected = generate(root, sources(root)?, application(root)?)?
+        let target = "$root/$REGISTRY"
+        if std.sys.Fs.exists(target)? && read(root, REGISTRY)? == expected { return [] }
+        if !write {
+            return [live.scan.Finding { path: REGISTRY, rule: "registry drift", fix: "differs from src/features/*/command.blood. Run dunst lint --fix." }]
         }
-        0
+        std.sys.Fs.write_atomic(target, expected)?
+        []
     } catch {
-        Refusal { reason } => {
-            std.sys.Stdio.eprintln(reason)
-            1
-        },
-        std.sys.IoError { path, kind } => {
-            std.sys.Stdio.eprintln("blood policy: $path: ${kind.message()}; check the workspace, permissions and $PIN")
-            1
-        },
+        Refusal { reason } => [finding(reason)],
+        std.sys.IoError { path, kind } => [live.scan.Finding { path, rule: "blood workspace", fix: "${kind.message()}. Restore the file or its permissions." }],
     }
 }
 
-priv fn execute(root: str, args: Vec<str>) needs { std.sys.Fs, execution.Process } fails { Refusal, std.sys.IoError } {
-    let check = args.len() == 2 && args[1] == "--check"
-    if args.len() == 1 || check {
+pub fn check(root: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } {
+    let found: Vec<live.scan.Finding> = []
+    try {
         let files = sources(root)?
-        let command = args[0]
-        if command == "fmt" {
-            let mode: FormatMode = if check { .Check } else { .Write }
-            format_files(root, files, mode)?
-            return
+        let scanned = files.clone()
+        for path in ["workspace.blood", "package.blood"] {
+            if std.sys.Fs.exists("$root/$path")? { scanned.push(path.clone()) }
         }
-        let gates = args == ["gates"]
-        if command == "registry" || gates {
-            let app = application(root)?
-            reconcile(root, REGISTRY, registry(root, files, app)?, check || gates, "registry drift for src/features/<name>/command.blood; run dunst registry")?
-            if gates {
-                format_files(root, files, .Gate)?
-                boundaries(root, files, app)?
-                let _ = blood(root, ["lint", "--frozen"])?
-            }
-            return
+        for path in scanned {
+            found.append_cloned(comments(path, read(root, path)?) catch { Refusal { reason } => [finding("source: $path $reason")], _ => ? })
         }
+        for reason in boundaries(root, files, application(root)?)? { found.push(finding(reason)) }
+    } catch {
+        Refusal { reason } => found.push(finding(reason)),
+        std.sys.IoError { path, kind } => found.push(live.scan.Finding { path, rule: "blood workspace", fix: "${kind.message()}. Restore the file or its permissions." }),
     }
-    fail Refusal { reason: "blood policy: use registry [--check], fmt [--check], gates or test:boundaries" }
+    found
+}
+
+pub fn owners(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let app = application(root) ?? return []
+    app.live
+}
+
+pub fn toolchain(root: str) needs { execution.Process } fails { live.scan.Refusal } {
+    if live.scan.ok(root, ["blood", "--version"])?.trim() != PIN {
+        fail live.scan.Refusal { reason: "this project needs $PIN on PATH" }
+    }
 }

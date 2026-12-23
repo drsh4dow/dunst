@@ -1,0 +1,81 @@
+namespace live.budget
+
+priv fn row(path: str, rule: str) -> live.scan.Finding {
+    live.scan.Finding { path: path.clone(), rule: rule.clone(), fix: "" }
+}
+
+priv fn native(kind: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    try {
+        match kind {
+            "python" => python()?,
+            "typescript" => oxlint()?,
+            "rust" => clippy()?,
+            _ => fail live.scan.Refusal { reason: "dunst budget: run it in a TypeScript, Python or Rust project" },
+        }
+    } catch {
+        std.json.Bad { .. } => fail live.scan.Refusal { reason: "dunst budget: unreadable linter output. Run dunst prepare" },
+        _ => ?,
+    }
+}
+
+priv fn failed(tool: str, done: live.scan.Output) -> live.scan.Refusal {
+    live.scan.Refusal { reason: "$tool cannot count this project:\n${done.err}${done.out[0..std.num.min(done.out.len(), 2000)]}" }
+}
+
+priv fn oxlint() -> Vec<live.scan.Finding> needs { execution.Process } fails { live.scan.Refusal, std.json.Bad } {
+    let done = live.scan.run(".", ["node_modules/.bin/oxlint", "--format=json"])?
+    if done.code > 1 { fail failed("oxlint", done) }
+    let rows = std.json.Cursor.new(done.out).field("diagnostics")?
+    let found: Vec<live.scan.Finding> = []
+    while rows.next_elem()? is .Some(item) { found.push(row(item.field("filename")?.as_str()?, item.field("code")?.as_str()?)) }
+    found
+}
+
+priv fn python() -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.json.Bad, std.sys.IoError } {
+    let found: Vec<live.scan.Finding> = []
+    let root = std.sys.Fs.resolve(".")?
+    let ruff = live.scan.run(".", [".venv/bin/ruff", "check", "--no-cache", "--output-format", "json", "."])?
+    if ruff.code > 1 { fail failed("ruff", ruff) }
+    let rows = std.json.Cursor.new(ruff.out)
+    while rows.next_elem()? is .Some(item) {
+        let .Some(code) = item.opt_field("code")? else { fail failed("ruff", ruff) }
+        if code.as_str()? == "invalid-syntax" { fail failed("ruff", ruff) }
+        found.push(row(std.path.relative(root, item.field("filename")?.as_str()?), code.as_str()?))
+    }
+    let dead = live.scan.run(".", [".venv/bin/vulture", "src", "--min-confidence", "100"])?
+    if dead.code != 0 && dead.code != 3 { fail failed("vulture", dead) }
+    for line in dead.out.lines() { found.push(row(line.split(":")[0], "vulture")) }
+    let types = live.scan.run(".", [".venv/bin/basedpyright", "--pythonpath", ".venv/bin/python", "--outputjson", "src", "tests"])?
+    if types.code > 1 { fail failed("basedpyright", types) }
+    let reports = std.json.Cursor.new(types.out).field("generalDiagnostics")?
+    while reports.next_elem()? is .Some(item) {
+        let .Some(rule) = item.opt_field("rule")? else { fail failed("basedpyright", types) }
+        found.push(row(std.path.relative(root, item.field("file")?.as_str()?), rule.as_str()?))
+    }
+    found
+}
+
+priv fn clippy() -> Vec<live.scan.Finding> needs { execution.Process } fails { live.scan.Refusal, std.json.Bad } {
+    let done = live.scan.run(".", ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--message-format=json"])?
+    let seen: Set<str> = Set.new()
+    let found: Vec<live.scan.Finding> = []
+    for line in done.out.lines() {
+        let item = std.json.Cursor.new(line)
+        if item.field("reason")?.as_str()? != "compiler-message" { continue }
+        let message = item.field("message")?
+        if message.field("level")?.as_str()? == "error" {
+            fail live.scan.Refusal { reason: "${message.field("rendered")?.as_str()?}\nFix compiler errors before counting" }
+        }
+        let rule = if message.opt_field("code")? is .Some(code) { code.field("code")?.as_str()? } else { "warning" }
+        let spans = message.field("spans")?
+        while spans.next_elem()? is .Some(span) {
+            if !span.field("is_primary")?.as_bool()? { continue }
+            let file = span.field("file_name")?.as_str()?
+            let site = "$file:${span.field("line_start")?.as_u64()?}:${span.field("column_start")?.as_u64()?}:$rule"
+            if seen.insert(site) { found.push(row(file, rule)) }
+            break
+        }
+    }
+    if done.code != 0 { fail failed("clippy", done) }
+    found
+}

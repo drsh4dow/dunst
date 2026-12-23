@@ -1,0 +1,92 @@
+namespace live.scan
+
+pub struct Refusal { pub reason: str }
+
+pub struct Finding {
+    pub path: str,
+    pub line: u64 = 0,
+    pub rule: str,
+    pub fix: str,
+}
+
+pub fn Finding.show(f: Finding) -> str {
+    if f.path.is_empty() { return "${f.rule}: ${f.fix}" }
+    if f.line == 0 { return "${f.path}: ${f.rule}: ${f.fix}" }
+    "${f.path}:${f.line}: ${f.rule}: ${f.fix}"
+}
+
+pub struct Output {
+    pub code: u8,
+    pub out: str,
+    pub err: str,
+}
+
+pub fn run(dir: str, argv: Vec<str>) -> Output needs { execution.Process } fails { Refusal } {
+    launch(dir, argv, .None)?
+}
+
+pub fn run_with(dir: str, argv: Vec<str>, name: str, value: str) -> Output needs { execution.Process, std.sys.Env } fails { Refusal } {
+    let env: Vec<str> = ["$name=$value"]
+    for (key, old) in std.sys.Env.vars() {
+        if key != name { env.push("$key=$old") }
+    }
+    launch(dir, argv, .Some(env))?
+}
+
+priv fn launch(dir: str, argv: Vec<str>, env: Option<Vec<str>>) -> Output needs { execution.Process } fails { Refusal } {
+    let cmd = std.sys.argv_command(argv)
+    cmd.stdout = .Capture
+    cmd.cwd = dir.clone()
+    cmd.env = env.clone()
+    cmd.timeout_ns = 300_000_000_000
+    let name = argv[0]
+    let raw = execution.Runner.capture(cmd, 33_554_432) catch {
+        std.sys.IoError { kind, .. } => fail Refusal { reason: "cannot start $name: ${kind.message()}. Install it, then run dunst prepare" },
+    }
+    if raw.timed_out || raw.truncated { fail Refusal { reason: "$name exceeded 300 s or 32 MiB. Reduce its input" } }
+    let .Code(code) = raw.status else { fail Refusal { reason: "cannot start $name. Install it, then run dunst prepare" } }
+    Output { code, out: std.text.from_utf8_lossy(raw.stdout.view_of()), err: std.text.from_utf8_lossy(raw.stderr.view_of()) }
+}
+
+pub fn ok(dir: str, argv: Vec<str>) -> str needs { execution.Process } fails { Refusal } {
+    let done = run(dir, argv)?
+    if done.code != 0 {
+        fail Refusal { reason: "${std.text.join(argv, " ")} exited ${done.code}:\n${done.out}${done.err}" }
+    }
+    done.out
+}
+
+pub fn read(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 8_388_608) catch {
+        std.sys.IoError { kind, .. } => fail Refusal { reason: "$path: ${kind.message()}. Supply a regular file up to 8 MiB" },
+    }
+    bytes.to_str() ?? fail Refusal { reason: "$path: use UTF-8" }
+}
+
+pub fn optional(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
+    if !(std.sys.Fs.exists(path) ?? true) { return "" }
+    read(path)?
+}
+
+pub fn visible(root: str) -> Vec<str> needs { std.sys.Fs, execution.Process } fails { Refusal } {
+    let listed = ok(root, ["git", "ls-files", "-co", "--exclude-standard", "--deduplicate", "-z"])?
+    let paths: Vec<str> = []
+    for path in listed.split("\0") {
+        if path.is_empty() || path.contains("node_modules/") { continue }
+        if std.sys.Fs.exists("$root/$path") ?? true { paths.push(path.clone()) }
+    }
+    if paths.is_empty() { fail Refusal { reason: "Git lists no files in $root. Run git init and add the project" } }
+    paths
+}
+
+pub fn budget_text(found: Vec<Finding>) -> str {
+    let counts: Map<str, u64> = Map.new()
+    for f in found {
+        let key = "${f.path} ${f.rule}"
+        let n = counts.lookup(key) ?? 0
+        counts.insert(key, n + 1)
+    }
+    let keys = counts.keys()
+    keys.sort()
+    std.text.join(keys.map { key => "$key ${counts.lookup(key) ?? 0}\n" }, "")
+}

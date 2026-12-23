@@ -46,10 +46,3 @@ priv fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { Refusal, std
     files.sort()
     files
 }
-
-priv fn reconcile(root: str, path: str, expected: str, check: bool, remedy: str) needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
-    let target = "$root/$path"
-    if std.sys.Fs.exists(target)? && read(root, path)? == expected { return }
-    if check { fail Refusal { reason: "$path: $remedy" } }
-    std.sys.Fs.write_atomic(target, expected)?
-}

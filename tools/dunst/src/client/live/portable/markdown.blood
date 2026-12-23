@@ -64,26 +64,17 @@ priv fn matches(path: Vec<std.text.Char>, pattern: Vec<std.text.Char>) -> bool {
     p == pattern.len()
 }
 
-priv fn markdown(file: str, source: str) -> str needs { execution.Process } fails { std.sys.IoError, Refusal } {
-    let listed = files(["-coz", "--exclude-standard"], [])?
-    if listed.is_empty() {
-        let out = git("check-ignore", ["-q"], [file.clone()])?
-        complete(out, "check-ignore", false)?
-    }
+priv fn markdown(paths: Vec<str>, source: str) -> Vec<live.scan.Finding> {
     let patterns: Vec<Vec<std.text.Char>> = []
     for line in source.lines() {
         if !line.is_empty() { patterns.push(characters(line)) }
     }
-    let report = ""
-    for path in listed {
+    let found: Vec<live.scan.Finding> = []
+    for path in paths {
         if !path.ends_with(".md") { continue }
         let chars = characters(path)
-        let allowed = for pattern in patterns {
-            if matches(chars, pattern) { break true }
-        } else { false }
-        if !allowed {
-            report.push("$path is markdown outside $file. Say it in a name, a type, an assertion, a test or a commit message, or list the path in $file as an architecture change.\n")
-        }
+        if patterns.any({ pattern => matches(chars, pattern) }) { continue }
+        found.push(live.scan.Finding { path: path.clone(), rule: "markdown", fix: "markdown outside $MARKDOWN. Say it in a name, a type, a test or a commit message, or list the path in $MARKDOWN." })
     }
-    report
+    found
 }
