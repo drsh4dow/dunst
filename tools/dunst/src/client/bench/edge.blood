@@ -5,6 +5,7 @@ usage: dunst-bench <command>, from the repository root
 
   pack <out>        write the Linux x86-64 tarball and checksum
   kits [language]   install the packed release, run the native check and every rule case
+  alchemy           check the standalone example and reject cross-layer imports
   migration         survey, measure, pin and budget
   pilot, lab        run an experiment
   test:pilot, test:lab
@@ -19,7 +20,7 @@ pub fn main() -> u8 {
             "lab" | "test:lab" => bench.studies.run(args),
             "generic" => bench.pilot.generic(args),
             "notes" => bench.migration.serve(),
-            "pack" | "kits" | "migration" => {
+            "pack" | "kits" | "alchemy" | "migration" => {
                 try {
                     match name {
                         "pack" => {
@@ -27,6 +28,7 @@ pub fn main() -> u8 {
                             std.sys.Stdio.write_out(bench.pack.run(args[1])?)?
                         },
                         "kits" => bench.kits.run(args.slice(1, args.len()))?,
+                        "alchemy" => bench.alchemy.run()?,
                         _ => bench.migration.run()?,
                     }
                     0
