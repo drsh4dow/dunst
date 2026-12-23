@@ -7,6 +7,7 @@
 	{"name":"stray markdown","edits":[{"path":"gate_stray.md","text":"# stray\n"}],"expect":"markdown outside markdown-paths.txt"},
 	{"name":"line comment","edits":[{"path":"src/primitives/text.rs","append":"// planted\n"}],"expect":"no-comments: Delete this comment."},
 	{"name":"doc attribute","edits":[{"path":"src/primitives/text.rs","append":"#[doc = \"x\"]\npub(crate) const X: u8 = 1;\n"}],"expect":"no-comments: Delete this comment."},
+	{"name":"xtask suppression","edits":[{"path":"xtask/src/main.rs","append":"#[allow(dead_code)]\nfn unused() {}\n"}],"expect":"lint-levels-live-in-cargo-toml"},
 	{"name":"suppression","edits":[{"path":"src/primitives/text.rs","append":"#[allow(dead_code)]\npub(crate) const X: u8 = 1;\n"}],"expect":"lint-levels-live-in-cargo-toml"},
 	{"name":"owner exception on a signature","edits":[{"path":"src/client/notes_file/store.rs","append":"#[expect(clippy::disallowed_types)]\npub(crate) fn leak() -> Option<std::fs::File> {\n    None\n}\n"}],"expect":"client-exceptions-stay-inside-operations"},
 	{"name":"client imports a feature","edits":[{"path":"src/client/notes_file/store.rs","append":"use crate::features::notes;\n"}],"expect":"client-imports-no-feature"},

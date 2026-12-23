@@ -1,3 +1,5 @@
+use std::env;
+use std::io::{self, Write as _};
 use std::process::{Command, ExitCode};
 
 const CHECK: [&str; 6] = [
@@ -9,23 +11,25 @@ const CHECK: [&str; 6] = [
     "dunst lint",
 ];
 
-fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() != Some("check") {
-        eprintln!("usage: cargo xtask check");
-        return ExitCode::FAILURE;
+fn main() -> io::Result<ExitCode> {
+    if env::args().nth(1).as_deref() != Some("check") {
+        writeln!(io::stderr(), "usage: cargo xtask check")?;
+        return Ok(ExitCode::FAILURE);
     }
     for step in CHECK {
-        println!("$ {step}");
+        writeln!(io::stdout(), "$ {step}")?;
         let mut words = step.split(' ');
         let program = words.next().unwrap_or_default();
-        match Command::new(program).args(words).status() {
+        #[expect(clippy::disallowed_methods, reason = "xtask runs the workspace checks")]
+        let result = Command::new(program).args(words).status();
+        match result {
             Ok(status) if status.success() => {}
-            Ok(_) => return ExitCode::FAILURE,
+            Ok(_) => return Ok(ExitCode::FAILURE),
             Err(error) => {
-                eprintln!("{program}: {error}");
-                return ExitCode::FAILURE;
+                writeln!(io::stderr(), "{program}: {error}")?;
+                return Ok(ExitCode::FAILURE);
             }
         }
     }
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }

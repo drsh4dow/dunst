@@ -44,5 +44,6 @@ pub fn registry(paths: Vec<str>, write: bool) -> Vec<live.scan.Finding> needs { 
 pub fn policy(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
     let files = paths.filter { path => path.starts_with("src/") && path.ends_with(".rs") }
     if files.is_empty() { fail live.scan.Refusal { reason: "src holds no Rust files. Restore the sources" } }
+    files.append_cloned(paths.filter { path => path.starts_with("xtask/src/") && path.ends_with(".rs") })
     policy_rows(files)?
 }

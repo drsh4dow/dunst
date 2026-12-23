@@ -148,7 +148,7 @@ priv fn attribute(mut out: Vec<live.scan.Finding>, node: Node, owner: bool, loca
     }
     for level in ["allow", "expect", "warn", "deny", "forbid"] {
         if attr.contains("$level(") {
-            if "/${node.file}".contains("/src/client/") && !local {
+            if !local && (owner || "/${node.file}".contains("/src/client/")) {
                 report(mut out, node, "client-exceptions-stay-inside-operations", "Put #[expect] on the statement that uses the banned API. Keep client signatures and re-exports checked.")
             }
             let approved = for rule in ["types", "methods", "macros"] {
