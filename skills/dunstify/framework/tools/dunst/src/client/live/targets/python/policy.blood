@@ -1,0 +1,91 @@
+namespace live.targets.python
+
+priv const COMMENT_MESSAGE: str = "Delete this comment. Say it with a name, a type, an assertion, a test or an issue. A decision or a fact from outside the repository goes in the commit body."
+priv fn comments() -> str {
+    "id: no-comments\nlanguage: Python\nseverity: error\nmessage: $COMMENT_MESSAGE\nrule:\n  any:\n    - kind: comment\n      not:\n        any:\n          - all: [regex: \"^#!\", nthChild: 1, inside: { kind: module }]\n          - all:\n              - regex: \"^#.*(Copyright|SPDX-License-Identifier)\"\n              - inside: { kind: module }\n              - not: { follows: { not: { kind: comment }, stopBy: end } }\n    - kind: expression_statement\n      has: { any: [kind: string, kind: concatenated_string] }\n"
+}
+priv const CONTRACTS: str = "[importlinter]\nroot_package = app\n\n[importlinter:contract:layers]\nname = Features over client over primitives\ntype = layers\ncontainers = app\nlayers =\n\t(features)\n\t(client)\n\t(primitives)\n\n[importlinter:contract:private-modules]\nname = Inner modules stay inside their parent\ntype = private_modules\n\n[importlinter:contract:root-modules]\nname = Owned folders import no root module\ntype = forbidden\nsource_modules =\n\tapp.features\n\tapp.client\n\tapp.primitives\nforbidden_modules =\n\tapp.registry\n"
+
+@derive(Copy)
+priv enum Gate {
+    Imports,
+    Comments,
+    Lint,
+    Dead,
+    Types,
+}
+
+priv fn command(gate: Gate, contracts: str) -> Vec<str> {
+    match gate {
+        .Imports => [".venv/bin/lint-imports", "--no-cache", "--no-logo", contracts.clone()],
+        .Comments => [".venv/bin/ast-grep", "scan", "--inline-rules", comments(), "--report-style", "short", "src", "tests"],
+        .Lint => [".venv/bin/ruff", "check", "--no-cache", "--output-format", "concise", "."],
+        .Dead => [".venv/bin/vulture", "src", "--min-confidence", "100"],
+        .Types => [".venv/bin/basedpyright", "--pythonpath", ".venv/bin/python", "src", "tests"],
+    }
+}
+
+priv fn naming(dir: str, depth: u64) needs { std.sys.Fs } fails { std.sys.IoError, Refusal } {
+    if depth > 64 {
+        fail Refusal { message: "$dir: reduce nesting to 64 levels." }
+    }
+    for item in std.sys.Fs.list(dir)? {
+        if item.name == "__pycache__" {
+            continue
+        }
+        let path = "$dir/${item.name}"
+        if item.kind == .Symlink {
+            fail Refusal { message: "$path: replace the source symlink with an ordinary file or directory." }
+        }
+        if depth >= 1 && !item.name.starts_with("_") && (item.kind == .Dir || item.name.ends_with(".py")) {
+            fail Refusal { message: "$path is importable past its edge file. Rename it with a leading underscore." }
+        }
+        if item.kind == .Dir {
+            naming(path, depth + 1)?
+        }
+    }
+}
+
+priv fn gates(count: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, Refusal } {
+    let project = read("pyproject.toml")?
+    for required in ["select = [\"ALL\"]", "typeCheckingMode = \"all\"", "[tool.ruff.lint.flake8-tidy-imports.banned-api]"] {
+        if !project.lines().contains(required) {
+            fail Refusal { message: "pyproject.toml narrowed Python checks. Restore $required." }
+        }
+    }
+    if !count {
+        for dir in [FEATURES, "src/app/client", "src/app/primitives"] {
+            naming(dir, 0)?
+        }
+        registry(true)?
+        let _ = success(".", [".venv/bin/ruff", "format", "--check", "--no-cache", "."])?
+        if std.sys.Fs.exists("budget.txt")? {
+            return
+        }
+    }
+    let temp = std.r#test.TempDir.with_prefix("dunst-imports-")?
+    defer { temp.close_quiet() }
+    let path = temp.join(".importlinter")?
+    std.sys.write_text(path, CONTRACTS)?
+    let counts = Map.new<str, u64>()
+    let diagnostics: str = ""
+    for gate in [Gate.Imports, Gate.Comments, Gate.Lint, Gate.Dead, Gate.Types] {
+        let argv = command(gate, path)
+        if count && gate is .Types {
+            argv.push("--outputjson")
+        }
+        let done = invoke(".", argv)?
+        if !count && done.code != 0 {
+            diagnostics.push("${argv[0]} failed:\n${done.output}\n")
+        }
+        if count && done.code != 0 {
+            record(gate, done, mut counts)?
+        }
+    }
+    if !diagnostics.is_empty() {
+        fail Refusal { message: "${diagnostics}Fix the Python gates using CODING_STANDARDS.md." }
+    }
+    if count {
+        report(counts)?
+    }
+}

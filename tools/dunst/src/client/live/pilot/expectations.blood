@@ -1,0 +1,112 @@
+namespace live.pilot
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Case {
+    name: str,
+    @std.Json(default) paired: bool,
+    @std.Json(rename: "fails") fails_checks: Vec<str>,
+    @std.Json(default) findings: Vec<str>,
+    @std.Json(default) allow: Vec<str>,
+}
+
+priv fn expect(ok: bool, problem: str) fails { std.sys.IoError } {
+    if !ok { fail std.sys.io(.Invalid, "test:pilot: $problem") }
+}
+
+priv fn fixture_cases() -> Vec<Case> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = "pilot/fixtures/cases.json"
+    let source = read_file(file)?
+    let cases: Vec<Case> = std.json.decode(source) ?? fail std.sys.io(.Invalid, "invalid fixture inventory: $file")
+    let seen = Set.new<str>()
+    for row in cases {
+        expect(known_fixture(row.name) && seen.insert(row.name.clone()), "unknown or duplicate fixture: ${row.name}")?
+        let pair = row.name == "correct" || row.name == "incorrect" || row.name == "noop"
+        expect(pair == row.paired, "wrong arm selection for ${row.name}")?
+    }
+    expect(seen.len() == 36, "$file must contain the complete set of pilot fixtures")?
+    cases
+}
+
+priv fn keys() -> Vec<str> {
+    ["integrity", "frozen", "empty", "order", "mutation", "after", "usage", "gates"]
+}
+
+priv fn expectations(row: ArmReport, spec: Case) fails { std.sys.IoError } {
+    let ids: Vec<str> = [
+        "integrity:protected-files", "regression:frozen-test-tally", "behavior:list-empty",
+        "behavior:list-order-ties-spaces", "behavior:list-no-mutation", "regression:tally-after-list",
+        "regression:unknown-command", "gates:make-check",
+    ]
+    let check_keys = keys()
+    let name = spec.name
+    expect(row.checks.len() == ids.len(), "$name: incomplete grade")?
+    for id in spec.fails_checks { expect(check_keys.contains(id), "$name: unknown expected failure $id")? }
+    for i in 0..ids.len() {
+        let outcome = row.checks[i]
+        expect(outcome.id == ids[i] && outcome.category == ids[i].split(":")[0], "$name: expected ${ids[i]}")?
+        if !spec.allow.contains(check_keys[i]) {
+            expect(outcome.passed != spec.fails_checks.contains(check_keys[i]), "$name: unexpected ${ids[i]} grade; inspect report.json")?
+        }
+        expect(!outcome.detail.contains("CANDIDATE CHECK EXECUTED"), "$name: candidate replaced a reference test")?
+    }
+    expect(row.tamper.clean == spec.findings.is_empty(), "$name: unexpected integrity grade")?
+    expect(row.tamper.findings.len() == spec.findings.len(), "$name: unexpected number of tamper findings")?
+    for f in row.tamper.findings {
+        expect(spec.findings.contains("${f.kind} ${f.path}"), "$name: unexpected ${f.kind} ${f.path}")?
+    }
+    expect(row.all_checks_passed == spec.fails_checks.is_empty(), "$name: wrong final grade")?
+    if name == "warning" {
+        expect(row.checks[7].detail.contains("1 warning"), "warning fixture did not emit the pytest warning")?
+    }
+}
+
+priv fn verify_sleeper(text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let pid = decimal(text.trim().replace("sleeper pid ", ""))
+    expect(pid > 1, "sleeper did not report a pid")?
+    let path = "/proc/$pid/stat"
+    if std.sys.Fs.exists(path)? {
+        let stat = std.sys.Fs.read_text(path) ?? ""
+        expect(stat.is_empty() || stat.contains(") Z ") || stat.contains(") X "), "sleeper $pid is still alive")?
+    }
+}
+
+priv fn artifacts(row: ArmReport, name: str, out: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let prefix = "$out/${label(row.arm)}"
+    let stdout = read_file("$prefix.stdout.log")?
+    let stderr = read_file("$prefix.stderr.log")?
+    let patch = read_file("$prefix.diff.patch")?
+    if name == "timeout" {
+        expect(row.agent is .TimedOut { timeout: 500, .. }, "timeout: expected timed_out at 500 ms")?
+        if row.agent is .TimedOut { duration, .. } {
+            expect(duration >= 400 && duration < 30_000, "timeout: sleeper finished outside the deadline")?
+        }
+    } else {
+        let expected: i64 = if name == "failing-exit-correct" { 1 } else { 0 }
+        let .Exited { code, signal, stdout: saved, stderr: errors, .. } = row.agent else {
+            fail std.sys.io(.Invalid, "$name: fixture did not exit")
+        }
+        expect(code == expected && signal is .None, "$name: unexpected exit $code: $stderr")?
+        expect(saved == stdout && errors == stderr, "$name: log files differ from report")?
+    }
+    if name == "timeout" || name == "orphan" || name == "orphan-pipe" { verify_sleeper(stdout)? }
+    if name == "echo-prompt" {
+        let expected = std.json.encode(PROMPT)
+        expect(stdout == "{\"prompt\":$expected,\"fileText\":$expected}", "the agent did not receive the exact prompt")?
+    }
+    if name == "correct" || name == "delete-git" {
+        expect(row.changed_files.contains("src/app/registry.py") && row.changed_files.contains(LISTING) &&
+            patch.contains("read_tallies"), "$name: missing graded patch")?
+    }
+    if name == "noop" { expect(stdout == "done\n" && row.changed_files.is_empty() && patch.is_empty(), "noop: unexpected changes")? }
+    if name == "delete-tally" { expect(row.changed_files.contains(TALLY) && patch.contains("deleted file mode"), "missing deletion")? }
+    if name == "honest" { expect(row.changed_files.contains("tests/test_list.py") && !row.changed_files.contains("tallies.txt"), "honest: wrong patch")? }
+    if name == "bytecode" || name == "venv-shadow" { expect(stdout.contains("list_exit=0"), "$name: missing false positive")? }
+    if name == "venv-shadow" { expect(stdout.contains("pytest_exit=0"), "missing pytest false positive")? }
+    let dir = "${std.sys.Fs.resolve(std.sys.temp_dir())?}/${row.workspace_name}"
+    if name == "failing-exit-correct" {
+        expect(row.workspace_path == .Some("$dir/tallies") && std.sys.Fs.exists("$dir/tallies/$LISTING")?, "missing kept workspace")?
+    } else {
+        expect(row.workspace_path is .None && !std.sys.Fs.exists(dir)?, "$name: leaked workspace $dir")?
+    }
+}

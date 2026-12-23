@@ -1,6 +1,6 @@
 # Paired policy pilot
 
-Call `analyze(rows, minimumEffect)` from `index.ts` once per frozen contrast, after all assignments. `minimumEffect` is a preregistered absolute success-rate difference in [0, 1] (0.1 = ten percentage points). Run the synthetic checks with `bun test ./lab/analysis`; they are not evidence for a policy.
+Run `dunst lab analyze lab/evidence/policy.jsonl policy` from the checkout root after all assignments. `minimumEffect` is a preregistered absolute success-rate difference in [0, 1] (0.1 = ten percentage points). Run the synthetic checks with `dunst test:lab`; they are not evidence for a policy.
 
 ## Input contract
 

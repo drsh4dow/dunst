@@ -7,7 +7,7 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 - **Principle.** Why a family of rules exists.
 - **Portable invariant.** Guarantee every implementation enforces.
 - **Current testable policy.** Default revisable by architecture decision or paired trial.
-- **Implementation binding.** Stack-specific tools, configs and scripts enforcing the rules.
+- **Implementation binding.** Compiled Blood checks and pinned target tools enforcing the rules.
 - **Adoption.** Setup or migration without a runtime dependency on an agent orchestrator.
 
 ## Architectural nouns
@@ -17,12 +17,12 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 - **Contract.** `shared/`: types, schemas and [API declarations](SPECIFICATION.md#layout-map-and-allowed-imports) shared across runtimes. Imports no runtime. Absent with one runtime.
 - **Entry file.** Runtime startup code wiring registry and clients.
 - **Feature.** Unit of product work in `features/<name>/`.
-- **Reserved file.** Discovery point identified by filename (`route.ts`, `_command.py`, `mod.rs`).
+- **Reserved file.** Discovery point identified by filename (`command.blood`, `route.ts`, `_command.py`, `mod.rs`).
 - **Registry.** Feature list generated from reserved files, never hand-edited.
 - **Client.** Sole writer or external adapter exposing named functions from `client/<name>/`.
 - **Durable value.** State surviving the process: file, row, setting or external record.
 - **Primitives.** Stateless code in `primitives/`, independent of features and external systems. Imports only its own files.
-- **Edge file.** A folder's only import target for outside callers, at any depth, even for types (`index.ts`, `__init__.py`, `mod.rs`).
+- **Edge file.** A folder's only import target for outside callers, at any depth, even for types (`edge.blood`, `index.ts`, `__init__.py`, `mod.rs`).
 - **Inner module.** Private file or nested concept inside a feature, client or `primitives/`. Nested concepts have edges too.
 
 ## Module design and structural signals
@@ -59,12 +59,12 @@ Use these terms in docs, kits and gate messages. See the [specification](SPECIFI
 - **Nuanced API.** Easily misused operation, e.g. writing without coordinating readers.
 - **Ban.** Mechanical rejection of every spelling of a nuanced API outside its owner.
 - **Ban owner.** Sole file or folder in `client/` or `primitives/` allowed to use the API and expose its safe wrapper.
-- **Suppression.** Bypass without a fix or valid exception, e.g. inline disable or `Bun.env` for banned `process.env`.
+- **Suppression.** Bypass without a fix or valid exception, e.g. inline disable or an alias for banned `process.env`.
 - **Exception.** Override for one file or folder with reason, architecture approval and expiry.
-- **Expiry date.** `until YYYY-MM-DD`, by default at most 90 days ahead. Enforced by `expiry.sh`.
+- **Expiry date.** `until YYYY-MM-DD`, by default at most 90 days ahead. Enforced by `dunst gates`.
 - **Baseline.** Committed migration count per file and rule. Only decreases; delete at zero.
-- **Budget script.** Local `record`, `check` and `finish` tool when native baselines are unavailable.
-- **Behavior pin.** CLI, HTTP or file snapshot compared byte for byte by `scripts/pin.ts` across refactors.
+- **Budget.** A migration allowance that `dunst budget record` can lower but never raise.
+- **Behavior pin.** CLI, HTTP or file snapshot compared byte for byte by `dunst pin compare` across refactors.
 
 ## Evaluation and experimentation
 

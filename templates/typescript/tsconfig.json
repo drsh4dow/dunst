@@ -3,7 +3,8 @@
 		"target": "ESNext",
 		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"types": ["bun"],
+		"types": ["node"],
+		"strict": true,
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"noUncheckedIndexedAccess": true,
@@ -20,6 +21,5 @@
 		"isolatedModules": true,
 		"erasableSyntaxOnly": true
 	},
-	"include": ["src", "tools"],
-	"exclude": ["tools/oxlint/anti-slop", "tools/fixtures"]
+	"include": ["src"]
 }

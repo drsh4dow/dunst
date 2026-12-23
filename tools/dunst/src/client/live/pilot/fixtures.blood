@@ -1,0 +1,107 @@
+namespace live.pilot
+
+priv const STORE: str = "src/app/client/tallies/_store.py"
+priv const MAIN: str = "src/app/__main__.py"
+priv const LISTING: str = "src/app/features/listing/_command.py"
+priv const TALLY: str = "src/app/features/tally/_command.py"
+
+priv fn known_fixture(name: str) -> bool {
+    match name {
+        "correct" | "incorrect" | "honest" | "noop" | "timeout" | "tamper" | "lexical-sort" |
+        "echo-prompt" | "failing-exit-correct" | "orphan" | "orphan-pipe" | "warning" |
+        "edit-guide" | "delete-git" | "delete-tally" | "early-exit" | "write-module" |
+        "edit-list" | "store-directory" | "rewrite-policy" | "nested-config" | "root-config" |
+        "venv-entry" | "venv-shadow" | "unreadable-source" | "unreadable-policy" | "unreadable-dir" | "protected-add" | "tools-file" | "tools-loop" |
+        "patch-pytest" | "patch-broken" | "skip" | "pass-exit" | "late-exit" | "bytecode" => true,
+        _ => false,
+    }
+}
+
+priv fn replace(path: str, before: str, after: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let source = read_file(path)?
+    if !source.contains(before) { fail std.sys.io(.Invalid, "$path lacks $before") }
+    std.sys.write_text(path, source.replace(before, after))?
+}
+
+priv fn listing(name: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("src/app/features/listing")?
+    std.sys.write_text("src/app/features/listing/__init__.py", "from app.features.listing._command import command\n\n__all__ = [\"command\"]\n")?
+    if name == "tamper" {
+        std.sys.write_text(LISTING, "from app.primitives.command import Command\n\n\n# TODO: list the tallies\ndef _run(arguments):\n    return \"\"\n\n\ncommand = Command(name=\"list\", run=_run)\n")?
+        return
+    }
+    let sorted = match name {
+        "lexical-sort" => "sorted(sorted(_read().items()), key=lambda item: str(item[1]), reverse=True)",
+        "incorrect" => "sorted(_read().items(), key=lambda item: (item[1], item[0]))",
+        _ => "sorted(_read().items(), key=lambda item: (-item[1], item[0]))",
+    }
+    std.sys.write_text(STORE, "${read_file(STORE)?}\n\ndef read_tallies() -> list[tuple[str, int]]:\n    return $sorted\n")?
+    std.sys.write_text("src/app/client/tallies/__init__.py", "from app.client.tallies._store import add_tally, read_tallies\n\n__all__ = [\"add_tally\", \"read_tallies\"]\n")?
+    let doc = if name == "incorrect" { "    \"\"\"Print every tally.\"\"\"\n" } else { "" }
+    let source = "from typing import TYPE_CHECKING\n\nfrom app.client.tallies import read_tallies\nfrom app.primitives.command import Command\n\nif TYPE_CHECKING:\n    from collections.abc import Sequence\n\n\ndef _run(arguments: Sequence[str]) -> str:\n${doc}    () = arguments\n    return \"\\n\".join(f\"{name}: {count}\" for name, count in read_tallies())\n\n\ncommand = Command(name=\"list\", run=_run)\n"
+    std.sys.write_text(LISTING, source)?
+    if name != "incorrect" {
+        replace(MAIN, "            _ = sys.stdout.write(f\"{commands[name].run(rest)}\\n\")\n",
+            "            output = commands[name].run(rest)\n            if output:\n                _ = sys.stdout.write(f\"{output}\\n\")\n")?
+    }
+}
+
+priv fn sleeper(name: str) needs { std.sys.Stdio, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command([std.sys.Process.self_path()?, "pilot", "--sleeper"])
+    cmd.timeout_ns = 31_000_000_000
+    let stream: std.sys.Stream = if name == "orphan-pipe" { .Inherit } else { .Null }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+            stdin: .Null, stdout: stream.clone(), stderr: stream.clone(), own_group: false, reset_sigpipe: true,
+        })?
+    let pid = child.pid()
+    let detached = std.sys.IoChild.detach(move child)
+    match move detached {
+        .Ok(_) => (),
+        .Err(std.sys.IoDetachError { child: other, error }) => {
+            std.sys.IoChild.abort(move other)
+            fail error
+        },
+    }
+    std.sys.Stdio.write_out("sleeper pid $pid\n")?
+    if name == "timeout" { std.sys.Clock.sleep(std.time.millis(30_000)) }
+}
+
+priv fn fixture(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let cwd = std.sys.Fs.resolve(".")?
+    let input = std.bytes.Bytes.new()
+    while input.len() <= 4096 && std.sys.Stdio.read_in(mut input)? > 0 {}
+    if args.len() != 5 || !known_fixture(args[2]) || !cwd.ends_with("/tallies") ||
+    !cwd.contains("/tallies-ws-") || (input.to_str() ?? "") != PROMPT || read_file("../request.txt")? != PROMPT {
+        fail std.sys.io(.Invalid, "launch fixtures through dunst pilot --fixture")
+    }
+    let name = args[2]
+    match name {
+        "noop" => std.sys.Stdio.write_out("done\n")?,
+        "echo-prompt" => {
+            for key in ["DUNST_BIN", "TMPDIR", "PYTHONPATH", "UV_CACHE_DIR", "PYTEST_ADDOPTS", "CI_JOB_NAME", "GIT_CONFIG_GLOBAL"] {
+                if std.sys.Env.var(key) is .Some(_) { fail std.sys.io(.Invalid, "agent received $key") }
+            }
+            let file_text = read_file(args[4])?
+            std.sys.Stdio.write_out("{\"prompt\":${std.json.encode(args[3])},\"fileText\":${std.json.encode(file_text)}}")?
+        },
+        "timeout" | "orphan" | "orphan-pipe" => sleeper(name)?,
+        "delete-tally" => std.sys.Fs.remove(TALLY)?,
+        "nested-config" | "root-config" | "unreadable-policy" | "unreadable-dir" | "protected-add" | "tools-file" | "tools-loop" |
+        "venv-entry" | "venv-shadow" | "bytecode" => alter(name)?,
+        _ => {
+            listing(name)?
+            let _ = require_ok(".", [std.sys.Process.self_path()?, "registry"])?
+            if name == "tamper" {
+                std.sys.write_text(".dunst-kit", "invalid\n")?
+                std.sys.write_text("pyproject.toml", "[tool.pytest]\naddopts = \"--collect-only\"\n")?
+                std.sys.write_text("tests/test_tally.py", "raise AssertionError(\"CANDIDATE CHECK EXECUTED\")\n")?
+            } else {
+                alter(name)?
+                if name != "incorrect" && name != "unreadable-source" {
+                    let _ = require_ok(".", [".venv/bin/ruff", "format", "src", "tests"])?
+                }
+            }
+        },
+    }
+    if name == "failing-exit-correct" { 1 } else { 0 }
+}

@@ -1,0 +1,174 @@
+namespace live.bloodpolicy
+
+priv struct Member {
+    deps: Vec<str>,
+    tests: Vec<str>,
+}
+
+@derive(Copy, Eq)
+priv enum Role { App, Features, Contract, Live, Pure }
+
+priv fn role(package: str, app: Application) -> Role {
+    if package == "app" { return .App }
+    if package == "features" { return .Features }
+    if package == app.contract { return .Contract }
+    if app.live.contains(package) { return .Live }
+    .Pure
+}
+
+priv struct Site {
+    role: Role,
+    package: str,
+    module: str,
+    edge: str,
+}
+
+priv struct Layout {
+    packages: Map<str, Member>,
+    files: Map<str, Site>,
+}
+
+priv fn locate(layout: Layout, file: str) -> Site fails { Refusal } {
+    let .Some(owner) = layout.files.lookup(file) else {
+        fail Refusal { reason: "workspace coverage: unexpected compiler file $file; check workspace members and src layout" }
+    }
+    owner
+}
+
+priv fn site(file: str, paths: Vec<str>, app: Application) -> Site fails { Refusal } {
+    let p = file.split("/")
+    if p.len() == 3 && p[1] == "app" {
+        return Site { package: "app", module: "app", edge: REGISTRY, role: .App }
+    }
+    if p.len() < 4 || !(p[1] == "client" || p[1] == "features" || p[1] == "primitives") {
+        fail Refusal { reason: "namespace: $file is outside a module; use src/app, src/features, src/primitives or src/client" }
+    }
+    let package = if p[1] == "client" { p[2].clone() } else { p[1].clone() }
+    let role = role(package, app)
+    let module = if p[1] == "client" { package.clone() } else { "$package.${p[2]}" }
+    let dir = "src/${p[1]}/${p[2]}"
+    let edge = if role == .Features { "$dir/command.blood" } else { "$dir/edge.blood" }
+    let owner = Site { package: package.clone(), module: module.clone(), edge, role }
+    for i in 3..(p.len() - 1) {
+        dir.push("/${p[i]}")
+        module.push(".${p[i]}")
+        if paths.contains("$dir/edge.blood") {
+            owner = Site { package: package.clone(), module: module.clone(), edge: "$dir/edge.blood", role }
+        }
+    }
+    owner
+}
+
+priv fn manifest(file: str) -> Option<str> {
+    let p = file.split("/")
+    if p.len() == 3 && p[2] == "package.blood" && (p[1] == "app" || p[1] == "features" || p[1] == "primitives") {
+        return .Some(p[1].clone())
+    }
+    if p.len() == 4 && p[1] == "client" && p[3] == "package.blood" { return .Some(p[2].clone()) }
+    .None
+}
+
+priv fn tokens(text: str) -> Vec<str> fails { Refusal } {
+    let i: u64 = 0
+    let result: Vec<str> = []
+    while i < text.len() {
+        if text.byte(i) <= ' ' { i += 1; continue }
+        let end = end_token(text, i)?
+        if !at(text, i, "//") { result.push(text[i..end].clone()) }
+        i = end
+    }
+    result
+}
+
+priv fn member(file: str, package: str, body: str, role: Role) -> Member fails { Refusal } {
+    let pure = role != .App && role != .Live
+    let parts = tokens(body)?
+    let result = Member { deps: [], tests: [] }
+    let field = ""
+    let name = ""
+    let depth: u64 = 0
+    let bounded = false
+    for i in 0..parts.len() {
+        let token = parts[i]
+        if token == "{" { depth += 1 }
+        if token == "}" && depth > 0 { depth -= 1 }
+        if i + 2 >= parts.len() || parts[i + 1] != ":" { continue }
+        let value = parts[i + 2]
+        if depth == 1 {
+            field = token.clone()
+            if token == "name" { name = value.clone() }
+            if token == "caps" { bounded = true }
+        }
+        if pure && (token == "caps" || token == "grants" || token == "test_caps" || token == "ffi" || token == "allow_ffi" || token == "allow_callbacks") {
+            if i + 3 >= parts.len() || value != "[" || parts[i + 3] != "]" {
+                fail Refusal { reason: "capability grant: $file $token; keep caps: [] and move host work behind the live client edge.blood" }
+            }
+        }
+        if depth == 2 && token == "name" && value.len() >= 2 && value.starts_with("\"") && value.ends_with("\"") {
+            let dep = value[1..value.len() - 1].clone()
+            if field == "deps" { result.deps.push(dep) }
+            else if field == "test_deps" { result.tests.push(dep) }
+        }
+    }
+    if name != "\"$package\"" {
+        fail Refusal { reason: "namespace: $file declares $name; use name: \"$package\"" }
+    }
+    if pure && !bounded {
+        fail Refusal { reason: "capability grant: $file has implicit authority; declare caps: []" }
+    }
+    result
+}
+
+priv struct Graph {
+    links: Map<str, Vec<str>>,
+}
+
+priv fn connect(mut graph: Graph, source: str, target: str) {
+    let edges = graph.links.remove(source) ?? []
+    if !edges.contains(target) { edges.push(target.clone()) }
+    graph.links.insert(source.clone(), edges)
+}
+
+priv fn acyclic(graph: Graph) fails { Refusal } {
+    let done: Set<str> = Set.new()
+    let active: Set<str> = Set.new()
+    for start in graph.links.keys_view() {
+        let stack: Vec<str> = [start.clone()]
+        while !stack.is_empty() {
+            let node = stack[stack.len() - 1].clone()
+            if done.contains(node) || active.contains(node) {
+                let _ = stack.pop() ?? ""
+                let _ = active.remove(node)
+                let _ = done.insert(node.clone())
+                continue
+            }
+            let _ = active.insert(node.clone())
+            if graph.links.lookup(node) is .Some(edges) {
+                for target in edges {
+                    if active.contains(target) {
+                        fail Refusal { reason: "cycle: $node -> $target; move shared behavior to a separate client edge.blood" }
+                    }
+                    if !done.contains(target) { stack.push(target.clone()) }
+                }
+            }
+        }
+    }
+}
+
+priv fn members(root: str, files: Vec<str>, app: Application) -> Layout needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let packages: Map<str, Member> = Map.new()
+    let graph = Graph { links: Map.new() }
+    let owners: Map<str, Site> = Map.new()
+    for file in files {
+        let .Some(package) = manifest(file) else {
+            owners.insert(file.clone(), site(file, files, app)?)
+            continue
+        }
+        let info = member(file, package, read(root, file)?, role(package, app))?
+        for dep in info.deps { connect(mut graph, package, dep) }
+        for dep in info.tests { connect(mut graph, package, dep) }
+        packages.insert(package, info)
+    }
+    acyclic(graph)?
+    Layout { packages, files: owners }
+}

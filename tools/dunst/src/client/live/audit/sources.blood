@@ -1,0 +1,128 @@
+namespace live.audit
+
+priv struct Inventory {
+    target: Set<str>,
+    vendor: Map<str, str>,
+    required: Set<str>,
+}
+
+priv fn inventory(suites: Map<str, Suite>) -> Inventory needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+    let pins = checked("audit/inventory.lock", "33623327780e2745ea5bdce5aeb70cc2ccb30b34")?.lines()
+    let ledger = Inventory { target: Set.new(), vendor: Map.new(), required: Set.new() }
+    for name in [".gitignore", "package.blood", "workspace.blood", "package.lock"] {
+        let _ = ledger.required.insert("tools/dunst/$name")
+    }
+    for i in 0..pins.len() {
+        let id = if i < 10 { "0$i" } else { "$i" }
+        let path = "audit/migration/$id.tsv"
+        for row in checked(path, pins[i])?.lines() {
+            let cols = row.split("\t")
+            if cols.len() != 5 || !suites.contains(cols[4]) {
+                fail Refusal { detail: "$path: unmapped suite or malformed row" }
+            }
+            match cols[0] {
+                "target" => { let _ = ledger.target.insert(cols[2].clone()) },
+                "vendor" => ledger.vendor.insert(cols[2].clone(), cols[1].clone()),
+                "command" => continue,
+                "port" | "case" | "ci" => (),
+                _ => fail Refusal { detail: "$path: unclassified inventory role" },
+            }
+            let _ = ledger.required.insert(cols[3].clone())
+        }
+    }
+    ledger
+}
+
+priv fn file(path: str, ledger: Inventory) needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+    let stat = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => fail Refusal { detail: "$path: missing Git-visible source" } }
+    if stat.kind != .File || (stat.mode & 73) != 0 {
+        fail Refusal { detail: "$path: unclassified executable, link or special file" }
+    }
+    if ledger.vendor.lookup(path) is .Some(pin) {
+        let _ = checked(path, pin)?
+        return
+    }
+    let name = basename(path)
+    if oneOf(name, ["bun.lock", "bun.lockb", "bunfig.toml", "turbo.json", "turbo.jsonc"]) {
+        fail Refusal { detail: "$path: obsolete runtime configuration" }
+    }
+    if path.ends_with(".blood") { return }
+    if path == "lab/corpus/withheld/index.ts" {
+        let _ = checked(path, "dda77111f3f6cbb030e07bb53505c7206d190117")?
+        return
+    }
+    if path == "lab/evidence/revisions.json" {
+        let _ = checked(path, "875a2a479d2777f32c3eea6dfa03c912ad38ed26")?
+        return
+    }
+    if path == "examples/alchemy/test/Invalid.ts.fixture" || path == "skills/dunstify/framework/examples/alchemy/test/Invalid.ts.fixture" {
+        let _ = read(path)?
+        return
+    }
+    let raw = read(path)?
+    let crate_attribute = ledger.target.contains(path) && path.ends_with(".rs") && raw.starts_with("#![")
+    if (raw.starts_with("#!") && !crate_attribute) || raw.contains("\0") { fail Refusal { detail: "$path: hidden executable or binary data" } }
+    if path.starts_with(".github/workflows/") || path.ends_with("/action.yml") || path.ends_with("/action.yaml") {
+        workflow(path, raw)?
+    } else if ledger.target.contains(path) {
+        if obsolete(raw) || raw.contains("DUNST_BIN") || raw.contains("dunst check:cold") ||
+        raw.contains("dunst gates") || raw.contains("dunst test:") {
+            fail Refusal { detail: "$path: interpreted target contains a legacy runtime or tool invocation" }
+        }
+    } else if !dataFile(path) {
+        fail Refusal { detail: "$path: unclassified source" }
+    } else if name.ends_with(".json") || name.ends_with(".toml") || name.ends_with(".lock") ||
+    name.ends_with(".yml") || name.ends_with(".yaml") || name.ends_with(".md") {
+        dependency(path, raw)?
+    }
+}
+
+priv fn mirrors(path: str, files: Set<str>) needs { std.sys.Fs } fails { Refusal } {
+    if path.starts_with("skills/") {
+        let parts = path.split("/framework/")
+        if parts.len() == 1 { return }
+        if parts.len() != 2 { fail Refusal { detail: "$path: recursive framework copy" } }
+        let src = parts[1]
+        if src == "VERSION" { return }
+        if !files.contains(src) || (!src.ends_with(".md") && read(src)? != read(path)?) {
+            fail Refusal { detail: "$path: stale or unexpected generated copy" }
+        }
+    } else {
+        let cli = path.starts_with("tools/dunst/src/") || path == "tools/dunst/package.lock" || path == "tools/dunst/package.blood" || path == "tools/dunst/.gitignore" || path == "tools/dunst/workspace.blood"
+        let sample = path.starts_with("templates/") || (path.starts_with("examples/alchemy/") && !path.starts_with("examples/alchemy/tools/dunst/"))
+        for skill in ["dunst", "dunstify"] {
+            if !cli && !(sample && skill == "dunstify") { continue }
+            let copy = "skills/$skill/framework/$path"
+            if !files.contains(copy) { fail Refusal { detail: "$copy: missing generated copy" } }
+        }
+    }
+}
+
+priv fn sources(suites: Map<str, Suite>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Refusal } {
+    let ledger = inventory(suites)?
+    let issues: u64 = 0
+    let paths = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?
+    let deleted: Set<str> = Set.new()
+    for name in git(["ls-files", "-z", "--deleted"])?.split("\0") { let _ = deleted.insert(name.clone()) }
+    let files: Set<str> = Set.new()
+    for path in paths.split("\0") {
+        if path.is_empty() || deleted.contains(path) { continue }
+        if path.contains("\n") || path.contains("\t") || files.len() >= 50000 || !files.insert(path.clone()) {
+            fail Refusal { detail: "ambiguous Git inventory or more than 50000 entries" }
+        }
+        file(path, ledger) catch {
+            Refusal { detail } => {
+                std.sys.Stdio.eprintln("audit: $detail")
+                issues += 1
+            },
+        }
+    }
+    for dest in ledger.required.items_view() {
+        if !files.contains(dest) {
+            std.sys.Stdio.eprintln("audit: $dest: missing replacement from the migration inventory")
+            issues += 1
+        }
+    }
+    if issues != 0 { fail Refusal { detail: "$issues source or migration issues" } }
+    for path in files.items_view() { mirrors(path, files)? }
+}

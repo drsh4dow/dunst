@@ -1,0 +1,24 @@
+namespace live.distribution
+
+@derive(Copy, Eq, Hash)
+priv enum Phase { Staging, Complete, Verified, Published, Failed }
+
+@derive(Copy, Eq, Show)
+priv enum Event { Finish, Verify, Reject, Publish }
+
+priv fn advance(phase: Phase, event: Event) -> Option<Phase> {
+    match phase {
+        .Staging => match event {
+            .Finish => .Some(.Complete),
+            .Reject => .Some(.Failed),
+            _ => .None,
+        },
+        .Complete => match event {
+            .Verify => .Some(.Verified),
+            .Reject => .Some(.Failed),
+            _ => .None,
+        },
+        .Verified if event == .Publish => .Some(.Published),
+        _ => .None,
+    }
+}

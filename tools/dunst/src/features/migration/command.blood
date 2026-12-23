@@ -1,0 +1,8 @@
+namespace features.migration
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+    if !(args[0] == "survey" || args[0] == "measure" || args[0] == "pin") {
+        fail operations.Invalid { reason: "invalid migration command: ${args[0]}" }
+    }
+    operations.Commands.execute(.Migration(args.clone()))
+}

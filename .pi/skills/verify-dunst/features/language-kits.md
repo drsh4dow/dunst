@@ -1,65 +1,32 @@
-# Language kits
+# Verify distribution and language kits
 
-Install each kit twice in a disposable Git repo. Run conformance against sample apps, gate fixtures, budget baselines and collision proofs.
+## Distribution
 
-## Sub-features
+1. Run `dunst build:skills` twice. Compare both bundles byte for byte. Run `dunst build:skills --check`. In separate copies, change a generated file, the reviewed digest, or the expected CLI version. Require `dunst test:scripts` to detect each mismatch.
+2. Follow [offline install](../../../../DISTRIBUTION.md#install-or-verify-a-snapshot). Race two calls to the same cache and pin. Require one complete verified tree. Check cache hits against changed bytes, changed modes, unsafe paths, and missing objects. The publication mutant must fail before verification.
+3. Exercise the [rollback fixture](../../../../DISTRIBUTION.md#upgrade-and-roll-back-deliberately) in `dunst test:scripts`. Require the local edit to survive both directions and the rebuilt source, lock, registry, policy, and executable to pass the restored cold check.
 
-- `kit-validation`: reject invalid inputs.
-- `kit-install-idempotent`: copy or merge only on first install.
-- `kit-conformance-ts`: TypeScript exemptions and oxlint collisions.
-- `kit-conformance-python`: `make check`, Ruff and ast-grep collisions.
-- `kit-conformance-rust`: `just check`, Clippy and ast-grep collisions.
+## Apply and disconnect
 
-## How to get to it (user POV)
+Use [the sample commands](../../../../DISTRIBUTION.md#apply-a-kit). For each of a checkout, verified snapshot, and standalone dunstify framework, use four distinct empty Git roots:
 
-`bun scripts/kit.ts <language> <repo>` and `bun run test:kits` (or a single suite below).
-
-## Driving it with the CLI
-
-Preconditions: [Doctor and capture](../SKILL.md). Use copies, never edit the fixtures.
-
-```sh
-out="$EVIDENCE_DIR/language-kits"
-mkdir -p "$out" "$SCRATCH_DIR/not-a-repo"
+```text
+dunst kit apply <shop-root> --language blood --sample
+dunst kit apply <links-root> --language typescript --sample
+dunst kit apply <tallies-root> --language python --sample
+dunst kit apply <notes-root> --language rust --sample
 ```
 
-**Validation.** Expect stderr to include `missing an argument`, `no kit for bogus` and `is not the root of a git repo`, respectively.
+Disconnect the distribution, bootstrap each local CLI offline, regenerate and cold-check, and run each smoke test. Restore the distribution. Repeat each apply over an edited sample and compare the edit byte for byte.
 
-```sh
-capture missing 2 bun scripts/kit.ts
-capture bogus 2 bun scripts/kit.ts bogus "$SCRATCH_DIR/not-a-repo"
-capture nogit 2 bun scripts/kit.ts python "$SCRATCH_DIR/not-a-repo"
-```
+Run `dunst kit apply <empty-root>` with no language. Try a conflicting language, a subdirectory instead of a Git root, and a destination link outside the root separately. Each must exit nonzero without changing either location.
 
-**Install twice.**
+## Kit policies
 
-```sh
-for lang in typescript python rust; do
-	repo="$SCRATCH_DIR/$lang"
-	cp -a "templates/fixtures/$lang/sample" "$repo" && git -C "$repo" init -q || break
-	capture "install-$lang-1" 0 bun scripts/kit.ts "$lang" "$repo" || break
-	capture "install-$lang-2" 0 bun scripts/kit.ts "$lang" "$repo" || break
-done
-```
+Run `dunst test:kits`. Require the positive controls and targeted failures for stale registries, private imports, aliases of banned APIs, escaped handles, and inline suppressions. Match native discovery, format, strict types, lint, parser, and collision coverage. Include Python dead code and Rust dependency checks.
 
-Check `tools/{file-size,width,expiry,markdown}.sh` in each repo. Expect these first-run lines:
+Run [the inventory checks](../../../../adoption/blood.md#check-the-owner) and [boundary negatives](../../../../adoption/blood.md#gates). For [budgets](../../../../adoption/gates.md#the-baseline), confirm rejection of increases and unrecorded decreases. Require a replayable increase mutant and restoration of raw gates at zero.
 
-- TypeScript: `merged package.json`, `kept src/registry.ts: bun tools/registry.ts writes it`.
-- Python: `copied pyproject.toml`, `kept src/app/registry.py: uv run python tools/registry.py writes it`.
-- Rust: `kept src/features/mod.rs: cargo run --quiet --package xtask --bin registry writes it`.
+## Standalone Alchemy
 
-No second run prints `copied ` or `merged `.
-
-**Conformance.** Require Node for TypeScript, `uv` and Make for Python, `just`, `rustc`, `cargo`, `cargo-deny` and `cargo-machete` for Rust. Expect `0 fail` for both the kit and collision tests in each suite.
-
-```sh
-capture conformance-ts 0 bun run test:kits:ts
-capture conformance-py 0 bun run test:kits:python
-capture conformance-rs 0 bun run test:kits:rust
-```
-
-## Gotchas
-
-- Fill `<fill-*>` placeholders before running an installed kit's own check.
-- Use a private `$TMPDIR` per worker. Rust installs ast-grep in the application and builds under its local `target/`.
-- Run `sh tools/prepare.sh` after filling each sample. Prime dependency stores and the advisory database before testing `--offline` in linked worktrees. Report blocked suites rather than weakening checks.
+Follow [the standalone recipe](../../../../adoption/alchemy.md#run-the-reference) without cloud credentials. Match the cold receipts to browser, interaction, domain, and server tests. Inspect the race for one committed unit, the retry result, and both stock rules. Require the type-only leak to fail specifically at `web-through-api`.

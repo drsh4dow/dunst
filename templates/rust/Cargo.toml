@@ -8,7 +8,7 @@ publish = false
 workspace = true
 
 [workspace]
-members = [".", "xtask"]
+members = ["."]
 
 [workspace.lints.rust]
 missing_docs = "allow" # collides with the comment check

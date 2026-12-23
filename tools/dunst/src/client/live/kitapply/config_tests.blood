@@ -1,0 +1,11 @@
+namespace live.kitapply
+
+test "adoption preserves production dependency pins and refuses conflicts" {
+    let sample = r#"{"dependencies":{"zod":"4"}}"#
+    let kit = r#"{"devDependencies":{"zod":"4","typescript":"7"}}"#
+    let .Some(text) = merged_config("package.json", sample, kit) else { assert false; return }
+    let value = std.json.Value.parse(text)?
+    assert value.get("dependencies")?.get("zod")?.as_str() == .Some("4")
+    assert value.get("devDependencies")?.len() == 1
+    assert merged_config("package.json", sample, kit.replace("4", "5")) is .None
+}

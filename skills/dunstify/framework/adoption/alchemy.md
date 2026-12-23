@@ -4,16 +4,18 @@ For new TypeScript applications using Effect, propose `alchemy`, `@alchemy.run/d
 
 ## Run the reference
 
-Copy [examples/alchemy](../examples/alchemy/) to scratch. From the copy with Bun 1.5.0 and Node 26:
+Copy examples/alchemy to scratch. Include dotfiles, package locks, and all Domain, Cloudflare, and capnp-es patches. Use the [native CLI](workspace.md), Node 26.15.1 with its built-in test runner, and pnpm 12.30.1. In the standalone copy run:
 
-```sh
-sh tools/prepare.sh
-bun run check
+```text
+dunst prepare
+dunst check:cold
 ```
 
-The [button](../examples/alchemy/packages/web/Reserve.ts) and [scripted buyer](../examples/alchemy/packages/server/Buyer.process.ts) compete for the same item. The [interaction test](../examples/alchemy/test/Reserve.test.ts) clicks the real view over an in-process client. [Server tests](../examples/alchemy/packages/server/Shop.test.ts) race both callers and retry a command. Domain Story checks events and refusals; Verify must prove both stock rules. No browser server, model, credentials or deployment required.
+The [button](../examples/alchemy/packages/web/Reserve.ts) and [scripted buyer](../examples/alchemy/packages/server/Buyer.process.ts) compete for the same item. The [interaction test](../examples/alchemy/test/Reserve.test.ts) clicks the real view over an in-process client. [Server tests](../examples/alchemy/packages/server/Shop.test.ts) race both callers and retry a command. Expect 12 passing TAP tests and no skips, cancellations, or failures. Domain Story checks events and refusals; Verify must prove both stock rules. No browser server, model, credentials or deployment required.
 
-This is a stack probe, not a replacement kit. It pins Alchemy 2.0.0-beta.88, Effect 4.2.1 and TypeScript 7.0.2. Review the [declaration patches](../examples/alchemy/patches/) before adopting: Domain optional success, Cloudflare Worker globals and optional publish, capnp-es array types. On upgrade try without them first. Never silence dependency errors. The graph uses SWC despite the TypeScript 7.0 compiler API warning; [negative tests](../examples/alchemy/test/Boundaries.test.ts) require a type-only leak to fail.
+This is a stack probe, not a replacement kit. It pins Alchemy 2.0.0-beta.88, Effect 4.2.1 and TypeScript 7.0.2. Review the [declaration patches](../examples/alchemy/patches/) before adopting: Domain optional success, Cloudflare Worker globals and optional publish, capnp-es array types. On upgrade try without them first. Never silence dependency errors. The graph uses SWC despite the TypeScript 7.0 compiler API warning; the compiled boundary checks require a type-only leak to fail.
+
+In a disposable copy, add a type-only re-export of `Buyer` from `#server/Buyer.process.ts` in `packages/web/leak.ts`. Require `dunst check:cold` to reject it as `web-through-api`. Restore the clean copy and require success.
 
 ## Map the application
 

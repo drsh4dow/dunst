@@ -1,0 +1,75 @@
+namespace live.audit
+
+priv fn linkedTestControls() fails { Refusal } {
+    let approved: Map<str, Role> = Map.new()
+    approved.insert("/bin/blood", .Blood)
+    approved.insert("/bin/ld.lld", .System)
+    approved.insert("/bin/rust-lld", .System)
+    let expected = Receipt { argv: ["/bin/blood", "test", "--frozen"], code: 0, digest: "" }
+    let dir = "/tmp/.k2-cohort.blood-tmp-21-456"
+    let link = "$dir/.blood-link-dir/.blood-link-result"
+    let start = "21 execve(\"/bin/blood\", [\"/bin/blood\", \"test\", \"--frozen\"], 0x1 /* 2 vars */) = 0\n"
+    let common = "\"--rsp-quoting=posix\", \"elf_x86_64\", \"@$link.rsp\", \"--no-dependent-libraries\", \"-o\", \"$link.tmp\""
+    let driver = "22 execve(\"/bin/ld.lld\", [\"ld.lld\", $common], 0x1 /* 2 vars */) = 0\n"
+    let linker = "22 execve(\"/bin/rust-lld\", [\"rust-lld\", \"-flavor\", \"gnu\", $common], 0x1 /* 2 vars */) = 0\n"
+    let publish = "21 rename(\"$link.tmp\", \"$dir/cohort.bin\") = 0\n"
+    let execute = "23 execve(\"$dir/cohort.bin\", [\"$dir/cohort.bin\", \"0\"], 0x1 /* 2 vars */) = 0\n"
+    let clean = "${start}${driver}21 fork() = 22\n${linker}22 +++ exited with 0 +++\n${publish}21 fork() = 23\n${execute}23 +++ exited with 0 +++\n21 +++ exited with 0 +++\n"
+    trace(clean, expected, approved)?
+    for changed in [clean.replace(driver, ""), clean.replace(linker, ""), clean.replace(publish, ""),
+        clean.replace("22 +++ exited with 0", "22 +++ exited with 1"), clean.replace("21 rename", "22 rename"),
+        clean.replace("21 fork() = 23", "22 fork() = 23"), clean.replace(execute, execute.replace(dir, "/tmp")),
+        clean.replace(execute, execute.replace("\"0\"", "\"-e\"")), clean.replace(execute, "")] {
+        let rejected = try { trace(changed, expected, approved)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "accepted missing or mismatched test provenance" } }
+    }
+}
+
+priv fn controls() needs { std.sys.Stdio } fails { Refusal } {
+    linkedTestControls()?
+    let path = ".github/workflows/check.yml"
+    let original = "name: check\njobs:\n  check:\n    steps:\n      - uses: actions/checkout@v5\n      - run: dunst check:cold\n"
+    workflow(path, original)?
+    for command in ["node -e 'process.exit(0)'", "python3 -c 'print(1)'", "dunst gates && true", "|\n          echo policy",
+        "bash -c true", "bun run check", "dunst check || dunst gates", "dunst --version"] {
+        let copy = original.replace("dunst check:cold", command)
+        let rejected = try { workflow(path, copy)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "workflow accepted inline command $command" } }
+    }
+    let suite = Suite { command: "dunst", args: ["check:cold"], negative: false }
+    let record = "ci-check\t0\tblob\t[\"/bin/dunst\",\"check:cold\"]"
+    let _ = receipt(record, "ci-check", suite)?
+    for changed in [record.replace("ci-check", "ci-kits"), record.replace("check:cold", "gates"),
+        record.replace("0", "1"), record.replace("]", ",\"--help\"]"), ""] {
+        let rejected = try { let _ = receipt(changed, "ci-check", suite)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "receipt accepted a skipped or failed suite" } }
+    }
+    let approved: Map<str, Role> = Map.new()
+    approved.insert("/bin/dunst", .Blood)
+    approved.insert("/bin/node", .Target)
+    let expected = Receipt { argv: ["/bin/dunst", "test"], code: 0, digest: "" }
+    let start = "11 execve(\"/bin/dunst\", [\"/bin/dunst\", \"test\"], 0x1 /* 2 vars */) = 0\n"
+    let launch = "11 fork() = 12\n12 execve(\"/bin/node\", [\"node\", \"--test\", \"--test-reporter=tap\", \"src/links-api.test.ts\"], 0x2 /* 2 vars */) = 0\n"
+    let finish = "12 +++ exited with 0 +++\n11 +++ exited with 0 +++\n"
+    let clean = "$start$launch$finish"
+    trace(clean, expected, approved)?
+    let term = "12 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=11, si_uid=1000} ---\n"
+    let stopped = "$start$launch${term}12 +++ killed by SIGTERM +++\n11 +++ exited with 0 +++\n"
+    trace(stopped, expected, approved)?
+    let interrupted = "12 ???( <unfinished ...>\n"
+    trace("$start$launch$interrupted$finish", expected, approved)?
+    approved.insert("/bin/git", .System)
+    let gitScan = clean.replace("/bin/node", "/bin/git").replace("\"node\", \"--test\", \"--test-reporter=tap\"", "\"git\", \"-c\", \"core.quotePath=false\", \"check-ignore\", \"-nv\", \"--\"")
+    trace(gitScan, expected, approved)?
+    for changed in [gitScan.replace("core.quotePath=false", "alias.check-ignore=!sh"),
+        clean.replace("--test", "--test-concurrency=1"), clean.replace("/bin/node", "/proc/self/exe"),
+        clean.replace("--test", "-e"), clean.replace("--test", "--eval=policy"),
+        clean.replace("/bin/node", "/tmp/node"), clean.replace("--test", "policy.js"), clean.replace("src/links-api.test.ts", "tools/policy.test.ts"), clean.replace("11 +++ exited with 0", "11 +++ exited with 1"),
+        "$start$launch", "", clean.replace("execve(", "execveat("),
+        stopped.replace("12 +++ killed by SIGTERM +++\n", ""), stopped.replace("si_signo=SIGTERM", "si_signo=SIGINT"),
+        "$start$launch$interrupted$launch$finish"] {
+        let rejected = try { trace(changed, expected, approved)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "trace accepted a planted role, origin or exit violation" } }
+    }
+    std.sys.Stdio.eprintln("test:audit: native workflow and target tests accepted; inline commands, role drift and incomplete traces rejected")
+}

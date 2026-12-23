@@ -1,0 +1,6 @@
+nodeLinker: hoisted
+packageImportMethod: copy
+patchedDependencies:
+  '@alchemy.run/domain@2.0.0-beta.88': 'patches/@alchemy.run%2Fdomain@2.0.0-beta.88.patch'
+  '@alchemy.run/cloudflare@2.0.0-beta.88': 'patches/@alchemy.run%2Fcloudflare@2.0.0-beta.88.patch'
+  'capnp-es@0.0.17': 'patches/capnp-es@0.0.17.patch'

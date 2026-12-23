@@ -1,13 +1,13 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { test } from "bun:test";
+import { test } from "node:test";
 import * as Effect from "effect/Effect";
 import { Reserve, Reserved, SoldOut } from "./Reserve.command.ts";
 import { CurrentActor } from "./Session.middleware.ts";
 import { Shop, Stock } from "./Shop.model.ts";
 
-test("Domain.Verify proves no overselling and one unit consumed per reservation", async () => {
-	await Bun.$`node ${import.meta.dir}/Shop.verify.ts`;
-}, 30_000);
+test("Domain.Verify proves no overselling and one unit consumed per reservation", { timeout: 30_000 }, async () => {
+	await import("./Shop.verify.ts");
+});
 
 const story = Story.make(Shop);
 const stock = Stock.ref("last");

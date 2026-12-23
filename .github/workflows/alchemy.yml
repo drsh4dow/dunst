@@ -2,32 +2,38 @@ name: alchemy
 
 on:
    pull_request:
-      paths: ["examples/alchemy/**", ".github/workflows/alchemy.yml"]
    push:
       branches: [main]
-      paths: ["examples/alchemy/**", ".github/workflows/alchemy.yml"]
    workflow_dispatch:
 
 permissions:
    contents: read
 
+env:
+   BLOOD_NO_VERDICT_CACHE: "1"
+
 jobs:
-   example:
-      runs-on: ubuntu-latest
+   verify:
+      runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]
+      timeout-minutes: 120
       steps:
          - uses: actions/checkout@v5
-         - uses: oven-sh/setup-bun@v2
            with:
-              bun-version: 1.5.0
-         - uses: actions/setup-node@v5
-           with:
-              node-version: 26.15.1
-         - name: Check the standalone copy outside Git
-           run: |
-              cp -R examples/alchemy "$RUNNER_TEMP/alchemy"
-              cd "$RUNNER_TEMP/alchemy"
-              sh tools/prepare.sh
-              bun run check
-              bun run check:cold
-         - name: Exercise linked worktrees and compare cold results
-           run: python3 tools/performance.py examples/alchemy "$RUNNER_TEMP/observations"
+              persist-credentials: false
+         - run: blood pkg fetch --offline
+           working-directory: tools/dunst
+         - run: blood check
+           working-directory: tools/dunst
+         - run: blood lint --frozen
+           working-directory: tools/dunst
+         - run: blood test --frozen
+           working-directory: tools/dunst
+         - run: blood build --release --frozen -o dunst
+           working-directory: tools/dunst
+         - run: ./dunst --version
+           working-directory: tools/dunst
+         - run: ../../tools/dunst/dunst prepare
+           working-directory: examples/alchemy
+         - run: ../../tools/dunst/dunst check:cold
+           working-directory: examples/alchemy
+         - run: tools/dunst/dunst performance examples/alchemy .dunst/observations

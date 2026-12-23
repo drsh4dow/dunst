@@ -1,0 +1,105 @@
+namespace live.targets.typescript
+
+priv fn portable_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    let folder = "$dir/src/gate-wide"
+    std.sys.Fs.make_dir_all(folder)?
+    for i in 0..21 { write("$folder/$i.ts", "export {};\n")? }
+    rejection(dir, [bin.clone(), "width", "size-limits.txt", "src"], "Folder rule")?
+    std.sys.Fs.remove_tree(folder)?
+    let over = ""
+    for _ in 0..20_001 { over.push("x") }
+    write("$dir/src/gate-fixture.ts", over)?
+    rejection(dir, [bin.clone(), "file-size", "size-limits.txt"], "5001")?
+    std.sys.Fs.remove("$dir/src/gate-fixture.ts")?
+    for date in ["2020-01-01", "2999-01-01"] {
+        write("$dir/gate-limits.txt", "src/gate-fixture 30 exception until $date\n")?
+        let reason = if date == "2020-01-01" { "expired" } else { "90 days" }
+        rejection(dir, [bin.clone(), "expiry", "gate-limits.txt"], reason)?
+    }
+    std.sys.Fs.remove("$dir/gate-limits.txt")?
+    write("$dir/src/gate-fixture.md", "# stray\n")?
+    rejection(dir, [bin.clone(), "markdown", "markdown-paths.txt"], "gate-fixture.md")?
+    std.sys.Fs.remove("$dir/src/gate-fixture.md")?
+}
+
+priv fn budget_cases(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    let file = "src/planted.ts"
+    let source = "// planted\nexport * from \"#src/features/links/route.ts\";\n\ndebugger;\n"
+    write("$dir/$file", source)?
+    let record: Vec<str> = [bin.clone(), "budget", "record"]
+    let _ = checked(dir, record)?
+    let baseline = read("$dir/budget.txt")?
+    for rule in ["no-comments", "no-debugger", "edge-file"] {
+        expect(baseline.contains(rule), "missing $rule in budget.txt: $baseline")?
+    }
+    let _ = checked(dir, [bin.clone(), "gates"])?
+    let more = "$dir/src/planted-two.ts"
+    write(more, "debugger;\n")?
+    expect(invoke(dir, [bin.clone(), "gates"])?.code == 1, "increased budget passed gates")?
+    expect(invoke(dir, record)?.code == 1 && baseline == read("$dir/budget.txt")?, "record raised a budget")?
+    std.sys.Fs.remove(more)?
+    let finish: Vec<str> = [bin.clone(), "budget", "finish"]
+    expect(invoke(dir, finish)?.code == 1, "finish accepted nonzero budget")?
+    std.sys.Fs.remove("$dir/$file")?
+    expect(invoke(dir, [bin.clone(), "gates"])?.code == 1, "unrecorded decrease passed gates")?
+    let _ = checked(dir, record)?
+    expect(read("$dir/budget.txt")?.is_empty(), "zero budget not recorded")?
+    let _ = checked(dir, finish)?
+    expect(!std.sys.Fs.exists("$dir/budget.txt")?, "finish did not restore raw gates")?
+    write("$dir/$file", source)?
+    rejection(dir, [bin.clone(), "gates"], "no-comments")?
+    std.sys.Fs.remove("$dir/$file")?
+    let _ = checked(dir, [bin.clone(), "gates"])?
+    std.sys.Stdio.write_out("budget: increase, decrease, finish and raw enforcement passed\n")?
+}
+
+priv fn node_discovery(dir: str, bin: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Problem, std.sys.IoError } {
+    let path = "$dir/src/links-api.test.ts"
+    let original = read(path)?
+    let valid = "import { test } from \"node:test\";\nawait test(\"ok\", async () => {});\n"
+    write(path, valid)?
+    let verify: Vec<str> = [bin.clone(), "verify-workspace"]
+    let _ = checked(dir, verify)?
+    for narrowed in ["await test.only(\"one\", () => {});", "test(\"one\", { only: true }, () => {});", "void test.skip(\"later\", () => {});", "test(\"later\", { todo: true }, () => {});"] {
+        write(path, "$valid$narrowed\n")?
+        rejection(dir, verify, "narrowed Node tests")?
+    }
+    write(path, original)?
+}
+
+priv fn kit() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Env } fails { Problem, std.sys.IoError } {
+    let bin = std.sys.Env.var_non_empty("DUNST_BIN") ?? ""
+    expect(bin.starts_with("/"), "set DUNST_BIN to the absolute path of dunst")?
+    let dir = unique(std.sys.temp_dir(), "-links")
+    std.sys.Fs.create_dir_mode(dir, 448)?
+    defer {
+        std.sys.Fs.remove_tree(dir) catch {
+            std.sys.IoError { .. } => std.sys.Stdio.eprintln("Remove the temporary kit at $dir."),
+        }
+    }
+    let _ = checked(dir, ["git", "init", "-q"])?
+    let apply: Vec<str> = [bin.clone(), "kit", "apply", dir.clone(), "--language", "typescript", "--sample"]
+    let _ = checked(".", apply)?
+    let manifest = read("$dir/package.json")?
+    let package = json(manifest)?
+    expect(string(package, "name")? == "links-api", "missing links-api sample")?
+    expect(field(package, "devDependencies")?.get_view("zod") is .None, "zod must stay a runtime dependency")?
+    let _ = checked(".", apply)?
+    expect(read("$dir/package.json")? == manifest, "repeat apply changed package.json")?
+    let _ = checked(dir, [bin.clone(), "prepare", "--offline"])?
+    let _ = checked(dir, [bin.clone(), "registry", "--check"])?
+    node_discovery(dir, bin)?
+    let _ = checked(dir, [bin.clone(), "gates"])?
+    let tests = checked(dir, [bin.clone(), "test"])?
+    expect(tests.contains("# pass 4"), "expected the four links-api tests: $tests")?
+    std.sys.Stdio.write_out(tests)?
+    let p = project(dir)?
+    collision_cases(dir, p)?
+    effect_cases(dir, p)?
+    lint_cases(dir, p)?
+    boundary_cases(dir)?
+    store_cases(dir, p)?
+    gate_rejections(dir, bin)?
+    portable_cases(dir, bin)?
+    budget_cases(dir, bin)?
+}

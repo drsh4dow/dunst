@@ -1,6 +1,6 @@
 # Python roadmap measurements
 
-Call `evolution(steps)` once per variant in roadmap order, **including failures**. Supply source maps, grades, task ID, whole-attempt usage and `probeCount`. Count frozen external probe executions (task, baseline and prior accepted checks, including reruns), not coverage. Use a frozen baseline, identical roadmap, fresh contexts and independent grading. Synthetic checks: `bun test ./lab/evolution`.
+The [roadmap check](../../tools/dunst/src/client/live/studies/evolution.blood) processes each variant in roadmap order, **including failures**. Supply source maps, grades, task ID, whole-attempt usage and `probeCount`. Count frozen external probe executions (task, baseline and prior accepted checks, including reruns), not coverage. Use a frozen baseline, identical roadmap, fresh contexts and independent grading. Synthetic checks: `dunst test:lab`.
 
 `baseline` measures the first `initial`. Each subsequent `initial` must equal the last successful `files` or, before any success, the baseline. The evaluator rejects drift, inaccurate change lists, edits outside Python source, contradictory successes and invalid resource values without executing the app.
 

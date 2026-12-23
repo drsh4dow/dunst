@@ -1,0 +1,117 @@
+namespace live.execution
+
+pub extern service Linux {
+    fn prctl(option: i32, arg: u64, third: u64, fourth: u64, fifth: u64) -> i32 = "prctl";
+    fn kill(pid: i32, signal: i32) -> i32 = "kill";
+    fn waitpid(pid: i32, status: u64, options: i32) -> i32 = "waitpid";
+    fn getppid() -> i32 = "getppid";
+    fn getpid() -> i32 = "getpid";
+}
+
+pub struct Result {
+    pub code: u8,
+    pub out: str = "",
+    pub err: str = "",
+    pub timed_out: bool = false,
+    pub cancelled: bool = false,
+    pub overflow: bool = false,
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Stdio, Linux } {
+    try {
+        if args.len() == 1 && args[0] == "test:process" {
+            return verify()?
+        }
+        if args.len() == 3 && args[0] == "test:process" {
+            return fixture(args[1], args[2])?
+        }
+        std.sys.Stdio.write_err_bytes("unexpected arguments; run test:process\n")?
+        2
+    } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.write_err_bytes("process fixture I/O failed at $path; check Linux procfs and executable permissions\n") ?? ()
+            1
+        },
+    }
+}
+
+priv fn refused(message: str) -> Result {
+    Result { code: 125, err: message.clone() }
+}
+
+/// Run on the CLI main thread, before starting workers. This call owns signal
+/// delivery and any new children on that thread until cleanup has finished.
+pub fn execute(argv: Vec<str>, cwd: str, timeout_ms: u64, max_bytes: u64) -> Result needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux } {
+    if argv.len() == 0 || argv[0] == "" || timeout_ms == 0 || timeout_ms > std.u64.MAX / 1000000 {
+        return refused("supply an executable and a positive deadline in milliseconds")
+    }
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() {
+        std.sys.arg(mut cmd, argv[i])
+    }
+    std.sys.in_dir(mut cmd, cwd)
+    std.sys.timeout(mut cmd, timeout_ms * 1000000)
+    provide { std.sys.Signals.Live } {
+        let watcher = std.sys.Signals.open([.Int, .Term]) catch {
+            std.sys.IoError { .. } => return refused("cannot watch cancellation; check signal permissions"),
+        }
+        let result = launch(cmd, watcher, max_bytes)
+        let late = std.sys.Signals.try_recv(watcher) catch {
+            std.sys.IoError { .. } => {
+                watcher.close() ?? ()
+                return refused("cannot read signals; check signal permissions")
+            },
+        }
+        watcher.close() catch {
+            std.sys.IoError { .. } => return refused("cannot restore signals; restart the runner"),
+        }
+        if late is .Some(signal) {
+            return Result { code: if signal is .Int { 130 } else { 143 }, cancelled: true }
+        }
+        result
+    }
+}
+
+priv fn launch(cmd: std.sys.Command, watcher: std.sys.SignalWatcher, limit: u64) -> Result needs { std.sys.Process, std.sys.Clock, std.sys.Fs, Linux, std.sys.Signals } {
+    let .Some(before) = children() else {
+        return refused("cannot enumerate children; mount Linux procfs")
+    }
+    if Linux.prctl(36, 1, 0, 0, 0) != 0 {
+        return refused("cannot adopt orphans; allow PR_SET_CHILD_SUBREAPER")
+    }
+    let started = std.sys.Clock.now()
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch {
+        std.sys.IoError { .. } => return refused("cannot start ${cmd.program}; check executable and working directory"),
+    }
+    child.close_stdin()
+    let out = std.bytes.Bytes.new()
+    let err = std.bytes.Bytes.new()
+    let stop = collect(mut child, watcher, started, cmd.timeout_ns, limit, mut out, mut err) catch {
+        std.sys.IoError { .. } => Stop.Fault,
+    }
+    child.abort()
+    if !reap(before) {
+        return refused("child cleanup failed; inspect the task process tree")
+    }
+    if stop is .Fault {
+        return refused("capture failed; check task pipes and signal permissions")
+    }
+    if stop is .Overflow {
+        truncate(mut out, limit)
+        truncate(mut err, limit - out.len())
+    }
+    let code: u8 = match stop {
+        .Done(status) => status,
+        .Timeout => 124,
+        .Cancelled(signal) => signal,
+        _ => 125,
+    }
+    Result {
+        code,
+        out: out.into_str_lossy(),
+        err: err.into_str_lossy(),
+        timed_out: stop is .Timeout,
+        cancelled: stop is .Cancelled(_),
+        overflow: stop is .Overflow,
+    }
+}

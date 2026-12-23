@@ -1,0 +1,128 @@
+namespace live.audit
+
+priv fn basename(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+priv fn oneOf(value: str, options: Vec<str>) -> bool {
+    options.contains(value)
+}
+
+priv fn commandWord(word: str) -> bool {
+    if word.is_empty() { return false }
+    for i in 0..word.len() {
+        let byte = word.byte(i)
+        if !std.text.is_ascii_alnum(byte) && byte != 45 && byte != 46 && byte != 47 && byte != 58 && byte != 95 && byte != 61 { return false }
+    }
+    true
+}
+
+priv fn nativeCommand(parts: Vec<str>) -> bool {
+    if parts.len() < 2 { return false }
+    for word in parts {
+        if !commandWord(word) { return false }
+    }
+    match parts[0] {
+        "blood" => oneOf(parts[1], ["pkg", "check", "test", "lint", "build", "--version"]),
+        "dunst" | "./dunst" | "./tools/dunst/dunst" | "tools/dunst/dunst" | "../../tools/dunst/dunst" => {
+            oneOf(parts[1], ["--version", "verify-workspace", "prepare", "check", "check:cold", "dev", "gates", "registry",
+                    "audit", "install", "build:skills", "performance", "kit", "measure", "survey", "pin", "budget",
+                    "pilot", "lab", "fmt", "test", "test:scripts", "test:kits", "test:cache", "test:distribution", "test:audit",
+                    "test:pilot", "test:lab", "test:performance", "test:alchemy", "test:inventory", "test:process", "test:apply",
+                    "test:discovery", "test:boundaries", "test:analysis", "test:portable", "test:pins", "test:budget"])
+        },
+        _ => false,
+    }
+}
+
+priv fn action(value: str) -> bool {
+    let parts = value.split("@")
+    if parts.len() != 2 || !commandWord(parts[1]) { return false }
+    oneOf(parts[0], ["actions/checkout", "actions/setup-node", "actions/setup-python", "astral-sh/setup-uv",
+            "actions/upload-artifact", "actions/download-artifact", "actions/cache", "taiki-e/install-action"])
+}
+
+priv fn workflow(path: str, raw: str) fails { Refusal } {
+    let required = match path {
+        ".github/workflows/check.yml" => "check:cold",
+        ".github/workflows/kit-conformance.yml" => "test:kits",
+        ".github/workflows/alchemy.yml" => "check:cold",
+        _ => "",
+    }
+    let runs: u64 = 0
+    let row: u64 = 0
+    for line in raw.lines() {
+        row += 1
+        let text = line.trim()
+        if text.is_empty() || text.starts_with("#") { continue }
+        let pair = if text.starts_with("- ") { text[2..].clone() } else { text.clone() }
+        if pair.starts_with("\"") && !pair.contains(":") && pair.ends_with("\"") {
+            continue
+        }
+        let colon = pair.find(":") catch { NotFound { .. } => fail Refusal { detail: "$path:$row: malformed workflow entry" } }
+        let key = pair[0..colon].trim()
+        let value = pair[colon + 1..].trim()
+        if !commandWord(key) || pair.contains("{") || pair.contains("}") || pair.contains("|") || pair.contains(">") ||
+        pair.contains("&") || (key != "paths" && pair.contains("*")) || pair.contains("\\") || pair.contains("$") || pair.contains("\t") {
+            fail Refusal { detail: "$path:$row: workflow must use plain, single-line steps" }
+        }
+        match key {
+            "run" => {
+                let parts = value.split(" ")
+                if !nativeCommand(parts) {
+                    fail Refusal { detail: "$path:$row: run only the compiled dunst or pinned Blood directly" }
+                }
+                if required.is_empty() || (parts.len() == 2 && parts[1] == required) { runs += 1 }
+            },
+            "uses" => if !action(value) { fail Refusal { detail: "$path:$row: unreviewed workflow action" } },
+            "shell" | "script" | "continue-on-error" | "if" | "BASH_ENV" | "ENV" | "NODE_OPTIONS" | "PYTHONPATH" |
+            "SHELLOPTS" | "LD_PRELOAD" => fail Refusal { detail: "$path:$row: executable or conditional workflow configuration" },
+            _ => (),
+        }
+    }
+    if runs == 0 { fail Refusal { detail: "$path: missing native workflow step $required" } }
+}
+
+priv fn obsolete(text: str) -> bool {
+    let lower = std.text.ascii_lower_str(text)
+    for line in lower.lines() {
+        let key = line.trim()
+        if key.starts_with("bun:") || key.starts_with("turbo:") { return true }
+    }
+    for token in ["bun run ", "bun test", "bun install", "bunx ", "\"bun:", "'bun:", "bun@", "@types/bun", "setup-bun",
+        "bun.lock", "bunfig.", "bun.", "\"bun\"", "\"turbo\"", "turbo run", "turbo.json", "turbo@",
+        "tools/workspace.", "tools/performance.py", "tools/test.sh", "tools/registry.", "scripts/kit.ts",
+        "scripts/prepare.sh", "scripts/install.", "scripts/pin.ts", "scripts/measure.ts", "scripts/survey/",
+        "bun scripts/", "bun tools/", "bun pilot/", "bun lab/", "bun ./", "node -e ", "node --eval", "python -c ",
+        "python3 -c ", "sh -c ", "bash -c ", "bun --", "bun build", "bun check", "turbo --"] {
+        if lower.contains(token) { return true }
+    }
+    false
+}
+
+priv fn dependency(path: str, raw: str) fails { Refusal } {
+    if path.ends_with("package.json") {
+        let root = std.json.Cursor.new(raw)
+        try {
+            for key in ["scripts", "bin", "config"] {
+                if root.get_field(key)?.is_some() { fail Refusal { detail: "$path: executable package field $key" } }
+            }
+        } catch {
+            std.json.Bad { .. } => fail Refusal { detail: "$path: invalid package JSON" },
+            _ => ?,
+        }
+    }
+    if obsolete(raw) || raw.contains("node_modules/turbo") || raw.contains("node_modules/bun/") {
+        fail Refusal { detail: "$path: obsolete dependency or caller" }
+    }
+}
+
+priv fn dataFile(path: str) -> bool {
+    let name = basename(path)
+    if oneOf(name, [".gitignore", ".gitattributes", ".importlinter", "LICENSE", "NOTICE", "VERSION"]) { return true }
+    for ext in [".txt", ".lock", ".tsv", ".jsonl", ".json", ".toml", ".css", ".patch", ".md", ".yml", ".yaml"] {
+        if name.ends_with(ext) { return true }
+    }
+    false
+}

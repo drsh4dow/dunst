@@ -1,0 +1,69 @@
+namespace inventory_file
+
+@derive(Copy)
+priv struct Counter {
+    priv book: Book,
+    priv reply: Option<inventory.Receipt>,
+}
+
+impl verify.Sut<Book, Attempt> for Counter {
+    fn reset(mut sut: Self) {
+        sut.book = Book { stock: 1, sales: 0, interrupted: .None }
+        sut.reply = .None
+    }
+
+    fn observe(sut: Self) -> Book { sut.book }
+
+    fn apply(mut sut: Self, a: Attempt) fails { verify.Refused } {
+        let receipt = decide(sut.book.stock, 1) catch {
+            inventory.Shortage { available } => {
+                if available != sut.book.stock { return }
+                fail verify.Refused {}
+            },
+        }
+        sut.reply = .None
+        sut.book.interrupted = .Some(a.buyer)
+        if a.end is .BeforeRename { return }
+        sut.book.stock = receipt.remaining
+        sut.book.sales += receipt.quantity
+        if a.end is .Reply {
+            sut.book.interrupted = .None
+            sut.reply = .Some(receipt)
+        }
+    }
+}
+
+impl verify.Snapshot<Book> for Counter {
+    fn save(sut: Self) -> Book { sut.book }
+
+    fn restore(mut sut: Self, move book: Book) {
+        sut.book = book
+        sut.reply = .None
+    }
+}
+
+test "inventory implementation conformance" {
+    let sp = verify.spec<Market, Book, Attempt>(Market { claim: .SingleSale, double_sale: false })
+    let result = sp.try_explore(verify.ExploreOptions { name: "inventory", max_states: .Some(16) })
+    result.verdict.assert_proved()
+    assert result.space.is_exhausted() && result.space.generated_edges() == 18
+    let sut = Counter { book: Book { stock: 1, sales: 0, interrupted: .None }, reply: .None }
+    let verdict = sp.try_conform(result.space, mut sut, verify.ConformOptions { name: "inventory" })
+    verdict.assert_proved()
+    let output = sp.try_refine_out(
+        result.space,
+        mut sut,
+        verify.RefineOptions { name: "inventory receipts" },
+        { book => book },
+        { _book, action, counter =>
+            if action.end is .Reply {
+                counter.reply == Option.Some(inventory.Receipt { quantity: 1, remaining: 0 })
+            } else {
+                counter.reply is .None
+            }
+        },
+    )
+    output.assert_proved()
+    dbg("inventory conformance Proved, receipt refinement Proved")
+    ()
+}

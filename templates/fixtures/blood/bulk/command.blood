@@ -1,0 +1,5 @@
+namespace features.bulk
+
+pub fn run(item: str, quantity: u64) -> inventory.Receipt needs { inventory.Stock } fails { inventory.Shortage, inventory.Unavailable } {
+    inventory.Stock.reserve(item, quantity)?
+}

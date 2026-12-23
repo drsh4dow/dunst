@@ -1,0 +1,75 @@
+namespace live.audit
+
+priv fn productSource(path: str) -> str fails { Refusal } {
+    if path.contains("/../") || path.starts_with("../") { fail Refusal { detail: "$path: invalid derived origin" } }
+    if path.starts_with(".venv/") || path.contains("/.venv/") { return "templates/python/uv.lock" }
+    if path.contains("/target/debug/deps/") || path == "target/debug/notes" { return "templates/rust/Cargo.lock" }
+    if path == "/work/app" { return "tools/dunst/src/client/live/studies/sandbox.blood" }
+    if path.starts_with("node_modules/") || path.contains("/node_modules/") {
+        if path.contains("/examples/alchemy/") || path.contains("/work/one/") || path.contains("/work/two/") {
+            return "examples/alchemy/pnpm-lock.yaml"
+        }
+        if path.contains("/analysis-tools/node_modules/") { return "templates/typescript/package-lock.json" }
+        return "templates/fixtures/typescript/sample/package-lock.json"
+    }
+    fail Refusal { detail: "$path: unsupported derived origin" }
+}
+
+priv fn caller(state: Provenance, pid: str) -> str fails { Refusal } {
+    let next = pid.clone()
+    for _ in 0..64 {
+        let .Some(parent) = state.parent.lookup(next) else { return "" }
+        if state.images.lookup(parent) is .Some(image) { return image.clone() }
+        next = parent
+    }
+    fail Refusal { detail: "$pid: invalid parent chain" }
+}
+
+priv fn studyBinds(mut state: Provenance, args: Vec<str>, approved: Map<str, Role>) fails { Refusal } {
+    for i in 0..args.len() {
+        if args[i] != "--ro-bind" || i + 2 >= args.len() { continue }
+        let src = args[i + 1]
+        let dst = args[i + 2]
+        if !oneOf(dst, ["/worker", "/node", "/rust"]) { continue }
+        if dst == "/worker" && src.ends_with("/unavailable") && src.contains("/.lab-doctor-negative.blood-tmp-") {
+            let _ = state.binds.remove(dst)
+            continue
+        }
+        if dst == "/rust" {
+            for extra in ["/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld/ld.lld", "/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"] {
+                if !(approved.lookup("$src$extra") is .Some(.System)) { fail Refusal { detail: "$src$extra: missing study linker pin" } }
+                state.binds.insert("$dst$extra", .System)
+            }
+        }
+        let suffix = if dst == "/rust" { "/bin/rustc" } else { "" }
+        let key = "$src$suffix"
+        let .Some(role) = approved.lookup(key) else { fail Refusal { detail: "$key: unpinned study tool" } }
+        if (dst == "/worker" && !(role is .Blood)) || (dst != "/worker" && !(role is .Target)) {
+            fail Refusal { detail: "$key: wrong study tool role" }
+        }
+        state.binds.insert("$dst$suffix", role)
+    }
+}
+
+priv fn classify(launch: Launch, origin: Option<Role>, parent: str, prior: str) -> Role fails { Refusal } {
+    let path = launch.path
+    let .Some(role) = origin else { fail Refusal { detail: "$path: unclassified executable origin" } }
+    let name = basename(path)
+    let args = launch.argv.slice(1, launch.argv.len())
+    let pinned = !(role is .Derived)
+    let valid = match role {
+        .Blood => oneOf(name, ["dunst", "blood"]) || (name == "worker" && approvedStudy(launch, parent, prior, true)),
+        .System => systemTool(name, args) || approvedStudy(launch, parent, prior, true) ||
+        (oneOf(name, ["cc", "collect2", "ld.lld", "rust-lld"]) && approvedRust(launch, parent, prior, true)),
+        .Target | .Derived => {
+            if path == "/work/app" || path == "/rust/bin/rustc" || path == "/node" { approvedStudy(launch, parent, prior, pinned) }
+            else if path.starts_with(".venv/") || path.contains("/.venv/") || oneOf(name, ["uv", "python3", "python3.14"]) {
+                approvedPython(launch, parent, prior, pinned)
+            } else if path.contains("node_modules/") || oneOf(name, ["node", "npm", "pnpm", "tree-sitter", "ast-grep"]) {
+                approvedNode(launch, parent, prior, pinned)
+            } else { approvedRust(launch, parent, prior, pinned) }
+        }
+    }
+    if !valid { fail Refusal { detail: "$path: arguments or executable outside its reviewed role; parent=$parent prior=$prior" } }
+    role
+}

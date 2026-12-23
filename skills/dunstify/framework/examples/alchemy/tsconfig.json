@@ -4,7 +4,7 @@
 		"strict": true,
 		"module": "ESNext",
 		"moduleResolution": "bundler",
-		"types": ["bun"],
+		"types": ["node"],
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"noUncheckedIndexedAccess": true,

@@ -1,0 +1,146 @@
+namespace scheduler
+
+priv fn translate(event: Event) -> Action {
+    match event {
+        .Start(id) => .Start(id),
+        .Succeed(id) => .Succeed(id),
+        .Fail(id) => .Fail(id),
+        .Timeout(id) => .Timeout(id),
+        .Late(id) => .Late(id),
+        .Cancel => .Cancel,
+    }
+}
+
+impl verify.Named<Event> for Fault {
+    fn action_name(_f: Self, a: Event) -> str {
+        match a {
+            .Start(i) => "start $i",
+            .Succeed(i) => "succeed $i",
+            .Fail(i) => "fail $i",
+            .Timeout(i) => "timeout $i",
+            .Late(i) => "late $i",
+            .Cancel => "cancel",
+        }
+    }
+}
+
+@derive(Eq)
+priv struct Concrete {
+    priv machine: Machine,
+    priv launches: Vec<u64>,
+}
+
+priv fn initial() -> Concrete {
+    Concrete {
+        machine: Machine.new([[], [0], [0], [1, 2]], 2),
+        launches: [0, 0, 0, 0],
+    }
+}
+
+priv struct Driver {
+    priv state: Concrete,
+    priv launch: Option<u64> = .None,
+    priv drop_launch: bool = false,
+}
+
+priv fn mark(p: Phase) -> Mark {
+    match p {
+        .Pending => .Waiting,
+        .Running => .Busy,
+        .Passed => .Done,
+        .Failed => .Error,
+        .TimedOut => .Expired,
+        .Blocked => .Skipped,
+        .Cancelled => .Stopped,
+    }
+}
+
+impl verify.Sut<Diamond, Event> for Driver {
+    fn reset(mut d: Self) {
+        d.state = initial()
+        d.launch = .None
+    }
+
+    fn apply(mut d: Self, a: Event) fails { verify.Refused } {
+        let action = translate(a)
+        d.launch = .None
+        if !scheduler.apply(mut d.state.machine, action) { fail verify.Refused {} }
+        if action is .Start(id) {
+            d.state.launches[id] += 1
+            if !d.drop_launch { d.launch = .Some(id) }
+        }
+    }
+
+    fn observe(d: Self) -> Diamond {
+        let tasks: Vec<Task> = []
+        for i in 0..4 {
+            tasks.push(Task { mark: mark(phase(d.state.machine, i)), starts: d.state.launches[i] })
+        }
+        let result: Outcome = match status(d.state.machine) {
+            .Active => .Open,
+            .Failed => .Red,
+            .Cancelled => .Aborted,
+            .Passed => .Green,
+        }
+        Diamond { tasks: move tasks, result }
+    }
+}
+
+impl verify.Snapshot<Concrete> for Driver {
+    fn save(d: Self) -> Concrete { d.state.clone() }
+
+    fn restore(mut d: Self, move snap: Concrete) {
+        d.state = move snap
+        d.launch = .None
+    }
+}
+
+priv fn check_proof(name: str, proof: verify.Proof<Event>) needs { std.test.Asserts } {
+    if proof is .Violated { id, witness: .Edge { steps, .. }, .. } {
+        dbg(id.text())
+        dbg(steps.clone())
+    }
+    proof.assert_proved()
+    if proof is .Proved { stats: .Graph { states, edges, depth, .. } } {
+        dbg("$name Proved: $states states, $edges edges, depth $depth")
+        assert states == 41 && edges == 44 && depth == 8
+    }
+}
+
+test "scheduler conform" {
+    let spec = verify.spec<Fault, Diamond, Event>(.Clean)
+    let space = spec.explore(.{ name: "scheduler" })
+    let d = Driver { state: initial() }
+    let proof = spec.try_conform(space, mut d, .{ name: "scheduler conform" })
+    check_proof("conform", proof)
+}
+
+priv fn refine(drop_launch: bool) -> verify.Proof<Event> needs { std.test.Asserts } {
+    let spec = verify.spec<Fault, Diamond, Event>(.Clean)
+    let space = spec.explore(.{ name: "scheduler" })
+    let d = Driver { state: initial(), drop_launch }
+    spec.try_refine_out(space, mut d, .{ name: "scheduler outputs", max_stutter: 0 },
+        |s: Diamond| -> Diamond { s.clone() },
+        |_s: Diamond, event: Event, driver: Driver| -> bool {
+            match event {
+                .Start(id) => driver.launch == .Some(id),
+                _ => driver.launch == .None,
+            }
+        })
+}
+
+test "scheduler refine_out" {
+    check_proof("refine_out", refine(false))
+}
+
+test "scheduler launch witness" {
+    let proof = refine(true)
+    let .Violated { id, witness: .Edge { steps, .. }, .. } = proof else {
+        assert false
+        return
+    }
+    dbg(id.text())
+    dbg(steps.clone())
+    assert id.kind == .ConformOutput
+    assert steps == [.Start(0)]
+}

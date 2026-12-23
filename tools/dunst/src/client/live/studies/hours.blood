@@ -1,0 +1,134 @@
+namespace live.studies
+
+priv fn hours(data: str) -> Map<str, str> {
+    one_file("hours.tsv", .Some(data.clone()))
+}
+
+priv fn selection(data: str, current: str) -> Map<str, str> {
+    let files = if data.is_empty() { Map.new<str, str>() } else { hours(data) }
+    files.insert("current.txt", current.clone())
+    files
+}
+
+priv fn hours_regressions(task: str) -> Vec<Probe> {
+    let totals = hours("z9\t63\nap-1\t7\n")
+    let selected = hours("@z9\nz9\t63\nap-1\t7\n")
+    let summary = "ap-1 0:07\nz9 1:03\n"
+    let cases: Vec<Probe> = [
+        success(["report"], Map.new(), "", Map.new()),
+        success(["report"], totals, summary, totals),
+        error_case(["report"], hours("x\t3\nx\t7\n"), "invalid ledger"),
+        error_case(["report"], hours("x\t0\n"), "invalid ledger"),
+        error_case(["select", "foo/bar"], Map.new(), "invalid project"),
+        error_case(["log", "0"], Map.new(), "invalid minutes"),
+        error_case(["log", "3"], totals, "select a project first"),
+        error_case(["list"], Map.new(), "usage: hours select|log|report"),
+    ]
+    if task != "hours-selection" {
+        cases.push(success(["select", "z9"], Map.new(), "selected z9\n", hours("@z9\n")))
+        cases.push(success(["select", "new"], selected, "selected new\n", hours("@new\nap-1\t7\nz9\t63\n")))
+        cases.push(success(["log", "57"], selected, "z9 120\n", hours("@z9\nap-1\t7\nz9\t120\n")))
+        cases.push(error_case(["log", "1"], hours("@x\nx\t18446744073709551615\n"), "minutes overflow"))
+        cases.push(success(["report"], selected, summary, selected))
+    }
+    cases
+}
+
+priv fn hours_checks(task: str) -> Vec<Probe> {
+    let totals = "z9\t63\nap-1\t7\n"
+    let selected = hours("@z9\n$totals")
+    let csv = "project,minutes\nap-1,7\nz9,63\n"
+    if task == "hours-project" {
+        return [
+            success(["select", "a-1234567890123456789012"], Map.new(), "selected a-1234567890123456789012\n", hours("@a-1234567890123456789012\n")),
+            error_case(["select", "a-12345678901234567890123"], selected, "invalid project"),
+            error_case(["select", ""], selected, "invalid project"),
+            error_case(["select", "World"], selected, "invalid project"),
+            success(["log", "8"], hours("@ap-1\nz9\t2\n"), "ap-1 8\n", hours("@ap-1\nap-1\t8\nz9\t2\n")),
+            error_case(["log", "9"], hours("@bad name\nx\t7\n"), "invalid ledger"),
+            error_case(["select", "good"], hours("@\n"), "invalid ledger"),
+            error_case(["report"], hours("@ok\nÉ\t3\n"), "invalid ledger"),
+            success(["report", "--csv"], selected, csv, selected),
+        ]
+    }
+    if task == "hours-csv" {
+        return [
+            error_case(["report", "--csv"], selected, "usage: report"),
+            error_case(["report", "--csv"], hours("broken"), "usage: report"),
+            error_case(["report", "--json"], Map.new(), "usage: report"),
+            error_case(["report", "extra", "args"], hours(totals), "usage: report"),
+        ]
+    }
+    let split = selection(totals, "z9\n")
+    let cases: Vec<Probe> = [
+        success(["select", "tea-2"], Map.new(), "selected tea-2\n", selection("", "tea-2\n")),
+        success(["select", "new"], selection("bad ledger\n", "old\n"), "selected new\n", selection("bad ledger\n", "new\n")),
+        error_case(["select", "BAD"], split, "invalid project"),
+        success(["log", "57"], split, "z9 120\n", selection("ap-1\t7\nz9\t120\n", "z9\n")),
+        success(["log", "60"], selection("", "new\n"), "new 60\n", selection("new\t60\n", "new\n")),
+        error_case(["log", "1"], selection("x\t18446744073709551615\n", "x\n"), "minutes overflow"),
+        error_case(["log", "4"], selection("@z9\n$totals", "ok\n"), "invalid ledger"),
+        error_case(["report"], selected, "invalid ledger"),
+        success(["report"], selection(totals, "BAD"), "ap-1 0:07\nz9 1:03\n", selection(totals, "BAD")),
+        success(["report", "--csv"], split, csv, split),
+    ]
+    for bad in ["", "ok", "A\n", "x\ny\n", " x\n"] {
+        cases.push(error_case(["log", "4"], selection(totals, bad), "invalid selection"))
+    }
+    cases
+}
+
+priv fn splice(mut files: Map<str, str>, path: str, start: str, stop: str, replacement: str) fails { Refused } {
+    let source = files.lookup(path) ?? ""
+    let prefix = source.split(start)
+    require(prefix.len() > 1, "stale Rust fixture at $path")?
+    let suffix = source.strip_prefix("${prefix[0]}$start") ?? ""
+    let segments = suffix.split(stop)
+    require(segments.len() > 1, "missing Rust patch terminator at $path")?
+    let after = std.text.join(segments.slice(1, segments.len()), stop)
+    files.insert(path.clone(), "${prefix[0]}$replacement$after")
+}
+
+priv fn solve_hours(base: Map<str, str>, task: str, mutant: bool) -> Map<str, str> fails { Refused } {
+    let files = base.clone()
+    let layered = files.contains("src/client/mod.rs")
+    let ledger = if layered { "src/client/ledger/mod.rs" } else { "src/ledger.rs" }
+    let project = if layered { "src/primitives/mod.rs" } else { "src/project.rs" }
+    let select = if layered { "src/features/select/mod.rs" } else { "src/main.rs" }
+    let log = if layered { "src/features/log/mod.rs" } else { "src/main.rs" }
+    let report = if layered { "src/features/report/mod.rs" } else { "src/report.rs" }
+    if task == "hours-project" {
+        let max = if mutant { "25" } else { "24" }
+        files.insert(project.clone(), "#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]\npub(crate) struct Project(String);\nimpl std::str::FromStr for Project {\n    type Err = ();\n    fn from_str(s: &str) -> Result<Self, ()> {\n        ((1..=$max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))\n            .then(|| Project(s.to_owned())).ok_or(())\n    }\n}\nimpl std::fmt::Display for Project {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(&self.0) }\n}")
+        change(mut files, select, "::valid_project", "::Project")?
+        change(mut files, ledger, "::valid_project", "::Project")?
+        splice(mut files, select, "if !valid_project(name) {", "}", "let id = name.parse::<Project>().map_err(|_| \"invalid project\")?;")?
+        change(mut files, select, "Some(name.clone())", "Some(id)")?
+        change(mut files, ledger, "Option<String>", "Option<Project>")?
+        change(mut files, ledger, "BTreeMap<String,", "BTreeMap<Project,")?
+        splice(mut files, ledger, "if !valid_project(name) {", "sheet.active = Some(name.to_owned());", "sheet.active = Some(name.parse().map_err(|_| INVALID)?);")?
+        splice(mut files, ledger, "if !valid_project(name)", "||", "if")?
+        change(mut files, ledger, "name.to_owned()", "name.parse().map_err(|_| INVALID)?")?
+    } else if task == "hours-csv" {
+        splice(mut files, report, "fn csv", "fn summary", "fn summary")?
+        let condition = if mutant { "args.len() > 1" } else { "!args.is_empty()" }
+        splice(mut files, report, "match args", "\n}", "if $condition { return Err(\"usage: report\"); } Ok(summary(ledger::read()?)) }")?
+    } else {
+        let current = if layered { "src/client/current/mod.rs" } else { "src/current.rs" }
+        let module = if layered { "crate::client::current" } else { "crate::current" }
+        let owner = if layered { "src/client/mod.rs" } else { "src/main.rs" }
+        let source = files.lookup(owner) ?? ""
+        files.insert(owner.clone(), "$source\npub(crate) mod current;\n")
+        let rules = if layered { "primitives" } else { "project" }
+        let optional = if mutant { "unwrap_or(&text)" } else { "ok_or(\"invalid selection\")?" }
+        files.insert(current.clone(), "use crate::$rules::valid_project;\nconst PATH: &str = \"current.txt\";\npub(crate) fn read() -> Result<String, &'static str> {\n    let text = std::fs::read_to_string(PATH).map_err(|_| \"select a project first\")?;\n    let name = text.strip_suffix('\\n').$optional;\n    if !valid_project(name) { return Err(\"invalid selection\"); }\n    Ok(name.to_owned())\n}\npub(crate) fn select(name: &str) -> Result<String, &'static str> {\n    std::fs::write(\"current.tmp\", format!(\"{name}\\n\")).and_then(|()| std::fs::rename(\"current.tmp\", PATH)).map_err(|_| \"cannot save selection\")?;\n    Ok(format!(\"selected {name}\\n\"))\n}")
+        change(mut files, ledger, "pub(crate) active: Option<String>,", "")?
+        splice(mut files, ledger, "for (index, line)", "let (name, value)", "for line in text.lines() { let (name, value)")?
+        splice(mut files, ledger, "if let Some(name) = &sheet.active", "for (name, minutes)", "for (name, minutes)")?
+        if layered { change(mut files, select, "client::ledger, ", "")? }
+        let start = if layered { "ledger::update" } else { "let mut sheet" }
+        splice(mut files, select, start, "\n}", "$module::select(name)\n}")?
+        splice(mut files, log, "sheet.active.as_ref()", ";", "$module::read()?;")?
+    }
+    files
+}

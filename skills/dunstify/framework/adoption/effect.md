@@ -21,26 +21,14 @@ Map services to [runtime and client boundaries](../SPECIFICATION.md#layout-map-a
 ### Patch oxlint
 
 1. Pin `oxlint`, `oxlint-tsgolint` and `typescript` exactly per the `supported-components` table in `node_modules/@effect/tsgo/README.md`, even behind the kit or npm `latest`.
-2. Add `"prepare": "effect-tsgo patch --oxlint"` to `package.json` scripts for `effecttsgo/*` rules.
-3. Set `usesEffect` to `true` in the [kit ledger](../templates/typescript/oxlint.config.ts) for the separate [vendored rules](../templates/typescript/tools/oxlint/anti-slop/effect/).
+2. Run the pinned upstream `effect-tsgo patch --oxlint` directly for `effecttsgo/*` rules. Do not add a lifecycle hook.
+3. Declare `usesEffect` in `typescript.json`. Verify compatible settings in both application and test files.
 
-`effect-tsgo patch` exit 1 with `UnsupportedTargetPackageVersionError`: check pins. `Unknown plugin: 'effecttsgo'`: verify `prepare` patched the installed binary.
+`effect-tsgo patch` exit 1 with `UnsupportedTargetPackageVersionError`: check pins. `Unknown plugin: 'effecttsgo'`: verify the patch reached the installed binary.
 
 ### Enable every stable rule
 
-`strict` includes only defaults. Generate all stable rules from patched oxlint on install and every `@effect/tsgo` upgrade:
-
-```bash
-./node_modules/.bin/oxlint -c <(echo '{}') --rules --format=json | node -e '
-const rules = JSON.parse(require("fs").readFileSync(0, "utf8"))
-  .filter((r) => r.scope === "effecttsgo" && r.category !== "nursery")
-  .map((r) => [`effecttsgo/${r.value}`, "error"]);
-if (!rules.length) throw new Error("No stable effecttsgo rules found. Check the patched binary.");
-console.log(JSON.stringify({ plugins: ["effecttsgo"], options: { typeAware: true }, rules: Object.fromEntries(rules) }, null, 2));
-' > oxlint-effect.tmp && mv oxlint-effect.tmp oxlint-effect.json
-```
-
-Empty `-c` bypasses project rules removed by upgrades. In `oxlint.config.ts`, import the generated config with `import effectRules from "./oxlint-effect.json" with { type: "json" };`. Add `effectRules` after the preset in `extends` to enable `effecttsgo` and type-aware mode. `extends` requires a config object, not a path. Rerun [TypeScript collision proofs](typescript.md#known-collisions).
+Run `node_modules/.bin/oxlint --rules --format=json` after patching and on upgrades. Inspect stable `effecttsgo` rules outside the nursery. Require nonempty results. Set each to error in the declarative policy, enable type awareness, and rerun [collision proofs](typescript.md#known-collisions).
 
 Set `diagnostics` to `false` in `tsconfig.json` so patched `tsc` doesn't repeat oxlint diagnostics:
 
@@ -52,18 +40,11 @@ Oxlint reads `namespaceImportPackages`, `allowedUnstableApis` and other rule opt
 
 ### Schema calls
 
-Enabling `usesEffect` doesn't grant a narrowing. With explicit maintainer approval, set `approveSchemaStruct` to `true`. The [ledger](../templates/typescript/oxlint.config.ts) then sets `approvedNarrowings["eslint/new-cap"]` to allow only the extra name `Schema.Struct` via `capIsNewExceptions: ["Schema.Struct"]`. Oxlint matches names, not imports. A local `Schema.Struct` also matches.
+Enabling `usesEffect` doesn't grant a narrowing. With explicit maintainer approval, set `approveSchemaStruct` to `true`. The ledger then sets `approvedNarrowings["eslint/new-cap"]` to allow only the extra name `Schema.Struct` via `capIsNewExceptions: ["Schema.Struct"]`. Oxlint matches names, not imports. A local `Schema.Struct` also matches.
 
 On adoption and upgrades, including custom configs, run the [declaration and constructor checks](typescript.md#check-declarations-and-constructors). Lint [issue #15](https://github.com/drsh4dow/dunst/issues/15) in both source and test paths:
 
-```ts
-import { Schema } from "effect";
-
-const Point = Schema.Struct({ column: Schema.Number, row: Schema.Number });
-const Path = Schema.Array(Point);
-
-export { Path, Point };
-```
+Use a fixture with a `Schema.Struct` point, numeric row and column fields, and a `Schema.Array` of points.
 
 Expect `eslint(new-cap)` on `Schema.Struct` without approval or with Effect off, but not with both enabled. Verify `S.Struct({})`, `Schema.Widget()`, `Make(1)` and `Factory.Create(2)` still trigger that rule. Check other diagnostics separately. Patched Oxlint flags both `Schema.Number` fields under `effecttsgo/schema-number` because they accept `NaN` and infinities. Use `Schema.Finite` where the domain requires finite numbers.
 
@@ -93,7 +74,7 @@ These are **not collisions**. Review needed idioms under [ledger policy](../SPEC
 
 Restrict `runPromise` to a runtime client exporting `start`:
 
-- Extend the [ban builder](../templates/typescript/tools/bans.ts) beyond object/property pairs. Property-only `eslint/no-restricted-properties` catches `Effect.runPromise` and `E.runPromise`; test for false positives on unrelated objects.
+- Extend the compiled ban policy beyond object/property pairs. Property-only `eslint/no-restricted-properties` catches `Effect.runPromise` and `E.runPromise`; test for false positives on unrelated objects.
 - Cover named imports with `no-restricted-imports`.
 - Disable the rule below **only for a single restricted property**. When [combining bans](typescript.md#bans), restate every other owner's restrictions in each override.
 
@@ -131,8 +112,8 @@ The [TypeScript comment check](typescript.md#comment-check) rejects `// oxlint-d
 
 ## Baseline
 
-The [budget script](../templates/typescript/tools/budget.ts) counts oxlint diagnostics outside native suppressions (`effecttsgo(<rule>)` and `typescript(TS…)`) in `budget.txt`.
+Use [compiled budgets](gates.md#the-baseline). Include Effect and compiler findings outside native suppressions.
 
 ## Check command
 
-Enable CI lifecycle scripts so `prepare` runs before checks. Patched `oxlint` reports Effect and compiler errors together; skip separate `tsc`.
+Run `dunst check:cold`. Verify an Effect diagnostic and a type error independently before relying on combined reporting.

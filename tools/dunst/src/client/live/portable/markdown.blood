@@ -1,0 +1,89 @@
+namespace live.portable
+
+priv fn characters(s: str) -> Vec<std.text.Char> {
+    let result: Vec<std.text.Char> = []
+    for c in s.chars() { result.push(c) }
+    result
+}
+
+priv fn atom(pattern: Vec<std.text.Char>, i: u64, c: std.text.Char) -> Option<u64> {
+    let first = pattern[i]
+    let j = i + 1
+    if first == '?' { return .Some(j) }
+    if first == '\\' && j < pattern.len() {
+        if c == pattern[j] { return .Some(j + 1) }
+        return .None
+    }
+    if first == '[' && j < pattern.len() {
+        let negate = pattern[j] == '!'
+        if negate { j += 1 }
+        let begin = j
+        let accepts = false
+        while j < pattern.len() {
+            if pattern[j] == ']' && j > begin {
+                if accepts != negate { return .Some(j + 1) }
+                return .None
+            }
+            if j + 2 < pattern.len() && pattern[j + 1] == '-' && pattern[j + 2] != ']' {
+                if pattern[j] <= c && c <= pattern[j + 2] { accepts = true }
+                j += 3
+            } else {
+                if pattern[j] == c { accepts = true }
+                j += 1
+            }
+        }
+    }
+    if first == c { .Some(i + 1) } else { .None }
+}
+
+priv fn matches(path: Vec<std.text.Char>, pattern: Vec<std.text.Char>) -> bool {
+    let p: u64 = 0
+    let i: u64 = 0
+    let star: Option<u64> = .None
+    let restart: u64 = 0
+    while i < path.len() {
+        if p < pattern.len() {
+            if pattern[p] == '*' {
+                p += 1
+                star = .Some(p)
+                restart = i
+                continue
+            }
+            if atom(pattern, p, path[i]) is .Some(next) {
+                p = next
+                i += 1
+                continue
+            }
+        }
+        let .Some(after) = star else { return false }
+        restart += 1
+        i = restart
+        p = after
+    }
+    while p < pattern.len() && pattern[p] == '*' { p += 1 }
+    p == pattern.len()
+}
+
+priv fn markdown(file: str, source: str) -> str needs { std.sys.Process } fails { std.sys.IoError, Refusal } {
+    let listed = files(["-coz", "--exclude-standard"], [])?
+    if listed.is_empty() {
+        let out = git("check-ignore", ["-q"], [file.clone()])?
+        complete(out, "check-ignore", false)?
+    }
+    let patterns: Vec<Vec<std.text.Char>> = []
+    for line in source.lines() {
+        if !line.is_empty() { patterns.push(characters(line)) }
+    }
+    let report = ""
+    for path in listed {
+        if !path.ends_with(".md") { continue }
+        let chars = characters(path)
+        let allowed = for pattern in patterns {
+            if matches(chars, pattern) { break true }
+        } else { false }
+        if !allowed {
+            report.push("$path is markdown outside $file. Say it in a name, a type, an assertion, a test or a commit message, or list the path in $file as an architecture change.\n")
+        }
+    }
+    report
+}

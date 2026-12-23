@@ -1,0 +1,20 @@
+namespace app
+
+pub fn dispatch(name: str, args: Vec<str>) -> u8 needs { operations.Commands } fails { operations.Invalid } {
+    match name {
+        "audit" => features.audit.run(args)?,
+        "budget" => features.budget.run(args)?,
+        "distribution" => features.distribution.run(args)?,
+        "evaluation" => features.evaluation.run(args)?,
+        "evidence" => features.evidence.run(args)?,
+        "kit" => features.kit.run(args)?,
+        "migration" => features.migration.run(args)?,
+        "portable" => features.portable.run(args)?,
+        "prepare" => features.prepare.run(args)?,
+        "registry" => features.registry.run(args)?,
+        "suite" => features.suite.run(args)?,
+        "target" => features.target.run(args)?,
+        "workspace" => features.workspace.run(args)?,
+        _ => fail operations.Invalid { reason: "unknown command: $name" },
+    }
+}

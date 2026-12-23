@@ -1,8 +1,8 @@
 # <fill-repo-name>
 
-Run `sh tools/prepare.sh` once, or add `--offline` in a linked worktree. Use `bun run dev` while editing.
+Run `dunst prepare` once. In a provisioned worktree, use `dunst prepare --offline`. Run `dunst dev` while editing.
 
-`bun run check` must exit 0 before commits. `bun run gates` skips tests.
+`dunst check` must exit 0 before commits. `dunst gates` skips tests.
 
 Read `CODING_STANDARDS.md` before adding, moving or naming files and after ban, boundary or folder failures.
 

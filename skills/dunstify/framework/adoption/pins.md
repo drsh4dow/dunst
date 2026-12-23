@@ -1,18 +1,18 @@
 # Pin observable behavior
 
-[Behavior pins](../SPECIFICATION.md#adoption-mechanisms) detect changes in stored, sent or printed output. Bun runs [`scripts/pin.ts`](../scripts/pin.ts) against any language. Only scripted steps count: include failures and previously stored data alongside successes.
+[Behavior pins](../SPECIFICATION.md#adoption-mechanisms) detect changes in stored, sent or printed output. Use the same native CLI for every language. Only scripted steps count: include failures and previously stored data alongside successes.
 
-**Review scenarios first.** They execute shell commands with your environment. Isolate test data; keep secrets out of commands and output. Reserve `pins/` for migration: [budget cleanup](gates.md#the-baseline) deletes the entire directory.
+**Review scenarios first.** They run programs and read files with your privileges. Use only trusted executables and arguments. Keep secrets out of output. Retain pins through baseline cleanup.
 
 ## The two commands
 
-Set `DUNST` to the absolute path of a Dunst checkout, verified snapshot or installed `dunstify` skill's `framework/`. No kit required.
+[Build the native CLI](workspace.md#bootstrap-without-dunst). No kit required.
 
 Write a [scenario](#the-scenario) such as `pins/links.scenario`. From the project root **before editing**:
 
-```sh
-bun "$DUNST/scripts/pin.ts" record pins/links.scenario
-bun "$DUNST/scripts/pin.ts" compare pins/links.scenario
+```text
+dunst pin record pins/links.scenario
+dunst pin compare pins/links.scenario
 ```
 
 `record` writes `pins/links.pin`, replacing the required `.scenario` suffix with `.pin`. Compare immediately to catch nondeterminism. Commit both files. Rerun `compare` after combining changes.
@@ -41,14 +41,14 @@ One setting or step per line. Empty lines are skipped; syntax errors name file a
 **Settings** apply throughout:
 
 - `env NAME=value` sets a variable for `serve` and every `run`.
-- `serve <url> <command>` starts `exec <command>` once, polls for a response (10-second deadline) and stops the program afterward. At most one `serve` line.
+- `serve <url> <command>` starts the loopback server once, polls for a response (10-second deadline) and stops the program afterward. At most one `serve` line.
 - `header <name>` records that response header or `absent` per `http` step.
 - `mask <regex>` replaces matches with `{masked}`. See [Masks](#masks).
 
 **Steps** run in order. Include at least one:
 
 - `http <METHOD> </path> [<body>]` requires `serve`. Records status, selected headers and body.
-- `run <command>` uses `sh -c`, recording exit code and stdout. Stderr goes to the terminal, unpinned. Database example: `run sqlite3 "{dir}/app.db" 'select * from links order by id'`.
+- `run <command>` uses direct arguments without a shell, recording exit code and stdout. Stderr goes to the terminal, unpinned.
 - `read <path>` records file bytes or `missing`.
 
 In `env`, `serve`, `http`, `run` and `read`, `{port}` becomes a free port and `{dir}` a fresh empty directory. Write only to `{dir}`; the tool removes it afterward. Non-UTF-8 output stops the run.
@@ -57,7 +57,7 @@ In `env`, `serve`, `http`, `run` and `read`, `{port}` becomes a free port and `{
 
 By default only `{dir}` and `{port}` are restored in pinned values. If unchanged code still varies, mask only generated IDs and clock times. `compare` skips masked bytes.
 
-After restoring placeholders, the tool applies all masks as one JavaScript regular expression with flags `gu` to header values, bodies, stdout and file bytes, never statuses or exit codes.
+After restoring placeholders, the tool applies all masks globally to header values, bodies, stdout and file bytes, never statuses or exit codes.
 
 ## The pin
 

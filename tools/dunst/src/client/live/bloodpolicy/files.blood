@@ -1,0 +1,55 @@
+namespace live.bloodpolicy
+
+priv struct Refusal { reason: str }
+
+priv fn read(root: str, path: str) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let file = "$root/$path"
+    let info = std.sys.Fs.stat(file)?
+    if info.kind != .File || info.len > 1048576 {
+        fail Refusal { reason: "blood workspace: $path must be a regular file of at most 1 MiB; split or replace it" }
+    }
+    try {
+        std.sys.Fs.read_regular_bounded_nofollow(file, 1048576)?.to_str()?
+    } catch {
+        std.Malformed { .. } => fail Refusal { reason: "blood workspace: $path is not UTF-8; fix the encoding" },
+        _ => ?,
+    }
+}
+
+priv fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let _ = read(root, "workspace.blood")?
+    let pending: Vec<str> = ["src"]
+    let files: Vec<str> = []
+    let count: u64 = 0
+    while !pending.is_empty() {
+        let dir = pending.pop() ?? ""
+        if std.sys.Fs.stat("$root/$dir")?.kind != .Dir {
+            fail Refusal { reason: "blood workspace: $dir must be a real directory; remove links" }
+        }
+        let entries = std.sys.Fs.list_lossless("$root/$dir")?
+        count += entries.entries.len()
+        if count > 8192 || !entries.invalid.is_empty() {
+            fail Refusal { reason: "blood workspace: $dir exceeds discovery limits; keep at most 8192 UTF-8 entries under src" }
+        }
+        for entry in entries.entries {
+            let path = "$dir/${entry.name}"
+            match entry.kind {
+                .Dir => pending.push(path),
+                .File => if path.ends_with(".blood") { files.push(path) },
+                _ => fail Refusal { reason: "blood workspace: $path is not regular; remove links and special files" },
+            }
+        }
+    }
+    if !files.contains("src/features/package.blood") || !files.contains("src/app/package.blood") {
+        fail Refusal { reason: "blood workspace: missing member; restore src/app and src/features package.blood" }
+    }
+    files.sort()
+    files
+}
+
+priv fn reconcile(root: str, path: str, expected: str, check: bool, remedy: str) needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let target = "$root/$path"
+    if std.sys.Fs.exists(target)? && read(root, path)? == expected { return }
+    if check { fail Refusal { reason: "$path: $remedy" } }
+    std.sys.Fs.write_atomic(target, expected)?
+}

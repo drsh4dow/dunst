@@ -1,0 +1,88 @@
+namespace live.targets.rust
+
+priv fn collision_ledger(manifest: str, pair: str) -> str fails { Rejected } {
+    let sides = pair.split("--")
+    let off = sides[0]
+    let ledger = manifest.split("[workspace.lints.rust]")
+    if ledger.len() != 2 || sides.len() < 2 {
+        fail Rejected { message: "$pair: restore the Rust workspace lint ledger and the proof names." }
+    }
+    let lints = "[lints.rust]${ledger[1]}".replace("[workspace.lints.clippy]", "[lints.clippy]")
+    let disabled = "$off = \"allow\" # collides with "
+    let reason = ""
+    for line in lints.lines() {
+        if line.starts_with(disabled) {
+            reason = line.clone()
+        }
+    }
+    for side in sides.slice(1, sides.len()) {
+        let name = if side == "no-comments" { "the comment check" } else { side.clone() }
+        if !reason.contains(name) || lints.contains("\n$side = \"allow\"") {
+            fail Rejected { message: "$pair: name and keep $name in the Cargo.toml collision decision." }
+        }
+    }
+    lints.replace(disabled, "$off = \"warn\" # collides with ")
+}
+
+priv fn collisions(dir: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Rejected, std.sys.IoError } {
+    let root = "templates/fixtures/rust/collisions"
+    let manifest = read("templates/rust/Cargo.toml")?
+    let required: Vec<str> = []
+    for line in manifest.lines() {
+        if line.contains(" = \"allow\" # collides with ") {
+            required.push(line.split(" ")[0].clone())
+        }
+    }
+    let proven: Vec<str> = []
+    let crates: Vec<str> = []
+    for folder in std.sys.Fs.list(root)? {
+        let pair = folder.name
+        let lints = collision_ledger(manifest, pair)?
+        proven.push(pair.split("--")[0].clone())
+        let spellings = std.sys.Fs.list("$root/$pair")?
+        if spellings.len() < 2 {
+            fail Rejected { message: "$pair: restore the competing spellings." }
+        }
+        for spelling in spellings {
+            let name = spelling.name
+            let path = "crates/$pair/$name"
+            let source = "$root/$pair/$name"
+            let target = "$dir/$path"
+            std.sys.Fs.make_dir_all("$target/src")?
+            for file in std.sys.Fs.list(source)? {
+                if !(file.kind is .File) {
+                    fail Rejected { message: "$source: keep only Rust fixture files and include inputs." }
+                }
+                std.sys.Fs.write_atomic("$target/src/${file.name}", read("$source/${file.name}")?)?
+            }
+            std.sys.Fs.write_atomic("$target/Cargo.toml", "[package]\npublish = false\nname = \"${path.replace("/", "-")}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n$lints")?
+            crates.push(path)
+        }
+    }
+    required.sort()
+    proven.sort()
+    if required != proven || crates.len() < 30 {
+        fail Rejected { message: "$root: restore the original 30 spellings and a proof for each disabled collision lint." }
+    }
+    for file in ["rust-toolchain.toml", "clippy.toml"] {
+        std.sys.Fs.write_atomic("$dir/$file", read("templates/rust/$file")?)?
+    }
+    std.sys.Fs.write_atomic("$dir/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*/*\"]\n")?
+    let _ = require(dir, ["cargo", "generate-lockfile", "--offline"])?
+    let found = warnings(dir, true)?
+    for item in syntax(dir, "crates", [])? {
+        found.push(item.clone())
+    }
+    for path in crates {
+        let sides = path.split("/")[1].split("--")
+        let hit = for item in found {
+            if item.file.starts_with("$path/") && sides.contains(item.rule.replace("clippy::", "")) {
+                break true
+            }
+        } else { false }
+        if !hit {
+            fail Rejected { message: "$path: neither side rejected this spelling. Recheck the collision in Cargo.toml." }
+        }
+        std.sys.Stdio.write_out("rust collision $path ... ok\n")?
+    }
+}

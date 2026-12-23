@@ -1,0 +1,100 @@
+namespace live.bloodpolicy
+
+priv const REGISTRY: str = "src/app/registry.blood"
+
+priv fn command_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 64 { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c >= 'a' && c <= 'z' { continue }
+        if i == 0 || (c != '_' && (c < '0' || c > '9')) { return false }
+    }
+    true
+}
+
+@derive(std.Json)
+priv struct Argument {
+    name: str,
+    kind: str,
+}
+
+@derive(std.Json)
+priv struct Application {
+    name: str,
+    proofs: str,
+    contract: str,
+    live: Vec<str>,
+    service: str,
+    arguments: Vec<Argument>,
+    result: str,
+    errors: Vec<str>,
+}
+
+priv fn type_name(name: str) -> bool {
+    !name.is_empty() && std.text.is_ascii_upper(name.byte(0)) && command_name(name.lower())
+}
+
+priv fn valid_type(contract: str, kind: str) -> bool {
+    let builtins: Vec<str> = ["str", "u8", "u64", "bool", "Vec<str>"]
+    if builtins.contains(kind) { return true }
+    let parts = kind.split(".")
+    parts.len() == 2 && parts[0] == contract && type_name(parts[1])
+}
+
+priv fn application(root: str) -> Application needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    let invalid = Refusal { reason: "src/app/application.json: review the application name, client roles, service, arguments, result and typed failures" }
+    let app = std.json.decode<Application>(read(root, "src/app/application.json")?) ?? fail invalid
+    if !command_name(app.name) || !command_name(app.contract) || !type_name(app.service) ||
+    !valid_type(app.contract, app.result) || app.errors.is_empty() || app.arguments.is_empty() { fail invalid }
+    let names = Set.new<str>()
+    for name in ["app", "features", "primitives", app.contract.clone()] {
+        if !names.insert(name.clone()) { fail invalid }
+    }
+    for client in app.live {
+        if !command_name(client) || !names.insert(client.clone()) { fail invalid }
+    }
+    for error in app.errors {
+        if !type_name(error) { fail invalid }
+    }
+    let params = Set.new<str>()
+    for param in app.arguments {
+        if !command_name(param.name) || param.name == "name" || !params.insert(param.name.clone()) ||
+        !valid_type(app.contract, param.kind) { fail invalid }
+    }
+    app
+}
+
+priv fn registry(files: Vec<str>, app: Application) -> str fails { Refusal } {
+    let contract = app.contract
+    if !files.contains("src/client/$contract/package.blood") {
+        fail Refusal { reason: "registry: restore the reviewed client contract src/client/$contract/package.blood" }
+    }
+    for owner in app.live {
+        if !files.contains("src/client/$owner/package.blood") {
+            fail Refusal { reason: "registry: restore the reviewed live owner src/client/$owner/package.blood" }
+        }
+    }
+    let declarations = app.arguments.map { arg => "${arg.name}: ${arg.kind}" }
+    let names = app.arguments.map { arg => arg.name.clone() }
+    let failures = app.errors.map { name => "$contract.$name" }
+    let params = std.text.join(names, ", ")
+    let error = failures[failures.len() - 1]
+    let signature = "${std.text.join(declarations, ", ")}) -> ${app.result} needs { $contract.${app.service} } fails { ${std.text.join(failures, ", ")} }"
+    let result = "namespace app\n\npub fn dispatch(name: str, $signature {\n    match name {\n"
+    let commands: u64 = 0
+    for file in files {
+        if !file.starts_with("src/features/") || !file.ends_with("/command.blood") { continue }
+        let parts = file.split("/")
+        if parts.len() != 4 || !command_name(parts[2]) {
+            fail Refusal { reason: "registry: $file must be src/features/<lowercase_name>/command.blood" }
+        }
+        let name = parts[2]
+        result.push("        \"$name\" => features.$name.run($params)?,\n")
+        commands += 1
+    }
+    if commands == 0 {
+        fail Refusal { reason: "registry: no commands; add src/features/<name>/command.blood" }
+    }
+    result.push("        _ => fail $error { reason: \"unknown command: $$name\" },\n    }\n}\n")
+    result
+}

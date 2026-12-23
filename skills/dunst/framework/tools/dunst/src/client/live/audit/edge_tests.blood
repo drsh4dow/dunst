@@ -1,0 +1,37 @@
+namespace live.audit
+
+test "workflow copy rejects inline and misplaced target policy" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("audit")?
+        defer { dir.close_quiet() }
+        let copy = dir.join("check.yml")?
+        let body = "jobs:\n  check:\n    steps:\n      - run: dunst check:cold\n"
+        let args: Vec<str> = ["audit", "workflow", copy.clone()]
+        std.sys.write_text(copy, body)?
+        assert run(args) == 0
+        std.sys.write_text(copy, body.replace("dunst check:cold", "|\n          dunst check:cold\n          echo policy"))?
+        assert run(args) != 0
+        std.sys.write_text(copy, body.replace("dunst check:cold", "node -e 'process.exit(0)'"))?
+        assert run(args) != 0
+        std.sys.write_text(copy, body.replace("dunst check:cold", "python3 -c 'print(1)'"))?
+        assert run(args) != 0
+    }
+}
+
+test "only Python package publication noise can be skipped in oversized traces" {
+    let root = "/workspace/.venv/lib/python3.14/site-packages"
+    let line = "42 rename(\"$root/.tmp1234\", \"$root/module.py\") = 0"
+    assert packageRename(line)
+    for changed in [line.replace("rename", "execve"), line.replace("module.py", "../outside"),
+        line.replace("module.py", ".blood-link-object"), line.replace("42 ", "1 execve( "),
+        line.replace("$root/module.py", "/work/selected.bin")] {
+        assert !packageRename(changed)
+    }
+}
+
+test "execution and workflow controls run through the CLI" {
+    provide { std.sys.Host } {
+        assert run(["test:audit"]) == 0
+        assert run(["audit", "trace"]) != 0
+    }
+}

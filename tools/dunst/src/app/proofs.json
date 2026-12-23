@@ -1,0 +1,64 @@
+[
+	{
+		"owner": "scheduler",
+		"sha256": "8dd744ba14fe0fccb64e7f4201c0d5a2c1186d64624f340932f1139069e7e1ca",
+		"claims": [
+			{
+				"name": "scheduler.scheduler safety",
+				"expected": "Proved: 41 states, 44 edges, depth 8"
+			},
+			{
+				"name": "scheduler.scheduler conform",
+				"expected": "conform Proved: 41 states, 44 edges, depth 8"
+			},
+			{
+				"name": "scheduler.scheduler refine_out",
+				"expected": "refine_out Proved: 41 states, 44 edges, depth 8"
+			},
+			{
+				"name": "scheduler.scheduler safety witnesses",
+				"expected": "scheduler prerequisites custom:scheduler"
+			},
+			{
+				"name": "scheduler.scheduler launch witness",
+				"expected": "conform.output"
+			}
+		]
+	},
+	{
+		"owner": "live/distribution",
+		"sha256": "7cfc6730c14e8fcb6fdbb814b7b82a32d02884565c79fb358953146001db75a1",
+		"claims": [
+			{
+				"name": "live.distribution.publication safety",
+				"expected": "publication safety .Proved"
+			},
+			{
+				"name": "live.distribution.publication conformance",
+				"expected": "publication conformance and rename .Proved"
+			},
+			{
+				"name": "live.distribution.publication mutant",
+				"expected": "publication mutant .Violated"
+			}
+		]
+	},
+	{
+		"owner": "live/budget",
+		"sha256": "46228be2d3d5f9129d803b850060445c7eb8345836fc8444d267a3069cd778c9",
+		"claims": [
+			{
+				"name": "live.budget.budget safety",
+				"expected": "budget safety Proved"
+			},
+			{
+				"name": "live.budget.budget conformance",
+				"expected": "budget conformance Proved"
+			},
+			{
+				"name": "live.budget.budget increase mutant",
+				"expected": "count_increased"
+			}
+		]
+	}
+]

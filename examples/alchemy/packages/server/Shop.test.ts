@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ShopApi } from "#domain/Shop.api.ts";
@@ -12,17 +13,17 @@ import { sessions } from "./Session.ts";
 import { makeShop } from "./Shop.ts";
 
 test("the private Worker API exposes only Reserve and requires its operator credential", () => {
-	expect(ShopApi.serves).toEqual([Reserve]);
+	assert.deepEqual(ShopApi.serves, [Reserve]);
 	const host = Shop.layer(Layer.empty).pipe(Layer.provide(Domain.InMemory));
 	const operator = sessions("Bearer operator");
 	return Effect.gen(function* () {
 		const api = yield* ShopApi.clientInProcess;
 		for (const headers of [{}, { authorization: "Bearer impostor" }]) {
 			const denial = yield* Effect.flip(api.Reserve({ sku: "last" }, { headers }));
-			expect(denial).toBeInstanceOf(Unauthorized);
+			assert(denial instanceof Unauthorized);
 		}
 		const receipt = yield* api.Reserve({ sku: "last" }, { headers: { authorization: "Bearer operator" } });
-		expect(receipt.version).toBe(1);
+		assert.equal(receipt.version, 1);
 	}).pipe(Effect.scoped, Effect.provide(Layer.merge(host, operator)), Effect.runPromise);
 });
 
@@ -45,29 +46,29 @@ test("a caller cannot claim an identity or replay a receipt without a session", 
 		const forged = yield* api
 			.Reserve({ sku: "last" }, { headers: { authorization: "Bearer assistant" } })
 			.pipe(Effect.flip);
-		expect(forged).toBeInstanceOf(Unauthorized);
+		assert(forged instanceof Unauthorized);
 		const { human } = yield* requests;
 		yield* human;
 		const replay = yield* api.Reserve({ sku: "last" }, { commandId: "human-attempt" }).pipe(Effect.flip);
-		expect(replay).toBeInstanceOf(Unauthorized);
+		assert(replay instanceof Unauthorized);
 	}).pipe(Effect.provide(world), Effect.runPromise));
 
 test("the human wins and retrying returns the same receipt", () =>
 	Effect.gen(function* () {
 		const { human, assistant, inventory } = yield* requests;
 		const receipt = yield* human;
-		expect(receipt.version).toBe(1);
-		expect(yield* human).toEqual(receipt);
-		expect((yield* assistant).text).toBe("SoldOut");
-		expect(yield* inventory).toEqual({ remaining: 0, reservedBy: "human" });
+		assert.equal(receipt.version, 1);
+		assert.deepEqual(yield* human, receipt);
+		assert.equal((yield* assistant).text, "SoldOut");
+		assert.deepEqual(yield* inventory, { remaining: 0, reservedBy: "human" });
 	}).pipe(Effect.provide(world), Effect.runPromise));
 
 test("the scripted buyer can win the same unit", () =>
 	Effect.gen(function* () {
 		const { human, assistant, inventory } = yield* requests;
-		expect((yield* assistant).text).toBe("Reserved");
-		expect(yield* Effect.flip(human)).toBeInstanceOf(SoldOut);
-		expect(yield* inventory).toEqual({ remaining: 0, reservedBy: "assistant" });
+		assert.equal((yield* assistant).text, "Reserved");
+		assert((yield* Effect.flip(human)) instanceof SoldOut);
+		assert.deepEqual(yield* inventory, { remaining: 0, reservedBy: "assistant" });
 	}).pipe(Effect.provide(world), Effect.runPromise));
 
 test("concurrent attempts commit exactly one reservation", () =>
@@ -78,7 +79,7 @@ test("concurrent attempts commit exactly one reservation", () =>
 			Effect.catchTag("SoldOut", () => Effect.succeed("SoldOut")),
 		);
 		const [result, reply] = yield* Effect.all([outcome, assistant], { concurrency: 2 });
-		expect([result, reply.text].toSorted()).toEqual(["Reserved", "SoldOut"]);
+		assert.deepEqual([result, reply.text].toSorted(), ["Reserved", "SoldOut"]);
 		const winner = result === "Reserved" ? "human" : "assistant";
-		expect(yield* inventory).toEqual({ remaining: 0, reservedBy: winner });
+		assert.deepEqual(yield* inventory, { remaining: 0, reservedBy: winner });
 	}).pipe(Effect.provide(world), Effect.runPromise));

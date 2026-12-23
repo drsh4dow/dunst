@@ -37,7 +37,7 @@ If a framework constructs its API from a pure domain model, map that package as 
 | Feature (`features/<name>/`), including reserved file     | Own files, other features, `client/`, `primitives/`, `shared/` |
 | Client (`client/<name>/`)                                 | Own files, other clients, `primitives/`, `shared/`             |
 | Primitives (`primitives/`)                                | Own files only                                                 |
-| Edge file (`index.ts`, `__init__.py`, `mod.rs`, etc.)     | Same as its folder                                             |
+| Edge file (`edge.blood`, `index.ts`, `__init__.py`, `mod.rs`)     | Same as its folder                                             |
 | Inner module                                              | Own files and what its parent may import                       |
 
 No cycles. Features, clients and primitives cannot import the registry or entry file.
@@ -97,7 +97,7 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 
 **SHOULD.** Both gates read root `size-limits.txt`: `<path> <limit> <reason...>` (space-separated, no spaces in paths).
 
-- **File size.** At most 5,000 tokens per file (`ceil(bytes / 4)`). Skip binaries, files with the `linguist-generated` Git attribute and lockfiles (`package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
+- **File size.** At most 5,000 tokens per file (`ceil(bytes / 4)`). Skip binaries, files with the `linguist-generated` Git attribute and lockfiles (`package-lock.json`, `package.lock`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`, `go.sum`, `Gemfile.lock`, `composer.lock`).
 - **Width.** At most 20 direct entries per folder under source roots, skipping gitignored paths.
 - **Folder rule.** Turn an oversized file into a folder named for its concept. Group wide folders' contents by concept. Export public symbols through edges. Split by [placement order](#placement-order), never into suffixed siblings like `report-utils.ts`.
 
@@ -108,26 +108,24 @@ For non-atomic writes (e.g. in-place rewrites), the owner routes **all reads and
 **SHOULD.**
 
 - **Comments.** Reject all scanned source comments, including docs and inline suppressions. Exempt only top-of-file license headers (`Copyright` or `SPDX-License-Identifier`), line-1 `#!` shebangs, required language references (`/// <reference` in TypeScript) and linter configs.
-- **Markdown.** Run `markdown.sh` from the repository root. Reject tracked and non-ignored untracked `.md` files outside `markdown-paths.txt`.
+- **Markdown.** Run `dunst gates` from the repository root. Reject tracked and non-ignored untracked `.md` files outside `markdown-paths.txt`.
 - **Dead code.** Enable locally only with a documented strict flag guaranteeing zero false positives (e.g. `vulture --min-confidence 100` or `cargo machete` with `rustc`).
 
 ## Gates, ceiling, bans, and exceptions
 
 ### Core and optional gates
 
-**MUST.** A linked worktree can start work offline after primary preparation. Share immutable stores and reviewed results. Isolate installations, build output and temporary state. Verify the selected runtime, dependency pins and actual source and test discovery before handoff.
+**MUST.** A linked worktree can start work offline after primary preparation. Share only immutable inputs. Isolate installations, build output and temporary state. Verify the selected runtime, dependency pins and actual source and test discovery before handoff.
 
-**MUST.** Expose `dev` for edits and affected dependents, `gates` for local checks without tests, `check` for gates then tests, and `check:cold` for the same work without task reuse. Fall back to full checks on uncertain selection.
+**MUST.** Run the compiled Blood CLI. `dunst prepare` provisions dependencies. `dunst verify-workspace` compares Git-visible files, native discovery, and the resolved plan with reviewed expectations. `dunst dev` covers affected dependents and falls back to full checks on uncertainty. `dunst gates` runs no tests. `dunst check` runs gates, required proofs, then behavior tests. `dunst check:cold` repeats all work fresh. Disable task reuse in production.
 
-**MUST.** Cover every independently checkable unit with named gates and tests. Verify coverage independently of the task graph. Reject missing work, changed commands, broken prerequisites and unreviewed caching before dispatch. Keep coverage and aggregates uncached. Cache only tasks proven deterministic across worktrees.
+**MUST.** Before dispatch reject missing work, changed commands, cycles, broken prerequisites, empty suites, and missing cache policies. Record every selected task's ID, phase, prerequisites, inputs, bounded invocation, and outcome. Include separate CI jobs. Limit concurrency, time, and output. Reap descendants after cancellation. Keep target code and tests in their language. Allow only direct pinned tools for target work. No interpreted Dunst logic, executable policy configs, or fallback runners.
 
-**Default binding:** [Turbo](adoption/turbo.md) in development dependencies for every size and language. Only explicit user approval permits a native-only runner with equivalent coverage.
-
-- **Required locally:** Format (matches formatter), Types (strictest mode), Boundaries (runtime, layer, cycle and edge rules), Bans (all spellings), Reserved files (generated registry current). Tests must pass in `check` only.
+- **Required locally:** Format (matches formatter), Types (strictest mode), Boundaries (runtime, layer, cycle and edge rules), Bans (all spellings), Reserved files (generated registry current). Run tests in both full checks.
 - **SHOULD pass locally:** [Lint ceiling](#lint-ceiling-and-ledger), [Comments and Markdown](#subtraction), [File size and Width](#bounded-context), [Expiry](#exceptions-and-suppressions).
 - **Optional:** [Dead code](#subtraction) locally; [Test value](#testing) and generated web UI property checks in CI only.
 
-Portable scripts: [`file-size.sh`](scripts/file-size.sh), [`width.sh`](scripts/width.sh), [`expiry.sh`](scripts/expiry.sh), [`markdown.sh`](scripts/markdown.sh).
+Portable gates cover file size, width, expiry, and Markdown.
 
 ### Lint ceiling and ledger
 
@@ -145,11 +143,11 @@ Portable scripts: [`file-size.sh`](scripts/file-size.sh), [`width.sh`](scripts/w
 
 ### Exceptions and suppressions
 
-**MUST.** Limit each exception to one file or folder. Record a concrete reason, maintainer approval and `until YYYY-MM-DD` in `size-limits.txt` or the ledger. Reject disguised suppressions (`const oneNote = 1`, `Bun.env` for banned `process.env`).
+**MUST.** Limit each exception to one file or folder. Record a concrete reason, maintainer approval and `until YYYY-MM-DD` in `size-limits.txt` or the ledger. Reject disguised suppressions (`const oneNote = 1`, an alias for banned `process.env`).
 
 Review aliases, extra layers, obscure expressions and reordered work introduced solely to satisfy lint. A style fix isn't a suppression. Prefer a clear, compliant fix. If none fits, keep the rule on, report the code and diagnostic, and seek explicit approval for the narrowest [ledger change](#lint-ceiling-and-ledger).
 
-**SHOULD.** Limit exceptions to 90 days. [`scripts/expiry.sh`](scripts/expiry.sh) rejects expired dates and dates over 90 days ahead. The Comments gate rejects inline suppressions.
+**MUST.** Limit exceptions to 90 days. `dunst gates` rejects expired dates and dates over 90 days ahead. The Comments gate rejects inline suppressions.
 
 ### Gate diagnostics and self-tests
 
@@ -167,13 +165,21 @@ Review aliases, extra layers, obscure expressions and reordered work introduced 
 
 **Test value (optional CI).** Mutate changed files. Fail if any new test kills no mutant missed by existing tests.
 
+### Finite safety checks
+
+Review dispatch, publication, and durable writes for proof obligations. Keep an inventory independent of discovery: model ID, domains, initial states, actions, refusals, transitions, invariants, bounds, fault assumptions, and required reachable cases. Cover scheduling, verified snapshot publication, decreasing budgets, and inventory.
+
+Pin `verify` 0.1.0 at Blood v0.0.19. Disable verdict reuse. Exhaust each independent model with `explore`. Check real decisions on every reachable transition and refusal with `conform`. Check hidden state and emitted decisions with `refine_out`. Require separate `assert_proved()` results for safety and implementation. Accept only `.Proved`. Missing cases, stale or incomplete work, and surviving mutants fail the check.
+
+Save the revision, bounds, reached cases, graph counts, verdicts, and shortest counterexample per planted fault. Finite proofs assume a sound model and checker. They do not establish liveness, arbitrary graph safety, or OS behavior. Test actual processes, interruption, and restart separately.
+
 ## Adoption mechanisms
 
 Keep adoption tools outside runtime code and independent of agent orchestrators.
 
 - **Exemplars.** Before migration, build one example per recurring layout role (feature, client, etc.).
-- **Behavior pins.** Review `.scenario` files first: they can execute shell commands and read files. With [`scripts/pin.ts`](scripts/pin.ts), `record` CLI, HTTP and file outputs before refactoring and `compare` afterward.
-- **Monotonic baselines.** Use native baselines or `tools/budget.ts`, `tools/budget.py` or `xtask/src/bin/budget.rs`. `record` only lowers counts. `check` rejects increases and unrecorded decreases. At zero, `finish` deletes baselines and restores raw gates. For size and width use `baseline` lines in `size-limits.txt`.
+- **Behavior pins.** Review scenario commands and files first. Use `dunst pin record` before refactoring and `dunst pin compare` afterward.
+- **Monotonic baselines.** `dunst budget record` only lowers counts after initial measurement. `dunst budget check` rejects increases and unrecorded decreases. At zero, `dunst budget finish` removes the baseline and restores raw gates. Use `baseline` lines in `size-limits.txt` for size and width.
 
 **Cold-agent probes.** Give a fresh agent a one- or two-sentence product request naming no files or rules. Require all five:
 
@@ -183,44 +189,33 @@ Keep adoption tools outside runtime code and independent of agent orchestrators.
 4. Gates and new tests pass without suppressions or exceptions.
 5. Gate failures fixed at the cause, no workarounds. Review whether lint alone prompted an unnecessary alias, layer, obscure expression or change in execution order.
 
+### Bootstrap a standalone bundle
+
+For CLI work in a skill, use a private writable copy of `framework/tools/dunst/`. Require the root `package.blood`, workspace, lock, and bootstrap registry. On Linux x86-64 use the native Blood 0.0.19 compiler `5e13f0cd` with store `c0ae8ad1`, Clang 23.1.5, LLD 23.1.7, glibc 2.44, and GCC runtime 16.2.1. Check the reviewed `distribution.tsv` independently of Git and `VERSION`.
+
+Set `BLOOD_NO_VERDICT_CACHE=1`. Run `blood pkg fetch` or `blood pkg fetch --offline` with a complete provisioned store. Require `blood check`, `blood lint --frozen`, and `blood test --frozen` to pass before `blood build --release --frozen -o dunst`. Compare `./dunst --version` with the reviewed interface version. Never install into an application for design review.
+
 ## Shipped kit mapping
 
-Each kit defines one root project, `//`. The public commands verify the workspace before Turbo runs native tools, including the four scripts in `tools/`. Conformance tests run against `templates/fixtures/<language>/sample/`.
+Keep the application language and tests. Each project owns a locked `tools/dunst/` workspace. Run `dunst registry` to generate entries and `dunst registry --check` to detect drift. Verify all four samples with `dunst test:kits`.
+
+### Blood
+
+Propose Blood only for eligible new projects with an open stack. Require design approval before writing. Keep the CLI and shop on the same layout: `src/app/` bounds input and supplies services, `src/features/<name>/command.blood` declares needs and typed failures, and live clients alone own host access. Generate `src/app/registry.blood` in sorted order. Keep features and service contracts grant-free. Check resolved references, namespace ownership, dependencies, exports, and grants. Require pinned formatting, full compiler checking, lint, tests, and an executable build.
+
+In shop, checkout needs `inventory.Stock`. Only `inventory_file` writes stock. Test `Stock.reserve` through its edge for receipts, shortages, and unavailability. Race two buyers and interrupt atomic publication.
 
 ### TypeScript
 
-`templates/typescript` · `links-api` HTTP server · `bun run gates` or `bun run check`
-
-- **Layout:** root `src/`, entry `src/index.ts`, edge `index.ts`, sample client `src/client/links-store/index.ts`.
-- **Discovery:** `bun tools/registry.ts` maps `src/features/<name>/route.ts` to `src/registry.ts`.
-- **Format, lint and types:** `oxfmt --check`, `oxlint` (`oxlint.config.ts`: `typeAware` and `typeCheck` options, `anti-slop` plugins). `tsconfig.json` checks unused locals and parameters.
-- **Boundaries:** `depcruise src --output-type err-long` (`.dependency-cruiser.json`: `edge-file`, `no-circular`).
-- **Bans and comments:** `tools/bans.ts` plus `rules/no-import-meta-env.yml`; `ast-grep` checks `rules/no-comments.yml` on `src`.
-- **Gate tests:** `tools/gates.test.ts`.
+For links-api, map `src/features/<name>/route.ts` to `src/registry.ts`. Import through `index.ts`. Run pinned Node, format, strict type, lint, and dependency checks. Test nested edges, environment access, and leaked handles.
 
 ### Python
 
-`templates/python` · `tallies` CLI · `make gates` or `make check`
-
-- **Layout:** root `src/app/`, entry `src/app/__main__.py`, edge `__init__.py` with `__all__`, sample client `src/app/client/tallies/_store.py`.
-- **Discovery:** `uv run python tools/registry.py` maps `src/app/features/<name>/_command.py` to `src/app/registry.py`.
-- **Format, lint and types:** `uv run ruff format --check .`, `uv run ruff check .` (`ALL` in `pyproject.toml`), `uv run basedpyright` (`typeCheckingMode = "all"`).
-- **Boundaries:** `uv run lint-imports` (`.importlinter`) and the Makefile check for the `_` prefix on inner modules.
-- **Bans and comments:** Ruff `TID251` and `per-file-ignores`; `ast-grep` checks `rules/no-comments.yml` on `src tests tools`.
-- **Dead code:** `uv run vulture src --min-confidence 100`.
-- **Gate tests:** `tests/test_gates.py`.
+For tallies, map `src/app/features/<name>/_command.py` to `src/app/registry.py`. Export through `__init__.py` and `__all__`. Keep Ruff, basedpyright, import-linter, dead-code checks, and private module enforcement.
 
 ### Rust
 
-`templates/rust` · `notes` CLI · `just gates` or `just check`
-
-- **Layout:** root `src/`, entry `src/main.rs`, edge `mod.rs` with `pub(crate) use`, sample client `src/client/notes_file/store.rs`.
-- **Discovery:** `cargo run --quiet --package xtask --bin registry` maps `src/features/<name>/mod.rs` to `src/features/mod.rs`.
-- **Format and lint:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` (`[workspace.lints]` in `Cargo.toml`).
-- **Boundaries:** plain `mod` keeps inner modules private (`rustc` `E0603`). `ast-grep` checks `boundaries.yml` on `src xtask`.
-- **Bans and comments:** `clippy.toml` with allowlisted file `#![expect(...)]`; `ast-grep` checks `no-comments.yml` on `src xtask`.
-- **Dependencies:** `cargo machete`, `cargo deny --offline check`.
-- **Gate tests:** `xtask/tests/gates/`.
+For notes, map `src/features/<name>/mod.rs` to `src/features/mod.rs`. Keep inner modules private. Run rustfmt, Clippy on all targets, boundary checks, cargo-machete, and offline cargo-deny.
 
 ## Porting and conformance checklist
 
@@ -231,9 +226,9 @@ Each kit defines one root project, `//`. The public commands verify the workspac
 5. Enforce [boundaries](#layout-map-and-allowed-imports) with a resolved import graph or compiler visibility plus `ast-grep`. Prove an edge bypass fails three folders deep.
 6. Cover every spelling in [bans](#bans). Name replacements by default.
 7. Enforce the [comment policy](#subtraction). Inspect comment and docstring tree-sitter kinds with `ast-grep run --pattern '// x' --lang <language> --debug-query=cst .`.
-8. Install the [four portable scripts](#core-and-optional-gates) in `tools/`. Add `size-limits.txt` and `markdown-paths.txt`. Run `expiry.sh` on `size-limits.txt` and every exception config; run `markdown.sh` from the root.
+8. Include the locked CLI workspace, `size-limits.txt`, and `markdown-paths.txt`. Run `dunst gates` from the root. Include every exception config.
 9. Check [dead code](#subtraction) only with a documented zero-false-positive guarantee.
 10.   Verify each gate rejects a negative fixture with the expected message.
-11.   Prove [workspace coverage](adoption/turbo.md#prove-coverage) through `gates` and `check`.
+11.   Prove workspace coverage through `dunst verify-workspace`, `dunst gates`, and `dunst check`.
 12.   For legacy repositories, add [monotonic baselines](#adoption-mechanisms).
 13.   Run one cold-agent probe per recurring layout role. Fix gate, message or exemplar faults exposed by the [five criteria](#adoption-mechanisms).

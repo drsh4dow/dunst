@@ -1,0 +1,26 @@
+namespace features.workspace
+
+priv layer Selection: operations.Commands {
+    fn execute(request: operations.Request) -> u8 {
+        let .Workspace(mode) = request else { return 1 }
+        match mode {
+            .Verify => 10,
+            .Gates => 11,
+            .Dev => 12,
+            .Check => 13,
+            .Cold => 14,
+        }
+    }
+}
+
+test "workspace mode selects the requested operation" {
+    provide { Selection } {
+        assert run(["verify-workspace"])? == 10
+        assert run(["gates"])? == 11
+        assert run(["dev"])? == 12
+        assert run(["check"])? == 13
+        assert run(["check:cold"])? == 14
+        assert (run(["check", "--skip"]) ?? 2) == 2
+        assert (run(["unknown"]) ?? 2) == 2
+    }
+}

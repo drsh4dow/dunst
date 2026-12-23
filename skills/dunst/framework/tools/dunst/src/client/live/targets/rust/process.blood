@@ -1,0 +1,54 @@
+namespace live.targets.rust
+
+priv struct Rejected {
+    message: str,
+}
+
+priv struct Output {
+    code: u8,
+    out: str,
+    err: str,
+}
+
+priv fn invoke(dir: str, argv: Vec<str>) -> Output needs { std.sys.Process } fails { Rejected } {
+    let cmd = std.sys.command(argv[0])
+    cmd.args = argv.slice(1, argv.len())
+    cmd.cwd = dir.clone()
+    cmd.timeout_ns = 180_000_000_000
+    let raw = std.sys.run_bytes(cmd, 16_777_216) catch {
+        std.sys.IoError { path, .. } => fail Rejected { message: "$path: could not start ${argv[0]}. Check PATH and the working directory." },
+    }
+    if raw.timed_out {
+        fail Rejected { message: "${argv[0]} exceeded 180 seconds. Reduce the input and retry." }
+    }
+    if raw.truncated {
+        fail Rejected { message: "${argv[0]} exceeded 16 MiB of output. Reduce the input and retry." }
+    }
+    let .Code(code) = raw.status else {
+        fail Rejected { message: "${argv[0]} terminated abnormally. Check the process and retry." }
+    }
+    let out = std.bytes.to_str(raw.stdout) catch {
+        std.Malformed { .. } => fail Rejected { message: "${argv[0]}: use UTF-8 stdout." },
+    }
+    let err = std.bytes.to_str(raw.stderr) catch {
+        std.Malformed { .. } => fail Rejected { message: "${argv[0]}: use UTF-8 stderr." },
+    }
+    Output { code, out, err }
+}
+
+priv fn require(dir: str, argv: Vec<str>) -> Output needs { std.sys.Process } fails { Rejected } {
+    let done = invoke(dir, argv)?
+    if done.code != 0 {
+        fail Rejected { message: "${std.text.join(argv, " ")} failed in $dir (${done.code}):\n${done.out}${done.err}\nFix the error above and rerun the command." }
+    }
+    done
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Rejected } {
+    try {
+        std.sys.Fs.read_regular_bounded_nofollow(path, 8_388_608)?.to_str()?
+    } catch {
+        std.sys.IoError { .. } => fail Rejected { message: "$path: supply a regular file up to 8 MiB." },
+        std.Malformed { .. } => fail Rejected { message: "$path: save the file as UTF-8." },
+    }
+}

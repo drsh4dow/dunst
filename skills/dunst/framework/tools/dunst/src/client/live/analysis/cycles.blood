@@ -1,0 +1,55 @@
+namespace live.analysis
+
+priv fn link(mut index: Map<str, Vec<str>>, a: str, b: str) {
+    let next = index.remove(a) ?? []
+    next.push(b.clone())
+    index.insert(a.clone(), next)
+}
+
+priv struct Visit {
+    priv node: str,
+    priv leave: bool = false,
+}
+
+priv fn visit(root: str, next: Map<str, Vec<str>>, mut seen: Set<str>, mut order: Vec<str>) {
+    let todo: Vec<Visit> = [Visit { node: root.clone() }]
+    while !todo.is_empty() {
+        let item = todo.pop() ?? Visit { node: "" }
+        if item.leave {
+            order.push(item.node.clone())
+        } else if seen.insert(item.node.clone()) {
+            todo.push(Visit { node: item.node.clone(), leave: true })
+            if next.get_view(item.node) is .Some(children) {
+                for child in children.view_of() { todo.push(Visit { node: child.clone() }) }
+            }
+        }
+    }
+}
+
+priv fn components(edges: Vec<Edge>) -> Vec<Vec<str>> {
+    let next: Map<str, Vec<str>> = Map.new()
+    let back: Map<str, Vec<str>> = Map.new()
+    for e in edges {
+        link(mut next, e.from, e.to)
+        link(mut back, e.to, e.from)
+    }
+    let seen: Set<str> = Set.new()
+    let order: Vec<str> = []
+    for root in next.keys_view() {
+        if !seen.contains(root) { visit(root, next, mut seen, mut order) }
+    }
+    let result: Vec<Vec<str>> = []
+    let assigned: Set<str> = Set.new()
+    while !order.is_empty() {
+        let root = order.pop() ?? ""
+        if assigned.contains(root) { continue }
+        let group: Vec<str> = []
+        visit(root, back, mut assigned, mut group)
+        if group.len() > 1 {
+            group.sort()
+            result.push(group)
+        }
+    }
+    result.sort_by { a, b => if a.len() == b.len() { a[0].cmp(b[0]) } else { b.len().cmp(a.len()) } }
+    result
+}

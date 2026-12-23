@@ -1,0 +1,99 @@
+namespace live.distribution
+
+priv fn check_links(paths: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+    let cmd = command(".", "/usr/bin/stat", ["-c", "%h", "--"])
+    for path in paths { cmd.args.push(path.clone()) }
+    let counts = std.text.split(output(cmd)?, "\n")
+    check(counts.len() == paths.len() + 1, "incomplete snapshot link counts")?
+    for i in 0..paths.len() {
+        check(counts[i] == "1", "hardlinked snapshot entry: ${paths[i]}")?
+    }
+}
+
+priv fn verify_tree(root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+    let dirs: Set<str> = Set.new()
+    let expected: Set<str> = Set.new()
+    for file in files {
+        let path = "$root/${file.path}"
+        let _ = expected.insert(path.clone())
+        while path != root {
+            path = std.path.parent(path) ?? root
+            if !dirs.insert(path.clone()) { break }
+        }
+    }
+    let pending: Vec<str> = [root.clone()]
+    while pending.len() > 0 {
+        let dir = pending.pop() ?? root
+        let info = std.sys.Fs.stat(dir)?
+        check(info.kind == .Dir && (info.mode & 4095) == 493, "invalid snapshot directory: $dir")?
+        let listing = std.sys.Fs.list_lossless(dir)?
+        check(listing.invalid.len() == 0, "non-UTF-8 snapshot entry: $dir")?
+        for item in listing.entries {
+            let path = "$dir/${item.name}"
+            if dirs.contains(path) {
+                pending.push(path.clone())
+            } else {
+                check(expected.remove(path), "unexpected snapshot entry: $path")?
+            }
+        }
+    }
+    check(expected.len() == 0, "missing snapshot entry under $root")?
+    let batch: Vec<str> = []
+    for file in files {
+        let path = "$root/${file.path}"
+        let info = std.sys.Fs.stat(path)?
+        check(info.kind == .File && (info.mode & 4095) == file.mode && info.len == file.size, "invalid snapshot file: $path")?
+        check(blob_id(std.sys.Fs.read(path)?.view_of()) == file.oid, "modified snapshot file: $path")?
+        batch.push(path.clone())
+        if batch.len() == 100 {
+            check_links(batch)?
+            batch.clear()
+        }
+    }
+    if batch.len() > 0 { check_links(batch)? }
+}
+
+priv fn stage(dest: str, root: str, files: Vec<Blob>) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+    materialize(root, files, true)?
+    let .Some(complete) = advance(.Staging, .Finish) else { fail Refusal { reason: "incomplete snapshot" } }
+    verify_tree(root, files)?
+    let .Some(verified) = advance(complete, .Verify) else { fail Refusal { reason: "unverified snapshot" } }
+    check(advance(verified, .Publish) == .Some(.Published), "publication refused")?
+    std.sys.Fs.rename(root, dest) catch {
+        std.sys.IoError { .. } => check(std.sys.Fs.exists(dest)?, "could not publish snapshot: $dest")?,
+    }
+}
+
+priv fn install(pin: str, cache: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refusal, std.Malformed } {
+    check(cache != "" && !std.text.contains(cache, "\n"), "expected a private cache path without newlines")?
+    let files = release(pin)?
+    let parent = cache.clone()
+    while std.text.ends_with(parent, "/") {
+        parent = (std.text.rsplit_once(parent, "/") ?? std.text.Pair { before: "", after: "" }).before
+    }
+    check(parent != "", "use a private cache directory")?
+    if !std.sys.Fs.exists(parent)? {
+        let ancestor = std.path.parent(parent) ?? "."
+        if ancestor != "" { std.sys.Fs.make_dir_all(ancestor)? }
+        std.sys.Fs.create_dir_mode(parent, 448) catch {
+            std.sys.IoError { kind: .Exists, .. } => check(std.sys.Fs.stat(parent)?.kind == .Dir, "invalid cache: $parent")?,
+            std.sys.IoError { kind, path } => fail std.sys.IoError { kind: kind, path: path },
+        }
+    }
+    check(std.sys.Fs.stat(parent)?.kind == .Dir, "cache cannot be a symbolic link")?
+    let base = std.sys.Fs.resolve(parent)?
+    check(!std.text.contains(base, "\n"), "resolved cache cannot contain newlines")?
+    let dest = "$base/$pin"
+    if std.sys.Fs.exists(dest)? {
+        materialize(dest, files, false)?
+    } else {
+        let scratch = temporary(base)?
+        defer { std.sys.Fs.remove_tree(scratch) ?? () }
+        let root = "$scratch/tree"
+        std.sys.Fs.create_dir_mode(root, 493)?
+        set_mode(root, 493)?
+        stage(dest, root, files)?
+    }
+    verify_tree(dest, files)?
+    dest
+}

@@ -1,0 +1,48 @@
+namespace live.targets.python
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
+    dispatch(args) catch {
+        Refusal { message } => {
+            let policy = args == ["gates"] || args == ["registry", "--check"]
+            let terse = policy && (read("pyproject.toml") ?? "").contains("\"sqlite3\".msg = \"Disallowed import.\"")
+            std.sys.Stdio.eprintln(if terse { terse_diagnostic(message) } else { message })
+            return 1
+        }
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("Python kit: cannot access $path: ${kind.message()}. Check the path and rerun dunst prepare.")
+            return 1
+        }
+    }
+    0
+}
+
+priv fn terse_diagnostic(message: str) -> str {
+    let registry = "$REGISTRY differs from the reserved files $FEATURES/*/_command.py. Run dunst registry."
+    let text = message.replace(registry, "$REGISTRY is out of date.")
+    text = text.replace("is importable past its edge file. Rename it with a leading underscore.", "violates the module naming check.")
+    text.replace(COMMENT_MESSAGE, "Comments are disallowed.")
+}
+
+priv fn dispatch(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Refusal } {
+    if args == ["prepare"] || args == ["prepare", "--offline"] {
+        let cmd: Vec<str> = ["uv", "sync", "--locked", "--python", "3.14.10", "--no-python-downloads"]
+        if args.len() == 2 {
+            cmd.push("--offline")
+        }
+        std.sys.Stdio.write_out(success(".", cmd)?)?
+    } else if args == ["registry"] || args == ["registry", "--check"] {
+        registry(args.len() == 2)?
+    } else if args == ["test:kits"] || args == ["test:kits", "--language", "python"] {
+        suite()?
+    } else if args == ["gates"] || args == ["count"] {
+        gates(args == ["count"])?
+    } else if args == ["test"] {
+        let output = success(".", [".venv/bin/pytest", "-q", "-p", "no:cacheprovider", "tests"])?
+        if !output.contains(" passed") || output.contains(" skipped") || output.contains(" xfailed") || output.contains(" deselected") {
+            fail Refusal { message: "$output\nRun the entire Python suite without exclusions." }
+        }
+        std.sys.Stdio.write_out(output)?
+    } else {
+        fail Refusal { message: "Python kit: use prepare [--offline], registry [--check], gates, count, test or test:kits." }
+    }
+}

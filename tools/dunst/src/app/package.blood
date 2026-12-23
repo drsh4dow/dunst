@@ -1,0 +1,11 @@
+Package {
+    name: "app"
+    version: "1.0.0"
+    entry: "app.main"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net, .Random, .Scheduler]
+    deps: [
+        Dep { name: "features", caps: [] }
+        Dep { name: "operations", caps: [] }
+        Dep { name: "live", caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net, .Random, .Scheduler], allow_ffi: true }
+    ]
+}

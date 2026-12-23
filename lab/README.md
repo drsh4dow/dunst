@@ -1,96 +1,65 @@
-# Run a cold contributor study
+# Reproduce the controlled studies
 
-[Results](RESULTS.md) · [Preregistration](PROTOCOL.md) · [Decisions and hypothesis inventory](DECISIONS.md) · [Analysis](analysis/README.md) · [Roadmaps](evolution/README.md)
+[Results](RESULTS.md) · [Preregistration](PROTOCOL.md) · [Decision inventory](DECISIONS.md) · [Analysis](analysis/README.md) · [Roadmaps](evolution/README.md)
 
-No kit depends on the lab. Inspect evidence from a clean checkout without an agent or subscription:
+Run the compiled `dunst` binary at the checkout root. This workflow uses only the local fixture transport. It neither needs nor accepts a model provider or account. Never publish a study directory. Its requests and receipts contain source code.
 
-```sh
-sh scripts/prepare.sh
-bun run test:lab
-bun lab/export.ts analyze lab/evidence/architecture.jsonl architecture
-bun lab/export.ts analyze lab/evidence/policy.jsonl policy
-```
+## Analyze published evidence
 
-Tests use trusted fixtures for before/after parity, solutions, plausible mutants, protection, interrupted payment, scope and synthetic decisions. Only [ledger rows](evidence/) are live measurements. Each `sha` identifies a private receipt. `revisions.json` records Git pins, tool versions, schedule and protocol digests. Rows support recomputing comparisons, not replaying private patches. Never publish raw receipts: they contain generated source and diagnostics.
-
-## Live prerequisites
-
-Study 1 used:
-
-- x86-64 Linux, user systemd bus with delegated cgroup v2 memory/swap/tasks/CPU controls, user namespaces, `/proc`, tmpfs `/dev/shm`, `prlimit`, `bwrap` 0.13.1 with temporary overlays.
-- Bun 1.5.0, Git, `/usr/bin/python3` (3.14), `python` on PATH, rustup Rust 2024 and `cc`.
-- Baseline: `/usr/bin/python3.14`, uv, make, git and Node under `/usr`. Fetch/build frozen `uv.lock` dependencies from trusted sources before going offline.
-
-Keep several GiB of disk free and allow 2 GiB RAM per active sandbox. Avoid parallel kit setup on quota-limited `/tmp`.
-
-**Use a disposable dedicated account or VM.** `/usr` mounts read-only; keep it secret-free. Restrict harness, task, adapter, dependency cache and receipt edits to trusted people. Setup and adapters run on the host: never use untrusted checkouts. Candidates get no host shell. The shell pilot is not a sandbox.
+These commands read public ledger rows. They do not load a validation task, execute a solution or access a private receipt.
 
 ```sh
-bun lab/sandbox/doctor.ts
-DUNST_LIVE_BOX=1 bun run test:lab
+dunst lab analyze lab/evidence/architecture.jsonl architecture
+dunst lab analyze lab/evidence/policy.jsonl policy
+dunst lab analyze lab/evidence/evolution.jsonl evolution
+dunst lab analyze lab/evidence/replication.jsonl replication
 ```
 
-The doctor tests namespaces, read-only state, sibling and network isolation, session separation and runtimes, not kernel security.
+The [schedule](../tools/dunst/src/client/live/studies/protocol.blood) fixes the assignment order and arm identities. Removing or reversing rows stops analysis. A row's `sha` identifies its historical private receipt. The published rows do not authenticate the private source. [Revisions](evidence/revisions.json) records historical pins.
 
-### Transport
+| Study | Expected result |
+| --- | --- |
+| Architecture | All 12 pairs tie on common product behavior. No promotion decision. |
+| Policy | Reject. Four wins and 16 ties on full success. The new safety finding in `stock-dock-1-0` vetoes adoption. |
+| Evolution | Four control successes and one treatment success. |
+| Replication | One control success and four treatment successes. |
 
-The broker starts a fresh trusted process in an empty directory, appending `provider/model` and thinking level to argv. UTF-8 stdin carries the product prompt, optional map, protocol, full editable source and any previous diagnostic. Stdout must be one JSON object:
+Roadmaps carry earlier accepted work. Their steps are dependent observations, so neither report includes paired inference. Counts include failed assignments. A missing cost stays unknown. Fixture outcomes are never study evidence.
 
-```json
-{
-	"model": "provider/model",
-	"text": "{\"src/main.rs\":\"fn main() {}\\n\"}",
-	"input": 800,
-	"cached": null,
-	"output": 23,
-	"cost": null
-}
-```
+## Check isolation and grading
 
-- `input` includes cache reads and writes; `cached` counts read tokens. `cost` is nominal USD. Unknowns are null, not zero.
-- `text`: one file map under `src` (null deletes) or the requested refusal line. No executable commands, hidden probes or candidate tests. Only kit trials offer iterative `make check` and `@generate`.
-- A fresh reply can repair malformed maps using current files and feedback, not conversation history. Never retry transport failures.
-
-The [Study 1 adapter](contributor/pi.ts) uses Pi 1.10.0 without tools, MCP, skills, context, sessions or discovery. It approves only its empty temporary project for one-request settings. It relies on providers honoring request hooks and retry settings. A Linux supervisor reaps descendants.
-
-Use authorized subscriptions. `MODEL_PROVIDER_EXTENSION` below registers the second family. Trust only reviewed extensions. Keep keys out of arguments, prompts, results and commits. To switch transports, update the adapter command, identity/version capture and models in [protocol.ts](protocol.ts), review the boundary and freeze a new revision.
-
-## Execute and resume
-
-**82 attempts, consuming quota or money.** Check active accounts and costs first. Use private output outside the checkout.
-
-**Reproduction only:** the validation module below is public. For new decisions, quarantine a new independently authored module outside the development tree. Freeze its digest before the first request. Never import it during tuning.
+Use a dedicated Linux x86-64 account with a user systemd bus, delegated cgroup v2, user namespaces, `/proc`, tmpfs on `/dev/shm`, Bubblewrap 0.13.1, `prlimit`, `setsid`, `stat`, `which` and `cp`. Install Node 26.15.1 on PATH, Python 3.14 at `/usr/bin/python3`, rustup with a Rust 2024 compiler and `cc`. Keep secrets out of the read-only `/usr` mount. Allow 2 GiB per sandbox. Use a private, executable temporary directory.
 
 ```sh
-set -eu
-umask 077
-out=$(mktemp -d "$HOME/study-XXXXXXXX")
-export MODEL_PROVIDER_EXTENSION="$HOME/.pi/agent/extensions/claude-accounts/index.ts"
-bun lab/baseline.ts "$out/baseline"
-bun lab/run.ts architecture "$out/architecture"
-bun lab/run.ts policy "$out/policy"
-bun lab/run.ts policy "$out/policy" "$PWD/lab/corpus/withheld/index.ts"
-bun lab/run.ts evolution "$out/evolution"
-bun lab/run.ts replication "$out/replication"
-bun lab/export.ts rows "$out/policy" "$PWD/lab/corpus/withheld/index.ts"
-bun lab/export.ts roadmaps "$out/evolution"
+dunst lab doctor
+dunst test:lab
 ```
 
-- **Resume:** `baseline.ts` requires a new directory. For `run.ts`, repeat the exact command and output path. `protocol.json` freezes revision, schedule, host and model configuration. Each assignment claims a path before dispatch and atomically publishes `result.json`, linked to its predecessor by SHA-256. Verified receipts replay without model calls.
-- **Interrupted mid-attempt:** confirm the original process stopped. Charges may already apply. On the current runner, set `ABANDON_ATTEMPT=<exact-id>` for one resume. This records an incomplete, non-promotable attempt without another request; time, usage and changes are null.
-- **Stop conditions:** changed manifest, missing middle receipt, invalid hash or unavailable sandbox. No unsandboxed fallback. The chain detects accidental drift, not malicious rewriting. Preserve and investigate conflicting or corrupt records. Never delete completed slots or discard pairs after provider or grading failures.
-- **Validation:** `development.json` marks the embargo boundary. Validation replays earlier receipts and verifies the held-out digest before import.
-- **Outputs:** completed `run.ts` studies write `rows.json` and `analysis.json`. Only policy writes `selection.json`. Acceptance selects the reversible context overlay in the receipt, never the working tree. Rejection or inconclusive results retain control and preserve the candidate as evidence. Applying policy requires separate review.
+The doctor checks namespace and environment isolation, the read-only source mount, hidden siblings, network interfaces and known-good programs. A failed setup stops before dispatch. The suite checks the real sandbox, exact output and file effects, protected edits, independent reference solutions, compiling mutants, roadmap carry and retirement, analysis, and receipt recovery.
 
-### Reproducibility limits
+To rerun one language, use `dunst lab corpus python`, `dunst lab corpus typescript` or `dunst lab corpus rust`. These commands run the doctor first.
 
-Inspect historical inputs with `git worktree add --detach <new-path> <revision>` using `evidence/revisions.json`. At `83941cf`, supply the absent validation file by absolute path from this checkout. `2cef150` adds the follow-up.
+## Run a local study
 
-**Use the current runner for live work.** It adds timeout and retry safeguards absent from the study. Hosted responses may vary. Row IDs are unique only within study and protocol digest.
+Use a new private path outside the checkout. The following example assumes that `TMPDIR` names an existing private absolute directory with no symlink components.
 
-## Add one experiment
+```sh
+dunst lab fixture "$TMPDIR/study"
+dunst lab fixture "$TMPDIR/study"
+dunst lab replay "$TMPDIR/study"
+dunst lab rows "$TMPDIR/study"
+find "$TMPDIR/study/requests" -name id
+```
 
-1. Choose one [failure](DECISIONS.md). Preregister mechanism, estimand, contrast, budgets, order, task/family counts, achievable effect, costs, exclusions, safety veto and analysis. Use new held-out tasks. Never silently edit a frozen protocol.
-2. Register tasks and arms in `protocol.ts`. Give each [Python](corpus/python/index.ts), [TypeScript](corpus/typescript/index.ts) or [Rust](corpus/rust/index.ts) task a product prompt, difficulty, independent CLI probes and frozen regressions. Supply fresh relative files and arguments. Compare exit, stdout, stderr and **all** final data files. Use `python3 -m app`, Bun or Rust `--edition=2024 -D warnings`. Reserve structural predicates for requirements behavior can’t express. Before paying, verify parity between starts and test a plausible wrong solution.
-3. Bind one reversible change in `trial.ts`. Keep common checks identical. Give source-only arms the same file-map tool. Dunst-only source checks approximate ownership, edge access and canonical registry shape, not every invariant. Carry only accepted source and previous probes except explicitly retired behavior. Never treat divergent histories as independent pairs.
-4. Commit, run the doctor, freeze with `run.ts` and inspect assigned outcomes and costs before interpreting the [decision](analysis/README.md). Publish sanitized rows with protocol digest and limitations. Require separate blinded independent review for subjective assessments, not proxy scores.
+The fixture submits four Python assignments in counterbalanced order. Each isolated transport receives one request. The second invocation verifies the same four receipts without making any requests. Both read-only commands emit only grade rows, never source, diagnostics, prompts or coordinates of private files.
+
+The journal locks the output directory, freezes the schedule and source digests in `protocol.json`, and writes a claim before dispatch. Each `result.json` links to its predecessor by SHA-256. The chain detects accidental drift, not malicious rewriting. Preserve any inconsistent records. Never replace a missing receipt by rerunning a request.
+
+## Exercise refusals
+
+1. Run `DUNST_LAB_DISABLE_SANDBOX=1 dunst lab fixture "$TMPDIR/disabled"`. Expect a nonzero exit and no output directory.
+2. Copy the completed directory with `cp -a "$TMPDIR/study" "$TMPDIR/damaged"`. Move the copy's `show-dunst/result.json` outside the copy. Run `dunst lab fixture "$TMPDIR/damaged"`. Expect refusal before dispatch.
+3. Run `dunst lab fixture "$TMPDIR/stopped" --interrupt list-conventional`. The transport stops after recording the last request. Run `dunst lab fixture "$TMPDIR/stopped"`. Both commands exit nonzero. Run `dunst lab rows "$TMPDIR/stopped"` and find an incomplete assignment with null timing. Both runs together made four requests.
+4. A host crash can leave only a claim. Confirm the original process stopped. Resume once with `ABANDON_ATTEMPT` set to the exact ambiguous assignment ID. This records an incomplete attempt without sending it again.
+
+The validation source is frozen historical data. The suite verifies its digest without importing it. Never use it for tuning. For a new study, preregister fresh held-out tasks outside the development tree and seal their digest before collecting any responses. The local fixture does not run a live study or change policy.

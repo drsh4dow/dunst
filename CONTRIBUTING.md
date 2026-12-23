@@ -1,66 +1,41 @@
 # Working on Dunst
 
-For application checks, [apply a kit](DISTRIBUTION.md#apply-a-kit).
-
 ## Check a change
 
-At the repository root with Node, Bun, Git, Python, `uv`, Make and stable Rust ([CI versions](.github/workflows/check.yml)):
+[Bootstrap the native CLI](adoption/workspace.md#bootstrap-without-dunst) without an installed Dunst. In the repository root run:
 
-```sh
-sh scripts/prepare.sh
-bun run dev
-bun run gates
-bun run check
-bun run check:cold
+```text
+dunst prepare
+dunst verify-workspace
+dunst dev
+dunst gates
+dunst check
+dunst check:cold
 ```
 
-Use `dev` while editing. It includes affected dependents and falls back to `check` if the changed files do not identify a safe subset. `gates` skips tests. `check:cold` bypasses task reuse. Each command first runs the same check as `bun run verify-workspace`: compare Git-visible manifests and the resolved Turbo plan to [the workspace contract](tools/workspace.mjs). Register a new project there; account for fixtures and standalone workspaces separately. Run all seven gates before the scripts, pilot and lab suites. No cloud, daemon, affected filtering or test-result cache is required.
+Use private `TMPDIR` storage outside the checkout. Set `BLOOD_NO_VERDICT_CACHE=1` for proofs and cold checks. [Prove coverage](adoption/workspace.md#prove-coverage) against native discovery before interpreting the result. Separate CI suites count even when the local check passes.
 
-Run `bun run test:cache` after preparing Alchemy and running kit conformance. It exercises the real cacheable checks in linked worktrees. Run `bun run test:performance /absolute/path/to/new-directory` for the Alchemy scenarios. Inspect `results.jsonl` and the per-command logs. Wall time covers each scenario. CPU seconds and maximum resident set size in KiB refer to each process tree as reported by Linux `wait4`. Concurrent jobs share wall time. Compare repeated alternating runs before drawing speed conclusions. The warm goals are under 3 seconds for `dev`, 10 for `gates` and 30 for reference kit `check`. Never trade coverage for a budget.
-
-For one suite without prerequisites use `bun run test:scripts`, `bun run test:pilot` or `bun run test:lab`. Raw `turbo run` is useful for inspection and focused runs; it bypasses the independent workspace check.
-
-For installation, config conflicts, upgrades and rollback:
-
-```sh
-bun test ./scripts/install.test.ts ./scripts/kit.test.ts
-```
+Keep Dunst tools in `tools/dunst/`. Use the same [workspace boundaries](SPECIFICATION.md#blood) as the inventory example. Generate the registry with `dunst registry` and check drift with `dunst registry --check`. Keep policy, fixtures for Dunst tools, and tests for those tools in compiled Blood. Leave application code and its tests in their own language.
 
 ## Update the skills
 
-Edit root framework docs, `adoption/`, `scripts/`, `templates/` or instructions in `skills/dunst/` and `skills/dunstify/`. Never hand-edit generated `framework/` directories or the example's copy of `tools/verify-workspace.ts`. The build refreshes both.
+Edit the source docs, `adoption/`, `templates/`, or skill instructions. Never edit generated `framework/` trees. After CLI changes review the complete locked source, root and member manifests, and generated registry against the prior pin. Compare the computed digest with the independently reviewed `distribution.tsv`. Update the digest only for approved changes. Keep CLI version, Git pin, and skill `VERSION` distinct.
 
-```sh
-bun run build:skills
-bun test ./scripts/skills.test.ts
-```
+Run `dunst build:skills` twice. Require byte-identical output on the second build. Run `dunst build:skills --check` and `dunst test:scripts`. Check each skill independently outside the checkout. Include generated files with the matching sources.
 
-Tests reject missing, stale or modified files and check standalone use. Commit generated files with sources.
+## Run acceptance
 
-## Test a language kit
+Use the [verification map](.pi/skills/verify-dunst/features/README.md) for setup, controls, and expected refusals. Record the revision, exact arguments, pins, work performed, status, outputs, and side effects.
 
-Install [kit CI tools](.github/workflows/kit-conformance.yml), including Node, `just`, `cargo-deny` and `cargo-machete`. Run conformance tests for `templates/` kits and samples:
+- `dunst test:scripts`: installation, stale copies, rollback, surveys, and behavior pins.
+- `dunst test:kits`: [four independent kits](DISTRIBUTION.md#apply-a-kit). Check [standalone Alchemy](adoption/alchemy.md#run-the-reference) separately.
+- `dunst test:cache`: isolated worktree and invalidation fixtures only. Production checks always run fresh.
+- `dunst test:pilot`: [paired grading](EXPERIMENTS.md#smoke-test-examples).
+- `dunst test:lab`: isolation, fixture transport, receipt replay, and [published decisions](lab/README.md).
+- `dunst audit`: match the reviewed [execution inventory and process traces](.pi/skills/verify-dunst/features/audit.md).
 
-- All: `bun run test:kits`.
-- One: `bun run test:kits:ts`, `bun run test:kits:python` or `bun run test:kits:rust`.
+## Compare equivalent work
 
-Check the [standalone Effect application](adoption/alchemy.md#run-the-reference) separately. It has its own lockfile; the base kit doesn't install Alchemy.
+Before a comparison, reserve a new private output directory path. Run `dunst test:performance <new-directory>` for Alchemy. Compare raw logs with receipts. Keep preparation, cold compilation, and application work separate. For each workflow alternate at least five matched pairs on the same host with identical inputs, pins, and cache conditions. Use the old workflow as the reference or invoke the underlying tools directly for new work.
 
-## Test the evaluation tools
-
-The [paired smoke test](EXPERIMENTS.md#smoke-test-examples) checks `pilot/` grading, not model quality. For live studies, use the [controlled study CLI](lab/README.md).
-
-## If temporary storage fills up
-
-If checks, kit tests or pilot runs exhaust `/tmp`, set `TMPDIR` to private storage with space:
-
-```sh
-(
-    set -eu
-    cache=${XDG_CACHE_HOME:-$HOME/.cache}
-    mkdir -p "$cache"
-    scratch=$(mktemp -d "$cache/dunst-XXXXXX")
-    trap 'rm -rf "$scratch"' EXIT
-    TMPDIR="$scratch" bun run test:kits
-)
-```
+Run `dunst performance compare <rows.jsonl>` on matched observations. Reject missing work, errors, or a wall-time range above 25% of either arm's own median. Overlapping ranges support no speed claim. Report medians, ranges, task counts, and CPU, memory, or I/O limits. The warm goals are under 3 seconds for dev, 10 for gates, and 30 for reference checks. Never trade coverage for a budget.

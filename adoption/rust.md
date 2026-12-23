@@ -2,13 +2,13 @@
 
 ## Kit
 
-[Rust template](../templates/rust/) and [notes CLI](../templates/fixtures/rust/sample/): [single runtime](../SPECIFICATION.md#shipped-kit-mapping), [pinned compiler](../templates/rust/rust-toolchain.toml), just 1.59.0 and [justfile tools](../templates/rust/justfile).
+[Rust template](../templates/rust/) and [notes CLI](../templates/fixtures/rust/sample/): [single runtime](../SPECIFICATION.md#shipped-kit-mapping), [pinned compiler](../templates/rust/rust-toolchain.toml), ast-grep 0.51.3, cargo-machete 0.9.2, and cargo-deny 0.20.2.
 
 1. [Apply the `rust` kit](gates.md#the-gates). For migrations, format separately first: `cargo +1.99.1 fmt --all`.
-2. Merge manifests by hand. Add kit members and both lint tables to the [workspace manifest](../templates/rust/Cargo.toml); set `workspace = true` under `[lints]` in each member. Include `xtask` in Dockerfiles and builds listing members.
-3. [Fill](../templates/fixtures/rust/sample-fills.json) crate, features and file owner. Match `boundaries.yml` owner paths to `clippy.toml` functions. Even messages without placeholders (settings, clocks, scheduling, subprocesses) must name real client functions.
-4. Review the ledger with maintainers. `xtask` assumes approval to disable `question_mark_used`, `single_call_fn` and `unused_crate_dependencies`. Adapt code for any retained lints.
-5. At workspace root, run `sh tools/prepare.sh` for [workspace checks](turbo.md). `just tools` installs pins via `cargo install --locked` and fetches the advisory database. On clean new projects, [finish](#baseline) removes the migration binary and `serde_json` dependency.
+2. Merge manifests by hand. Add kit members and both lint tables to the [workspace manifest](../templates/rust/Cargo.toml); set `workspace = true` under `[lints]` in each member.
+3. [Fill](../templates/fixtures/rust/sample-fills.json) crate, features and file owner. Match `rust-owners.txt` owner paths to `clippy.toml` functions. Even messages without placeholders (settings, clocks, scheduling, subprocesses) must name real client functions.
+4. Review the ledger with maintainers. Adapt code for retained lints.
+5. At the workspace root run `dunst prepare` for [workspace checks](workspace.md). Provision the advisory database before disconnecting.
 
 ## Source root and edge file
 
@@ -20,28 +20,22 @@
 - In feature or client `mod.rs`, use `mod summary;` and `pub(crate) use summary::summarize;`. Mark the inner item `pub(crate)`. Keep implementations out of `mod.rs` for `definition_in_module_root`.
 - Verify outside access via `reports::summary::summarize` fails with `E0603`.
 
-**Regenerate** with `cargo run --quiet --package xtask --bin registry`. Append `-- --check` for drift. Missing `mod` declarations can hide entire features from `cargo clippy` and `cargo fmt --check`.
-
-The [generator](../templates/rust/xtask/src/bin/registry.rs) lists directories: keep unrelated folders out of `features/`. Match its `rustfmt --edition <edition> --emit stdout` edition to the manifest.
+Run `dunst registry` and `dunst registry --check`. Missing module declarations can hide entire features from Clippy and rustfmt. Keep unrelated folders out of `features/`.
 
 ## Ceiling
 
-Compare `rustc -W help` and `clippy-driver -W help` with the [workspace ledger](../templates/rust/Cargo.toml). On toolchain updates, find `[workspace.lints.rust]` candidates:
-
-```sh
-rustc -W help | awk '$2 == "allow" && $1 !~ /^(missing-docs|unused-crate-dependencies)$/ { gsub("-", "_", $1); print $1 " = \"warn\"" }'
-```
+Compare `rustc -W help` and `clippy-driver -W help` with the [workspace ledger](../templates/rust/Cargo.toml). On toolchain updates, review new allow-by-default candidates before changing the ledger.
 
 - **New rules:** diff, don't append. Check pinned stable Clippy for `unknown lint` on unstable rules.
 - **Priority:** groups at `-1` let individual rules at `0` win. `lint_groups_priority` rejects ties. Use `warn` with `-D warnings` in gates so builds and tests still run while counting old warnings.
 - **Limits:** distinguish `too_many_lines`, `too_many_arguments` and `cognitive_complexity`. Set `excessive-nesting-threshold` or `excessive_nesting` may stay silent.
-- **Scope:** check [root](../templates/rust/clippy.toml) and [xtask](../templates/rust/xtask/clippy.toml) configs. Clippy uses the nearest; `xtask` doesn't inherit app bans.
+- **Scope:** Clippy uses the nearest config. Verify each member uses the approved bans.
 
-`tests_outside_test_module` can flag `tests/*.rs`; `inline_modules` rejects `mod tests { ... }`. Use `#[cfg(test)] mod tests;` with `tests.rs`. For integration tests, put `#[cfg(test)] mod cases;` in `tests/<name>/main.rs` ([gate harness](../templates/rust/xtask/tests/gates/)).
+`tests_outside_test_module` can flag `tests/*.rs`; `inline_modules` rejects `mod tests { ... }`. Use `#[cfg(test)] mod tests;` with `tests.rs`. For integration tests, put `#[cfg(test)] mod cases;` in `tests/<name>/main.rs`.
 
 ## Known collisions
 
-The [proof test](../templates/rust-collisions.test.ts) re-enables disabled lints on [spelling fixtures](../templates/fixtures/rust/collisions/) and checks diagnostics and ledger reasons. Don't claim these as collisions:
+`dunst test:kits` re-enables disabled lints on [spelling fixtures](../templates/fixtures/rust/collisions/) and checks diagnostics and ledger reasons. Don't claim these as collisions:
 
 - `separated_literal_suffix` and `unseparated_literal_suffix` accept `let n: u32 = 1` or `show::<u32>(1)`. For `default_numeric_fallback`, type a meaningful binding: `const FOUND_EXIT: i32 = 1;`. Opposing fixes can leave `1u32` after `cargo clippy --fix`. Run `cargo fmt` and recheck both lints before accepting the edit.
 - `dead_code_pub_in_binary` can accept functions called by the library's `#[cfg(test)]` tests. An integration test can use `use <dep> as _;` to link a crate for its side effects. That satisfies `unused_crate_dependencies`, but don't add a dummy import just to silence it. Review overlap with `cargo machete`.
@@ -51,7 +45,7 @@ The [proof test](../templates/rust-collisions.test.ts) re-enables disabled lints
 
 ## Boundaries
 
-Run [ast-grep boundary rules](../templates/rust/boundaries.yml) at workspace root; `files` and `ignores` use relative paths. Scan members explicitly to exclude fixture crates. In larger workspaces, include `shared` in the primitives restriction and prefix owner paths with members, e.g. `server/src/client/scheduler/wait.rs`.
+Run `dunst gates` at the workspace root. Check owner paths and include every application member.
 
 Matching every `use_declaration` and `scoped_identifier` reports `use crate::client::ledger;` three times. Match declarations or outermost scoped identifiers outside declarations. Test both `use` and fully qualified calls.
 
@@ -61,23 +55,19 @@ Give each Clippy `disallowed-methods`, `disallowed-types` and `disallowed-macros
 
 Clippy can't scope lists by path. To allow a type in the [notes file owner](../templates/fixtures/rust/sample/src/client/notes_file/store.rs):
 
-1. Use `#[expect(clippy::disallowed_types, reason = "...")]` on the statement that opens the resource inside the owner operation. Keep signatures and re-exports checked. Allow its path under `lint-levels-live-in-cargo-toml` in `boundaries.yml`.
+1. Use `#[expect(clippy::disallowed_types, reason = "...")]` on the statement that opens the resource inside the owner operation. Keep signatures and re-exports checked. Verify the owner path in `rust-owners.txt`.
 2. Check unrelated APIs: the attribute covers **every** entry of that lint. `unfulfilled_lint_expectations` catches stale expectations.
-3. For temporary [exceptions](../SPECIFICATION.md#exceptions-and-suppressions), use a YAML block list for `ignores`. Put reason, approval and `until YYYY-MM-DD` beside the exact path for `expiry.sh`.
+3. For temporary [exceptions](../SPECIFICATION.md#exceptions-and-suppressions), use a YAML block list for `ignores`. Put reason, approval and `until YYYY-MM-DD` beside the exact path for `dunst gates`.
 
-Run Clippy with `--manifest-path` on the [ban fixture](../templates/rust/gates/fixtures/bans/Cargo.toml) to resolve workspace config. It denies all three lints. Share a [fixture workspace](../templates/rust/gates/fixtures/) and commit its lockfile; separate empty `[workspace]` tables can generate one per fixture.
+Test both an authorized call and a leaked handle. Require the latter to fail with the named owner.
 
 ## Comment check
 
-Rust uses `line_comment` and `block_comment`, not `comment`, including `///`, `//!`, `/** */` and `/*! */`. The [kit rule](../templates/rust/no-comments.yml) matches `\bdoc\s*=` in `#[doc = "..."]`, `#![doc = "..."]` and `#[cfg_attr(all(), doc = "...")]`. [Inventory](gates.md#the-comment-check) app and `xtask` sources with this rule.
+Rust uses `line_comment` and `block_comment`, not `comment`, including `///`, `//!`, `/** */` and `/*! */`. Include documentation attributes and conditional attributes in negative fixtures. [Inventory](gates.md#the-comment-check) all application sources.
 
 ## Baseline
 
-Fix compile and deny-level errors first. The [budget binary](../templates/rust/xtask/src/bin/budget.rs) counts only warnings from `cargo clippy --workspace --all-targets --message-format=json`.
-
-1. `cargo run --quiet --package xtask --bin budget -- record`. Commit `budget.txt`, size and width entries in `size-limits.txt` and `justfile` edits together.
-2. Check with `cargo run --quiet --package xtask --bin budget` (no verb). Match both `native-gates` scans and Clippy to `RAW_STEPS` and member paths in the binary.
-3. At zero, review [cleanup precautions](gates.md#the-baseline), then run `cargo run --quiet --package xtask --bin budget -- finish`. Verify restored commands and removal of `serde_json` from `xtask/Cargo.toml`.
+Fix compile and deny-level errors first. Use the [compiled budget commands](gates.md#the-baseline). Compare against `cargo clippy --workspace --all-targets --message-format=json`.
 
 Warnings can repeat per target. Deduplicate by `message.code.code` and primary span filename, line and column before totaling by file and rule. Ast-grep `--json=stream` provides `file` and `ruleId`.
 
@@ -94,6 +84,6 @@ For [Test value](gates.md#the-check-command), run `cargo install --locked cargo-
 
 ## Check command
 
-Use `just gates` or `just check`; Cargo's built-in `check` overrides aliases. The [justfile](../templates/rust/justfile) runs `cargo deny --offline check`. Refresh with `cargo deny fetch`.
+Use `dunst gates` and `dunst check`. Verify `cargo deny --offline check` against the prepared advisory database.
 
 Before migration upgrades, run `cargo deny check advisories`. Review advisories and fixes individually. Record maintainer-accepted IDs and reasons under `[advisories]` in [deny.toml](../templates/rust/deny.toml). `[licenses.private]` exempts unpublished workspace crates from third-party license checks.

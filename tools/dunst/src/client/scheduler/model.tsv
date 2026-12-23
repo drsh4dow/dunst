@@ -1,0 +1,32 @@
+model	field	value
+scheduler	domain	Diamond 0 -> {1,2} -> 3. IDs 0..3. Two slots. All tasks required.
+scheduler	state	Each task holds Waiting, Busy, Done, Error, Expired, Stopped or Skipped and its start count (0 or 1, 2 witnesses a duplicate). Result is Open, Green, Red or Aborted.
+scheduler	initial	One Open state with four Waiting tasks, zero starts.
+scheduler	offers	Start(i), Succeed(i), Fail(i), Timeout(i), Late(i) for each ID and global Cancel in every state, including terminal states.
+scheduler	start	Open, Waiting, every parent Done, fewer than two Busy. Mark Busy, increment starts and authorize one launch of i.
+scheduler	succeed	Only Busy can complete. Mark Done. Completing task 3 turns the result Green.
+scheduler	failure	Fail and Timeout require Busy. Mark Error or Expired. Set Red, stop other Busy tasks, skip all Waiting tasks.
+scheduler	cancel	Only Open accepts Cancel. Set Aborted, stop all Waiting and Busy tasks.
+scheduler	refusals	Reject every other offer including all Late events. No state change or launch. Accepted non-start events never launch.
+scheduler	assumptions	Sequential atomic decisions. Failures, deadlines and cancellation are input events. No process, fairness, liveness or arbitrary-graph proof.
+scheduler	bounds	Exact BFS. No folding, sampling, depth or state cutoff. Zero stuttering. Exhaustion required. 41 states, 44 legal edges, depth 8, 861 offers including 817 refusals.
+scheduler	reach	Two Busy tasks. Failed root with all dependents skipped. Expired root with all dependents skipped. Aborted with three Stopped tasks. Green.
+scheduler	proof	scheduler.scheduler safety
+scheduler	proof	scheduler.scheduler conform
+scheduler	proof	scheduler.scheduler refine_out
+scheduler	negative	scheduler.scheduler safety witnesses
+scheduler	negative	scheduler.scheduler launch witness
+scheduler	verdict	Require Proved separately for each proof. Require Violated with the named rule and shortest trace for each planted fault.
+scheduler	prerequisites	Every started task has all parents Done. AfterFailure: Start(0), Fail(0), Start(1).
+scheduler	single	No task starts twice. Twice: Start(0), Start(0).
+scheduler	cancel-rule	No launch after cancellation. AfterCancel: Cancel, Start(0).
+scheduler	capacity	At most two Busy. Overflow: Start(0), Succeed(0), Start(1), Start(2), Start(3).
+scheduler	progress	Each Open state allows a non-cancellation transition. Stall: empty trace at the initial state.
+scheduler	success	Green implies all four Done. FalseGreen: Start(0), Succeed(0).
+scheduler	output	An accepted Start authorizes its own ID. Drop the launch: Start(0) violates conform.output.
+scheduler	replay	Use the pinned verify 0.1.0 at Blood v0.0.19. Run blood check then BLOOD_NO_VERDICT_CACHE=1 blood test --frozen --show-output --exact -k "<value>" separately for every proof and negative row.
+scheduler	missing-case	Omit Late from actions. Safety fails on the offer inventory even though the legal graph is unchanged.
+scheduler	truncated	Set max_states to .Some(1) in the safety exploration. Bounded fails assert_proved.
+scheduler	skipped	Rename the safety test without editing the inventory. Its exact selector must exit 2.
+scheduler	survivor	Run the AfterFailure witness against Clean. The missing violation fails the witness test.
+scheduler	implementation-only	Accept Start(1) after task 0 failed only in edge.blood. Conform and refine_out both report conform.accepted at Start(0), Fail(0), Start(1).

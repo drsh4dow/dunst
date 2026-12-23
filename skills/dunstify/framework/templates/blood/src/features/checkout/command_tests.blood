@@ -1,0 +1,23 @@
+namespace features.checkout
+
+priv layer Counter: inventory.Stock {
+    fn reserve(item: str, quantity: u64) -> inventory.Receipt fails { inventory.Shortage, inventory.Unavailable } {
+        if item != "book" { fail inventory.Unavailable { reason: "unknown item" } }
+        if quantity > 3 { fail inventory.Shortage { available: 3 } }
+        inventory.Receipt { quantity, remaining: 3 - quantity }
+    }
+}
+
+test "checkout forwards the order and preserves the receipt and shortage" {
+    provide { Counter } {
+        let receipt = run("book", 2)?
+        assert receipt.quantity == 2 && receipt.remaining == 1
+        let available = try {
+            run("book", 4)?.remaining
+        } catch {
+            inventory.Shortage { available } => available,
+            _ => ?,
+        }
+        assert available == 3
+    }
+}

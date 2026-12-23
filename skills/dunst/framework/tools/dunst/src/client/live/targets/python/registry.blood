@@ -1,0 +1,39 @@
+namespace live.targets.python
+
+priv const REGISTRY: str = "src/app/registry.py"
+priv const FEATURES: str = "src/app/features"
+
+priv fn registry(check: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Refusal } {
+    let names: Vec<str> = []
+    for item in std.sys.Fs.list(FEATURES)? {
+        let name = item.name
+        if item.kind == .Dir && std.sys.Fs.exists("$FEATURES/$name/_command.py")? {
+            for c in name.chars() {
+                if !(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                    fail Refusal { message: "$FEATURES/$name: use a Python identifier for the feature." }
+                }
+            }
+            names.push(name.clone())
+        }
+    }
+    names.sort()
+    let entries: str = ""
+    for name in names {
+        entries.push("$name.command,")
+    }
+    let imports = if names.is_empty() { "" } else { "from app.features import ${std.text.join(names, ", ")}\n\n" }
+    let source = "${imports}COMMANDS = ($entries)\n"
+    let temp = std.r#test.TempDir.with_prefix("dunst-registry-")?
+    defer { temp.close_quiet() }
+    let path = temp.join("registry.py")?
+    std.sys.write_text(path, source)?
+    let _ = success(".", [".venv/bin/ruff", "format", "--config", "pyproject.toml", path.clone()])?
+    let expected = read(path)?
+    if std.sys.Fs.exists(REGISTRY)? && read(REGISTRY)? == expected {
+        return
+    }
+    if check {
+        fail Refusal { message: "$REGISTRY differs from the reserved files $FEATURES/*/_command.py. Run dunst registry." }
+    }
+    std.sys.Fs.write_atomic(REGISTRY, expected)?
+}

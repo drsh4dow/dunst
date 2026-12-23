@@ -1,0 +1,7 @@
+Package {
+    name: "inventory_file"
+    caps: [.Fs, .Clock]
+    test_caps: [.Env]
+    deps: [Dep { name: "inventory" }]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

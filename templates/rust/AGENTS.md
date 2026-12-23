@@ -1,8 +1,8 @@
 # <fill-repo-name>
 
-Run `sh tools/prepare.sh` once, or add `--offline` in a linked worktree. Use `just dev` while editing.
+Run `dunst prepare` once, or `dunst prepare --offline` with provisioned inputs. Use `dunst dev` while editing.
 
-`just check` must exit 0 before commits. `just gates` skips tests.
+`dunst check` must exit 0 before commits. `dunst gates` skips tests.
 
 Read `CODING_STANDARDS.md` before adding, moving or naming files and after ban, boundary or folder failures.
 

@@ -1,0 +1,96 @@
+namespace live.analysis
+
+@derive(std.Json)
+priv struct Unstable {
+    priv rule: str,
+    priv counts: Vec<u64>,
+}
+
+priv struct Ceiling {
+    priv stable: std.json.Value = .Null,
+    priv unstable: Vec<Unstable> = [],
+}
+
+priv fn lint(repo: str, roots: Vec<str>, config: str, bin: str, env: Vec<str>) -> Map<str, u64>
+needs { std.sys.Env, std.sys.Process } fails { Refusal } {
+    let flags: Vec<str> = [bin.clone(), "-c", config.clone(), "--format=json", "--"]
+    for root in roots { flags.push(root.clone()) }
+    let run = execute(repo, "node", flags, env, 120)?
+    if run.code > 1 {
+        fail Refusal { reason: "oxlint exited ${run.code}: ${run.err}. Verify the ceiling configuration." }
+    }
+    let diagnostics = field(json(run.out, "oxlint")?, "diagnostics")
+    if !diagnostics.is_array() || (run.code != 0 && diagnostics.len() == 0) {
+        fail Refusal { reason: "Missing oxlint diagnostics: ${run.err}. Verify the lint inputs." }
+    }
+    let counts: Map<str, u64> = Map.new()
+    for i in 0..diagnostics.len() {
+        let code = field(diagnostics.at(i) ?? .Null, "code").as_str() ?? "(no code)"
+        let n = counts.get(code) ?? 0
+        counts.insert(code, n + 1)
+    }
+    counts
+}
+
+priv fn ceiling(repo: str, roots: Vec<str>, dir: str) -> Ceiling
+needs { std.sys.Env, std.sys.Process, std.sys.Fs } fails { Refusal, std.sys.IoError } {
+    if dir.is_empty() { return Ceiling {} }
+    let shipped = exists("$dir/ceiling.json")?
+    let path = if shipped { "$dir/ceiling.json" } else { "$dir/.oxlintrc.json" }
+    let config = read(path)?
+    let options = json(config, path)?
+    let normalized = options.encode()
+    if normalized.contains("\"jsPlugins\"") || normalized.contains("\"extends\"") {
+        let hash = std.crypto.Sha256.new()
+        hash.update(std.bytes.of_str(config).view_of())
+        let digest = ""
+        std.enc.push_hex(mut digest, hash.finish(), 32)
+        if digest != "dd96f3e5c8b538805a1ad839be6dd8782fc7f8481bc3bcc4f7c543d243051934" {
+            fail Refusal { reason: "Unreviewed plugins or extends. Restore the shipped ceiling or use a declarative rules file." }
+        }
+        let root = std.json.encode("${parent_dir(tools()?)}/")
+        config = config.replace("\"./", root[0..root.len() - 1])
+    }
+    let dev = field(manifest("$dir/package.json")?, "devDependencies")
+    let ox = field(dev, "oxlint").as_str() ?? ""
+    let ts = field(dev, "oxlint-tsgolint").as_str() ?? ""
+    if ox != "1.96.0" || (!ts.is_empty() && ts != "7.0.2009") || (ts.is_empty() && (shipped || !field(options, "options").is_null())) {
+        fail Refusal { reason: "Unpinned ceiling. Use oxlint 1.96.0 and oxlint-tsgolint 7.0.2009." }
+    }
+    let node = execute("", "node", ["--version"], [], 5)?
+    if node.code != 0 || node.out.trim() != "v26.15.1" {
+        fail Refusal { reason: "Unexpected Node version. Provision Node 26.15.1." }
+    }
+    let bin = "${pinned("oxlint", ox)?}/bin/oxlint"
+    let env: Vec<str> = []
+    if !ts.is_empty() {
+        let native = pinned("@oxlint-tsgolint/linux-x64", ts)?
+        env.push("OXLINT_TSGOLINT_PATH=$native/tsgolint")
+    }
+    let tmp = std.r#test.TempDir.with_prefix("dunst-ceiling-")?
+    errdefer tmp.close_quiet()
+    let copy = tmp.join(".oxlintrc.json")?
+    std.sys.write_text(copy, config)?
+    let first = lint(repo, roots, copy, bin, env)?
+    let second = lint(repo, roots, copy, bin, env)?
+    tmp.close_quiet()
+    let rules: Vec<str> = []
+    for rule in first.keys_view() { rules.push(rule.clone()) }
+    for rule in second.keys_view() {
+        if !first.contains(rule) { rules.push(rule.clone()) }
+    }
+    rules.sort_by { a, b =>
+        let x = first.get(a) ?? 0
+        let y = first.get(b) ?? 0
+        if x == y { a.cmp(b) } else { y.cmp(x) }
+    }
+    let stable = std.json.object()
+    let unstable: Vec<Unstable> = []
+    for rule in rules {
+        let a = first.get(rule) ?? 0
+        let b = second.get(rule) ?? 0
+        if a == b { stable.push(rule, std.json.Value.from_u64(a)) }
+        else { unstable.push(Unstable { rule: rule.clone(), counts: [a, b] }) }
+    }
+    Ceiling { stable: stable.finish(), unstable }
+}

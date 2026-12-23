@@ -1,0 +1,147 @@
+namespace live.distribution
+
+@derive(Copy, Eq, Hash)
+priv struct Evidence {
+    priv complete: bool = false,
+    priv checked: bool = false,
+    priv visible: bool = false,
+    priv failed: bool = false,
+}
+
+@derive(Copy)
+priv struct Publication {
+    priv premature: bool = false,
+}
+
+impl verify.Model<Evidence, Event> for Publication {
+    fn init(_m: Self, mut out: Vec<Evidence>) {
+        out.push(Evidence {})
+    }
+
+    fn actions(_m: Self, _s: Evidence, mut out: Vec<Event>) {
+        out.push(.Finish)
+        out.push(.Verify)
+        out.push(.Reject)
+        out.push(.Publish)
+    }
+
+    fn step(m: Self, s: Evidence, event: Event) -> Option<Evidence> {
+        if s.visible || s.failed { return .None }
+        let next = s
+        match event {
+            .Finish if !s.complete => { next.complete = true },
+            .Verify if s.complete && !s.checked => { next.checked = true },
+            .Reject if !s.checked => { next.failed = true },
+            .Publish if s.checked || (m.premature && s.complete) => { next.visible = true },
+            _ => return .None,
+        }
+        .Some(next)
+    }
+
+    fn check(_m: Self, s: Evidence, mut broken: Vec<verify.FailureId>) {
+        if s.visible && (!s.complete || !s.checked || s.failed) {
+            broken.push(verify.FailureId.invariant("publish", .Custom("unverified")))
+        }
+    }
+}
+
+impl verify.Named<Event> for Publication {
+    fn action_name(_m: Self, a: Event) -> str {
+        match a {
+            .Finish => "finish",
+            .Verify => "verify",
+            .Reject => "reject",
+            .Publish => "publish",
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Publisher {
+    priv phase: Phase = .Staging,
+    priv finished: bool = false,
+    priv rename: bool = false,
+}
+
+impl verify.Sut<Evidence, Event> for Publisher {
+    fn reset(mut sut: Self) {
+        sut.phase = .Staging
+        sut.finished = false
+        sut.rename = false
+    }
+
+    fn apply(mut sut: Self, event: Event) fails { verify.Refused } {
+        let .Some(next) = advance(sut.phase, event) else { fail verify.Refused {} }
+        sut.phase = next
+        sut.finished = sut.finished || next == .Complete
+        sut.rename = next == .Published
+    }
+
+    fn observe(sut: Self) -> Evidence {
+        Evidence {
+            complete: sut.finished,
+            checked: sut.phase == .Verified || sut.phase == .Published,
+            visible: sut.phase == .Published,
+            failed: sut.phase == .Failed,
+        }
+    }
+}
+
+impl verify.Snapshot<(Phase, bool)> for Publisher {
+    fn save(sut: Self) -> (Phase, bool) { (sut.phase, sut.finished) }
+
+    fn restore(mut sut: Self, move snap: (Phase, bool)) {
+        let (phase, finished) = snap
+        sut.phase = phase
+        sut.finished = finished
+        sut.rename = false
+    }
+}
+
+test "publication safety" {
+    let spec = verify.spec<Publication, Evidence, Event>(Publication {})
+    let result = spec.try_explore(.{ name: "publication" })
+    result.verdict.assert_proved()
+    assert result.space.is_exhausted()
+    assert result.space.states_len() == 6
+    assert result.space.generated_edges() == 5
+    let published = false
+    let rejected = false
+    for i in 0..result.space.states_len() {
+        if result.space.get_cloned(i) is .Some(s) {
+            published = published || s.visible
+            rejected = rejected || (s.failed && s.complete)
+        }
+    }
+    assert published && rejected
+    if result.verdict is .Proved { stats: .Graph { states, edges, depth, .. } } {
+        let _ = dbg("publication safety .Proved: $states states, $edges edges, depth $depth; published and rejected")
+    }
+}
+
+test "publication conformance" {
+    let spec = verify.spec<Publication, Evidence, Event>(Publication {})
+    let graph = spec.explore(.{ name: "publication" })
+    let sut = Publisher {}
+    spec.try_conform(graph, mut sut, .{ name: "publication" }).assert_proved()
+    spec.try_refine_out(
+        graph,
+        mut sut,
+        .{ name: "publication" },
+        { s: Evidence => s },
+        { s: Evidence, event: Event, code: Publisher => code.rename == (event == .Publish && s.checked) },
+    ).assert_proved()
+    let _ = dbg("publication conformance and rename .Proved")
+}
+
+test "publication mutant" {
+    let spec = verify.spec<Publication, Evidence, Event>(Publication { premature: true })
+    let result = spec.try_explore(.{ name: "publication" })
+    let .Violated { id, witness: .Trace { steps, .. }, .. } = result.verdict else {
+        assert false
+        return
+    }
+    assert id.op == "publish" && id.kind == .Custom("unverified")
+    assert steps.len() == 2 && steps[0] == .Finish && steps[1] == .Publish
+    let _ = dbg("publication mutant .Violated: Finish, Publish")
+}

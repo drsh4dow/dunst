@@ -7,6 +7,8 @@ description: Deep-module design, implementation, refactoring and code review in 
 
 Design **deep modules**: a lot of behaviour behind a small interface, placed at a clean seam, testable through that interface. Use this language and these principles wherever code is being designed or restructured. The aim is leverage for callers, locality for maintainers, and testability for everyone.
 
+Keep the project's language and stack. A design review does not authorize adoption, installation, or migration. For a reservation review, trace all writers and retries through the same atomic operation.
+
 Prioritize correctness and safety, then simplicity, changeability, agent efficiency and feedback speed.
 
 ## 1. Trace before editing
@@ -52,8 +54,9 @@ In review, show the failing case and where to fix it. After edits, run the repos
 
 Open each reference when its condition applies:
 
+- Building the bundled CLI on explicit request: [standalone bootstrap](framework/SPECIFICATION.md#bootstrap-a-standalone-bundle).
 - Full layout, allowed imports, bounded-context caps, bans, gates and exceptions: [specification](framework/SPECIFICATION.md).
-- Adding, changing or caching a task or gate: [core and optional gates](framework/SPECIFICATION.md#core-and-optional-gates) for workspace coverage verification and cache admission.
+- Adding or changing a task or gate: [core and optional gates](framework/SPECIFICATION.md#core-and-optional-gates).
 - Trade-offs when priorities conflict: [philosophy](framework/PHILOSOPHY.md).
 - Dunst architectural terms: [glossary](framework/GLOSSARY.md).
 - Auditing candidate wrappers, merges or wide folders: [shallow signals](framework/adoption/SHALLOW-SIGNALS.md).

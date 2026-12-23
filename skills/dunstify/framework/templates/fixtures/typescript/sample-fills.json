@@ -1,4 +1,5 @@
 {
+	"<fill-interface-test>": "src/links-api.test.ts",
 	"<fill-repo-name>": "links-api",
 	"<fill-features>": "`links`, `health`",
 	"<fill-fetch-owner>": "link-check",

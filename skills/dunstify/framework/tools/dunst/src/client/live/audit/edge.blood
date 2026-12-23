@@ -1,0 +1,95 @@
+namespace live.audit
+
+priv struct Refusal {
+    detail: str,
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Refusal } {
+    try {
+        let stat = std.sys.Fs.lstat(path)?
+        if stat.kind != .File || stat.len > 67108864 {
+            fail Refusal { detail: "$path: expected a regular file of at most 64 MiB" }
+        }
+        std.sys.Fs.read_regular_bounded_nofollow(path, 67108864)?.to_str()?
+    } catch {
+        std.sys.IoError { .. } => fail Refusal { detail: "$path: cannot read file" },
+        std.Malformed { .. } => fail Refusal { detail: "$path: invalid UTF-8" },
+        _ => ?,
+    }
+}
+
+priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal } {
+    let cmd = std.sys.command("/usr/bin/git")
+    cmd.args = args.clone()
+    cmd.timeout_ns = 30000000000
+    let result = std.sys.run_bytes(cmd, 16777216) catch {
+        std.sys.IoError { .. } => fail Refusal { detail: "cannot execute Git" },
+    }
+    if result.status != .Code(0) || result.timed_out || result.truncated || result.spawn.is_some() {
+        fail Refusal { detail: "Git ${args[0]} failed or exceeded 30s/16 MiB" }
+    }
+    std.text.from_utf8(result.stdout) catch {
+        std.Malformed { .. } => fail Refusal { detail: "non-UTF-8 Git output" },
+    }
+}
+
+priv fn blob(path: str) -> str needs { std.sys.Process } fails { Refusal } {
+    git(["hash-object", "--no-filters", "--", path.clone()])?.trim()
+}
+
+priv fn checked(path: str, digest: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+    if blob(path)? != digest { fail Refusal { detail: "$path: reviewed Git blob $digest required" } }
+    read(path)?
+}
+
+priv fn audit(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { Refusal } {
+    if args == ["test:audit"] {
+        controls()?
+        return
+    }
+    if args.len() == 3 && args[0] == "audit" && args[1] == "workflow" {
+        workflow(args[2], read(args[2])?)?
+        std.sys.Stdio.eprintln("audit workflow: accepted ${args[2]}; execution evidence not checked")
+        return
+    }
+    if args.len() == 4 && args[0] == "audit" && args[1] == "inspect" {
+        let .Some(suite) = plans()?.lookup(args[3]) else { fail Refusal { detail: "unknown suite" } }
+        let selected: Map<str, Suite> = Map.new()
+        selected.insert(args[3].clone(), suite)
+        evidence(args[2], selected)?
+        std.sys.Stdio.eprintln("audit inspect: verified ${args[3]} only")
+        return
+    }
+    if args.len() >= 5 && args[0] == "audit" && args[1] == "trace" {
+        capture(args[2], args[3], args.slice(4, args.len()))?
+        return
+    }
+    if args.is_empty() || args[0] != "audit" || args.len() > 2 || (args.len() == 2 && oneOf(args[1], ["workflow", "inspect", "trace"])) {
+        fail Refusal { detail: "usage: dunst audit [sources | DIR | workflow FILE | inspect DIR SUITE | trace DIR SUITE /absolute/command args...]" }
+    }
+    let suites = plans()?
+    sources(suites)?
+    if live.distribution.run(["build:skills", "--check"]) != 0 {
+        fail Refusal { detail: "skill payloads or source digest differ from the reviewed distribution" }
+    }
+    if args == ["audit", "sources"] {
+        std.sys.Stdio.eprintln("audit sources: source and migration checks only; execution evidence not checked")
+        return
+    }
+    let dir = args.get_cloned(1) ?? (std.sys.Env.var("DUNST_AUDIT_DIR") ?? "")
+    if dir.is_empty() { fail Refusal { detail: "supply the private trace and receipt directory" } }
+    evidence(dir, suites)?
+    std.sys.Stdio.eprintln("audit: verified source roles, migration inventory and ${suites.len()} traced suites")
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } {
+    try {
+        audit(args)?
+        0
+    } catch {
+        Refusal { detail } => {
+            std.sys.Stdio.eprintln("audit: $detail. Restore the reviewed inputs or rerun the named suite with dunst audit trace.")
+            1
+        },
+    }
+}

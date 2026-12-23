@@ -1,6 +1,7 @@
 import { CommandHeaders } from "@alchemy.run/domain/EffectUI";
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
@@ -21,12 +22,12 @@ for (const first of ["human", "assistant", "anonymous"]) {
 			const buyer = (yield* Buyer).get("last");
 			const ask = buyer.prompt("Reserve the last unit");
 			const play = yield* HtmlPlay.make(Reserve, {});
-			if (first === "assistant") expect((yield* ask).text).toBe("Reserved");
+			if (first === "assistant") assert.equal((yield* ask).text, "Reserved");
 			yield* play.click("Reserve");
 			const status = first === "anonymous" ? "Not authorized" : first === "assistant" ? "Sold out" : "Reserved";
 			yield* play.expect(HtmlLocator.role("status")).toHaveText(status);
-			if (first !== "assistant") expect((yield* ask).text).toBe(first === "human" ? "SoldOut" : "Reserved");
-			expect(yield* (yield* Stock).get("last")).toEqual({
+			if (first !== "assistant") assert.equal((yield* ask).text, first === "human" ? "SoldOut" : "Reserved");
+			assert.deepEqual(yield* (yield* Stock).get("last"), {
 				remaining: 0,
 				reservedBy: first === "human" ? "human" : "assistant",
 			});

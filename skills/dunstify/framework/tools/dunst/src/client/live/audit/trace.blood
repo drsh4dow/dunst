@@ -1,0 +1,370 @@
+namespace live.audit
+
+priv struct Suite {
+    command: str,
+    args: Vec<str>,
+    negative: bool,
+}
+
+priv struct Receipt {
+    argv: Vec<str>,
+    code: u8,
+    digest: str,
+}
+
+priv fn plans() -> Map<str, Suite> needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+    let suites: Map<str, Suite> = Map.new()
+    let raw = checked("audit/suites.tsv", "700a31ba3cf93764e4ec2517af756bb470c3475c")?
+    for row in raw.lines() {
+        let col = row.split("\t")
+        if col.len() != 4 || suites.contains(col[0]) { fail Refusal { detail: "invalid suite inventory" } }
+        suites.insert(col[0].clone(), Suite { command: col[1].clone(), args: col[3].split(" "), negative: col[2] == "nonzero" })
+    }
+    suites
+}
+
+priv fn status(text: str) -> u8 fails { Refusal } {
+    let value = std.num.parse_u64(text) catch {
+        std.Malformed { .. } => fail Refusal { detail: "missing decimal exit code" },
+        std.Overflow { .. } => fail Refusal { detail: "invalid exit code" },
+    }
+    if value > 255 { fail Refusal { detail: "invalid exit code" } }
+    value.to_u8()
+}
+
+priv fn argv(text: str) -> Vec<str> fails { Refusal } {
+    let values: Vec<str> = std.json.decode(text) catch {
+        std.json.Bad { .. } => fail Refusal { detail: "invalid or truncated argv" },
+    }
+    if values.is_empty() || values[0].is_empty() { fail Refusal { detail: "missing argv" } }
+    values
+}
+
+priv fn receipt(raw: str, id: str, suite: Suite) -> Receipt fails { Refusal } {
+    let col = raw.trim().split("\t")
+    if col.len() != 4 || col[0] != id { fail Refusal { detail: "$id: malformed or mismatched receipt" } }
+    let code = status(col[1])?
+    let args = argv(col[3])?
+    if (code != 0) != suite.negative || code >= 124 || basename(args[0]) != suite.command ||
+    args.len() <= suite.args.len() || args.slice(1, 1 + suite.args.len()) != suite.args {
+        fail Refusal { detail: "$id: unexpected status or omitted required command" }
+    }
+    let extra = args.slice(1 + suite.args.len(), args.len())
+    let complete = match id {
+        "performance" => extra.len() == 1 && !extra[0].starts_with("-"),
+        "offline-install" => extra.len() == 2 && !extra[0].starts_with("-") && !extra[1].starts_with("-"),
+        "skill-dunstify" => extra.len() >= 3 && extra.contains("--language"),
+        "skill-migrate" | "skill-maintain" => true,
+        _ => extra.is_empty(),
+    }
+    if !complete || extra.contains("--help") || extra.contains("--skip") || extra.contains("--dry-run") {
+        fail Refusal { detail: "$id: unsupported suite arguments" }
+    }
+    Receipt { argv: args, code, digest: col[2].clone() }
+}
+
+// strace writes non-ASCII bytes as octal escapes. Preserve JSON escapes
+// (including literal backslashes) and reject non-UTF-8 command lines.
+priv fn traceText(raw: str) -> str fails { Refusal } {
+    if !raw.contains("\\") { return raw.clone() }
+    let bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < raw.len() {
+        if raw.byte(i) == 92 && i + 1 < raw.len() {
+            if raw.byte(i + 1) >= 50 && raw.byte(i + 1) <= 51 && i + 3 < raw.len() {
+                let value = raw.byte(i + 1) - 48
+                for j in i + 2..i + 4 {
+                    let d = raw.byte(j)
+                    if d < 48 || d > 55 { fail Refusal { detail: "malformed octal escape" } }
+                    value = value * 8 + (d - 48)
+                }
+                bytes.push_byte(value)
+                i += 4
+                continue
+            }
+            bytes.push_byte(92)
+            i += 1
+        }
+        bytes.push_byte(raw.byte(i))
+        i += 1
+    }
+    bytes.into_str() catch { std.Malformed { .. } => fail Refusal { detail: "non-UTF-8 trace" } }
+}
+
+priv fn parseLaunch(event: str) -> Launch fails { Refusal } {
+    if !event.starts_with("execve(") || !event.ends_with(") = 0") {
+        fail Refusal { detail: "unsupported or incomplete exec trace" }
+    }
+    let begin = event.find(", [") catch { NotFound { .. } => fail Refusal { detail: "missing trace argv" } }
+    let end = event.find("], 0x") catch { NotFound { .. } => fail Refusal { detail: "incomplete trace argv" } }
+    if begin <= 7 || end <= begin + 2 || !(event[end..].contains(" vars */)") || event[end..].contains("/* 1 var */)")) {
+        fail Refusal { detail: "invalid trace event" }
+    }
+    let path: str = std.json.decode(event[7..begin]) catch {
+        std.json.Bad { .. } => fail Refusal { detail: "invalid exec path" },
+    }
+    Launch { path, argv: argv(event[begin + 2..end + 1])? }
+}
+
+priv enum Task {
+    Testing,
+    Boundary,
+    Building(str),
+    Fixture,
+    NodeTests(Vec<str>),
+    Driver(Vec<str>),
+    Linking(str),
+}
+
+priv struct Provenance {
+    parent: Map<str, str>,
+    images: Map<str, str>,
+    binds: Map<str, Role>,
+    tasks: Map<str, Task>,
+    linked: Map<str, str>,
+    published: Map<str, str>,
+    ran: Set<str>,
+}
+
+priv fn decimal(s: str) -> bool {
+    if s.is_empty() || s.len() > 20 { return false }
+    for i in 0..s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn publish(mut state: Provenance, pid: str, event: str) fails { Refusal } {
+    if !event.ends_with(") = 0") { fail Refusal { detail: "incomplete rename" } }
+    let paths = argv("[${event[7..event.len() - 5]}]")?
+    if paths.len() != 2 { fail Refusal { detail: "malformed rename" } }
+    let output = paths[1]
+    let moved = state.published.remove(paths[0])
+    let _ = state.published.remove(output)
+    if moved is .Some(owner) && output.ends_with("/project-cli") && state.images.lookup(pid) == .Some("dunst") {
+        let dir = output[0..output.len() - "project-cli".len()]
+        if paths[0] == "${dir}updated-cli" || paths[0] == "${dir}build-dunstify/dunst" {
+            state.published.insert(output.clone(), owner.clone())
+        }
+    }
+    let _ = state.linked.remove(output)
+    let .Some(owner) = state.linked.remove(paths[0]) else { return }
+    let name = basename(output)
+    if state.tasks.lookup(pid) is .Some(.Building(target)) {
+        if owner != pid || output != target || !oneOf(name, ["dunst", "shop", "updated-cli"]) {
+            fail Refusal { detail: "$output: linker output does not match the declared build" }
+        }
+        if output.starts_with("/") { state.published.insert(output.clone(), owner) }
+        return
+    }
+    let kind = match name {
+        "cohort.bin" => "cohort",
+        "selected.bin" => "test",
+        _ => fail Refusal { detail: "$output: unexpected test linker destination" },
+    }
+    let dir = output[0..output.len() - name.len()].clone()
+    let parts = dir.split("/.k2-$kind.blood-tmp-$pid-")
+    if pid != owner || !dir.starts_with("/") || parts.len() != 2 || parts[1].len() < 2 ||
+    !decimal(parts[1][0..parts[1].len() - 1]) || dir.contains("/../") || !paths[0].starts_with("${dir}.blood-link-") {
+        fail Refusal { detail: "$output: test publication does not match compiler or linker" }
+    }
+    state.published.insert(output.clone(), owner)
+}
+
+priv fn observe(mut state: Provenance, pid: str, launch: Launch, approved: Map<str, Role>) fails { Refusal } {
+    let parent = state.parent.lookup(pid) ?? ""
+    let previous = state.tasks.remove(pid)
+    let args = launch.argv
+    let path = launch.path
+    let name = basename(path)
+    let image = caller(state, pid)?
+    let prior = state.images.lookup(pid) ?? ""
+    state.images.insert(pid.clone(), name.clone())
+    if path == "/proc/self/exe" {
+        if !(state.tasks.lookup(parent) is .Some(.Fixture)) || args.len() != 4 || args[0] != path ||
+        args[1] != "test:process" || args[3] != parent ||
+        !oneOf(args[2], ["streams", "sleep", "exit", "timeout", "int", "term", "overflow"]) {
+            fail Refusal { detail: "unverified process fixture re-exec" }
+        }
+        state.tasks.insert(pid.clone(), .Fixture)
+        return
+    }
+    if oneOf(name, ["cohort.bin", "selected.bin"]) {
+        if !(state.tasks.lookup(parent) is .Some(.Testing)) || state.published.lookup(path) != .Some(parent.clone()) ||
+        args.len() != 2 || args[0] != path || !decimal(args[1]) {
+            fail Refusal { detail: "$path: missing Blood test publication or invalid selector" }
+        }
+        let _ = state.ran.insert(parent)
+        return
+    }
+    if oneOf(name, ["node", "nodejs"]) && args.len() > 1 && args[1].starts_with("--test-concurrency=") {
+        let .Some(.NodeTests(runner)) = state.tasks.lookup(parent) else {
+            fail Refusal { detail: "$path: missing Node test runner" }
+        }
+        if !(approved.lookup(path) is .Some(.Target)) || args[0] != path || !audnodeWorker(args.slice(1, args.len())) ||
+        (!runner.contains("--test-forbid-only") && !runner.contains(args[args.len() - 1])) {
+            fail Refusal { detail: "$path: undeclared Node test worker arguments" }
+        }
+        return
+    }
+    if state.published.contains(path) && !oneOf(name, ["cohort.bin", "selected.bin"]) {
+        if args[0] != path || !oneOf(image, ["dunst", "project-cli"]) { fail Refusal { detail: "$path: unexpected build consumer" } }
+        if name == "shop" && (args.len() < 3 || args.len() > 4 ||
+            !oneOf(args[1], ["stock", "checkout", "bulk", "seed", "stop-before", "stop-after"])) {
+            fail Refusal { detail: "$path: invalid shop arguments" }
+        }
+        if name != "shop" { state.images.insert(pid.clone(), "dunst") }
+        return
+    }
+    let origin = if state.binds.contains(path) { state.binds.lookup(path) } else { approved.lookup(path) }
+    match classify(launch, origin, image, prior)? {
+        .Blood => {
+            if name == "blood" && args.len() >= 5 && args[1] == "build" && args.contains("--frozen") && args[args.len() - 2] == "-o" {
+                state.tasks.insert(pid.clone(), .Building(args[args.len() - 1].clone()))
+            }
+            if name == "dunst" && args.len() == 2 && args[1] == "test:boundaries" {
+                state.tasks.insert(pid.clone(), .Boundary)
+            }
+            if name == "blood" && args == ["blood", "test"] && state.tasks.lookup(parent) is .Some(.Boundary) {
+                state.tasks.insert(pid.clone(), .Testing)
+            }
+            if name == "blood" && (args.get_cloned(1) == .Some("test") ||
+                (args.get_cloned(1) == .Some("--json") && args.get_cloned(2) == .Some("test"))) &&
+            args.contains("--frozen") && !args.contains("--list") {
+                state.tasks.insert(pid.clone(), .Testing)
+            }
+            if name == "dunst" && args.len() >= 2 && args[1] == "test:process" &&
+            (args.len() == 2 || (args.len() == 4 && args[3] == parent && image == "dunst")) {
+                state.tasks.insert(pid.clone(), .Fixture)
+            }
+        },
+        .System => {
+            if name == "bwrap" { studyBinds(mut state, args, approved)? }
+            let compiler = state.tasks.lookup(parent)
+            if oneOf(name, ["ld.lld", "rust-lld"]) && (compiler is .Some(.Testing) || compiler is .Some(.Building(_))) {
+                let output = args[args.len() - 1]
+                if name == "ld.lld" {
+                    state.tasks.insert(pid.clone(), .Driver(args.slice(1, args.len())))
+                } else {
+                    let .Some(.Driver(target)) = previous else { fail Refusal { detail: "missing pinned linker driver" } }
+                    if target != args.slice(3, args.len()) { fail Refusal { detail: "linker arguments differ from driver" } }
+                    state.tasks.insert(pid.clone(), .Linking(output.clone()))
+                }
+            }
+        },
+        .Target | .Derived => {
+            if oneOf(name, ["node", "nodejs"]) && args.get_cloned(1) == .Some("--test") {
+                let runner = args.clone()
+                runner[0] = path.clone()
+                state.tasks.insert(pid.clone(), .NodeTests(runner))
+            }
+        },
+    }
+}
+
+priv fn childEvent(event: str) -> bool {
+    event.starts_with("clone3(") || event.starts_with("clone(") || event.starts_with("vfork(") || event.starts_with("fork(")
+}
+
+// strace -z prints completed calls. A vfork child's exec can precede the
+// parent's return, so index the edges before checking launch order.
+priv fn parents(raw: str) -> Map<str, str> fails { Refusal } {
+    let result: Map<str, str> = Map.new()
+    for line in raw.lines() {
+        let space = line.find(" ") catch { NotFound { .. } => fail Refusal { detail: "expected PID-prefixed trace" } }
+        let event = line[space + 1..].trim()
+        if !childEvent(event) { continue }
+        let fields = event.split(" = ")
+        if fields.len() != 2 { fail Refusal { detail: "invalid child event" } }
+        let actual = fields[1].split(" ")
+        let child = if actual.len() == 8 && actual[1] == "/*" && decimal(actual[0]) &&
+        actual.slice(3, 8) == ["in", "strace's", "PID", "NS", "*/"] { actual[2].clone() } else { fields[1].clone() }
+        if !decimal(child) || result.contains(child) {
+            fail Refusal { detail: "invalid or ambiguous child PID $child" }
+        }
+        result.insert(child, line[0..space].clone())
+    }
+    result
+}
+
+priv fn trace(raw: str, expected: Receipt, approved: Map<str, Role>) fails { Refusal } {
+    let state = Provenance { parent: parents(raw)?, images: Map.new(), binds: Map.new(), tasks: Map.new(), linked: Map.new(), published: Map.new(), ran: Set.new() }
+    let active: Set<str> = Set.new()
+    let stopping: Set<str> = Set.new()
+    let root = ""
+    let completed = false
+    for line in raw.lines() {
+        let space = line.find(" ") catch { NotFound { .. } => fail Refusal { detail: "expected PID-prefixed trace" } }
+        let pid = line[0..space].clone()
+        if pid.len() > 10 || !decimal(pid) { fail Refusal { detail: "invalid trace PID" } }
+        let event = line[space + 1..].trim()
+        if event.starts_with("--- SIG") && event.ends_with("} ---") {
+            let parts = event.split(" ")
+            if parts.len() < 4 || !oneOf(parts[1], ["SIGTERM", "SIGINT", "SIGPIPE"]) ||
+            parts[2] != "{si_signo=${parts[1]}," || (!active.contains(pid) && !state.parent.contains(pid)) {
+                fail Refusal { detail: "$pid: unrecognized signal delivery" }
+            }
+            continue
+        }
+        if event == "???( <unfinished ...>" && pid != root && state.parent.contains(pid) && stopping.insert(pid.clone()) {
+            continue
+        }
+        if stopping.remove(pid) && !event.starts_with("+++ exited with ") && !event.starts_with("+++ killed by SIG") {
+            fail Refusal { detail: "$pid: unfinished call not followed by exit" }
+        }
+        if childEvent(event) { continue }
+        if event.starts_with("rename(") {
+            publish(mut state, pid, traceText(event)?)?
+        } else if event.starts_with("+++ exited with ") && event.ends_with(" +++") {
+            let fields = event.split(" ")
+            if fields.len() != 5 { fail Refusal { detail: "malformed process exit" } }
+            let code = status(fields[3])?
+            let task = state.tasks.remove(pid)
+            if code == 0 {
+                if task is .Some(.Linking(output)) {
+                    let .Some(owner) = state.parent.lookup(pid) else { fail Refusal { detail: "missing linker parent" } }
+                    state.linked.insert(output.clone(), owner)
+                }
+                if task is .Some(.Testing) && !state.ran.contains(pid) {
+                    fail Refusal { detail: "Blood test exited without running a linked test" }
+                }
+            }
+            if pid == root {
+                if completed || code != expected.code { fail Refusal { detail: "receipt disagrees with trace exit" } }
+                completed = true
+            }
+            let _ = active.remove(pid)
+        } else if event.starts_with("+++ killed by SIG") && event.ends_with(" +++") && pid != root {
+            let _ = active.remove(pid)
+            let _ = state.tasks.remove(pid)
+        } else {
+            let launch = parseLaunch(traceText(event)?)?
+            if root.is_empty() {
+                if launch.path != expected.argv[0] || launch.argv != expected.argv {
+                    fail Refusal { detail: "receipt disagrees with trace command" }
+                }
+                root = pid.clone()
+            }
+            if completed && root == pid { fail Refusal { detail: "launch after root exit" } }
+            observe(mut state, pid, launch, approved)?
+            let _ = active.insert(pid.clone())
+        }
+    }
+    if !completed || !active.is_empty() || !stopping.is_empty() { fail Refusal { detail: "empty or incomplete trace" } }
+}
+
+priv fn evidence(dir: str, suites: Map<str, Suite>) needs { std.sys.Fs, std.sys.Process } fails { Refusal } {
+    let approved = origins(dir)?
+    let seen: Set<str> = Set.new()
+    for id in suites.keys_view() {
+        let .Some(suite) = suites.lookup(id) else { fail Refusal { detail: "$id: missing suite" } }
+        let expected = receipt(read("$dir/$id.receipt")?, id, suite)?
+        if !seen.insert(expected.digest.clone()) { fail Refusal { detail: "$id: reused trace" } }
+        let path = "$dir/$id.trace"
+        if blob(path)? != expected.digest { fail Refusal { detail: "$id: trace differs from receipt" } }
+        let raw = traceContents(path)?
+        trace(raw, expected, approved) catch {
+            Refusal { detail } => fail Refusal { detail: "$id: $detail" },
+        }
+    }
+}

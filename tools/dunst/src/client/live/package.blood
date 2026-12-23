@@ -1,0 +1,13 @@
+Package {
+    name: "live"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock, .Net, .Random, .Scheduler]
+    ffi: Ffi { symbols: ["prctl", "kill", "waitpid", "getppid", "getpid", "setenv", "unsetenv", "getrusage"] }
+    deps: [
+        Dep { name: "scheduler", caps: [] }
+        Dep { name: "operations", caps: [] }
+        Dep { name: "regex", source: .Blood }
+        Dep { name: "toml", source: .Blood }
+        Dep { name: "yaml", source: .Blood }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

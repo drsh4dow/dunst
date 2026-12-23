@@ -1,0 +1,64 @@
+namespace live.discovery
+
+priv fn configured(root: str, raw: str) -> Set<str> fails { std.json.Bad, NotFound } {
+    let doc = std.json.Doc.parse(raw)?
+    let items = doc.root().get("files").get()?
+    let entries = items.elems()
+    let files = Set.new<str>()
+    while entries.next(items) is .Some(item) {
+        let path = relative(root, item.as_str().get()?)
+        if source(path) { let _ = files.insert(move path) }
+    }
+    files
+}
+
+priv fn node_cases(path: str) -> bool needs { std.sys.Fs } {
+    let body = content(path)
+    if !body.contains("node:test") { return false }
+    let registered = false
+    for raw in body.lines() {
+        let line = raw.trim()
+        for prefix in ["await ", "void "] {
+            if line.starts_with(prefix) { line = line[prefix.len()..line.len()].trim_start() }
+        }
+        for name in ["it", "test"] {
+            if line.starts_with("$name(") { registered = true }
+            if line.starts_with("$name.only(") || line.starts_with("$name.skip(") || line.starts_with("$name.todo(") { return false }
+        }
+    }
+    registered
+}
+
+priv fn typescript(root: str, visible: Vec<str>, alchemy: bool) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let files = Set.new<str>()
+    let tests = Set.new<str>()
+    let suites = Set.new<str>()
+    for path in visible {
+        if !source(path) || !(path.ends_with(".ts") || path.ends_with(".tsx")) { continue }
+        if alchemy {
+            if path != "alchemy.run.ts" && !path.starts_with("packages/") && !path.starts_with("test/") { continue }
+        } else if !path.starts_with("src/") { continue }
+        let _ = files.insert(path.clone())
+        if path.ends_with(".test.ts") {
+            let _ = tests.insert(path.clone())
+            let _ = suites.insert(path.split("/")[0].clone())
+            if (alchemy && !node_cases(path)) || (!alchemy && !content(path).contains("node:test")) { return refuse("$path: empty or narrowed Node test file") }
+        }
+    }
+    if tests.len() == 0 || (alchemy && (!suites.contains("packages") || !suites.contains("test"))) {
+        return refuse("missing Node test suite")
+    }
+    let config = listing(".", ["node", "node_modules/typescript/bin/tsc", "--showConfig"])
+    if !exact("tsc --showConfig", files, configured(root, config) ?? Set.new<str>()) { return false }
+    let raw = listing(".", ["node", "node_modules/typescript/bin/tsc", "--listFilesOnly"])
+    let compiled = local_files(root, raw, "")
+    if !exact("tsc --listFilesOnly", files, compiled) { return false }
+    if alchemy { return true }
+    let lint = listing(".", ["node_modules/.bin/oxlint", "--debug=files", "src", "--no-ignore"])
+    if !exact("oxlint --debug=files", files, local_files(root, lint, "")) { return false }
+    let query = node_query()
+    let ast = listing(".", ["node_modules/.bin/ast-grep", "scan", "--inline-rules", query, "--json=compact", "src"])
+    let rules = field_names(ast, "ruleId") ?? return refuse("invalid Node test discovery")
+    if rules.contains("narrowed") { return refuse("narrowed Node tests: remove only, skip and todo from src/**/*.test.ts") }
+    exact("Node test declarations", tests, field_names(ast, "file") ?? Set.new<str>())
+}

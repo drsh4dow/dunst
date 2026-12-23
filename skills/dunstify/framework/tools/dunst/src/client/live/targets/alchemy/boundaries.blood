@@ -1,0 +1,68 @@
+namespace live.targets.alchemy
+
+@derive(std.Json)
+priv struct Graph {
+    modules: Vec<Module>,
+}
+
+@derive(std.Json)
+priv struct Module {
+    source: str,
+    dependencies: Vec<Import>,
+}
+
+@derive(std.Json)
+priv struct Import {
+    resolved: str,
+    circular: bool,
+}
+
+priv fn violation(source: str, target: str) -> str {
+    if source.starts_with("packages/web/") {
+        if !target.starts_with("packages/web/")
+        && target != "packages/domain/Shop.api.ts"
+        && !target.starts_with("node_modules/effect/")
+        && target != "node_modules/@alchemy.run/domain/lib/EffectUI.js" {
+            return "web-through-api: use Shop.api.ts and the Effect UI client"
+        }
+    } else if source.starts_with("packages/domain/") && !source.ends_with(".test.ts") && !source.ends_with(".verify.ts") {
+        let contracts: Vec<str> = ["node_modules/effect/dist/Effect.js", "node_modules/effect/dist/Schema.js",
+            "node_modules/effect/dist/rpc/RpcMiddleware.js", "node_modules/@alchemy.run/domain/lib/index.js"]
+        if !target.starts_with("packages/domain/") && !contracts.contains(target) {
+            return "pure-domain: keep runtime adapters in the server"
+        }
+    } else if source.starts_with("packages/server/") {
+        if !target.starts_with("packages/server/") && !target.starts_with("packages/domain/")
+        && !target.starts_with("node_modules/")
+        && !(source.ends_with(".test.ts") && (target == "node:test" || target == "assert/strict")) {
+            return "server-imports: use the model, not the browser or stack"
+        }
+    } else if source == "alchemy.run.ts" && target != "packages/server/ShopWorker.ts" && !target.starts_with("node_modules/") {
+        return "stack-through-entry: compose the Worker through ShopWorker.ts"
+    }
+    ""
+}
+
+priv fn boundaries(root: str) -> str needs { std.sys.Process } fails { Failure, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let graph: Graph = std.json.decode(invoke(root, "node", [
+                "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs", "packages", "alchemy.run.ts",
+                "--config", ".dependency-cruiser.json", "--output-type", "json",
+            ], .Success)?)?
+    let errors: Vec<str> = []
+    let sources: Vec<str> = []
+    for item in graph.modules {
+        sources.push(item.source.clone())
+        for dep in item.dependencies {
+            let rule = if dep.circular { "no-circular: break this dependency cycle" } else { violation(item.source, dep.resolved) }
+            if rule != "" {
+                errors.push("${item.source} -> ${dep.resolved}: $rule")
+            }
+        }
+    }
+    for file in ["alchemy.run.ts", "packages/domain/Shop.verify.ts", "packages/server/Shop.test.ts", "packages/web/Reserve.ts"] {
+        if !sources.contains(file) {
+            fail Failure { reason: "dependency graph missing $file; restore the example and parser options" }
+        }
+    }
+    std.text.join(errors, "\n")
+}

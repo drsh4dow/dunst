@@ -1,0 +1,110 @@
+namespace live.kitapply
+
+priv fn install(bin: str, repo: str, language: str, code: u8) -> str
+needs { std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    invoke(".", [bin.clone(), "kit", "apply", repo.clone(), "--language", language.clone()], code)?
+}
+
+priv fn refusals(root: str, bin: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let repo = "$root/refuse"
+    git_root(repo)?
+    let _ = invoke(".", [bin.clone(), "kit", "apply", repo.clone()], 2)?
+    let _ = install(bin, repo, "../scripts", 2)?
+    require(std.sys.Fs.list(repo)?.len() == 1, "invalid language wrote to target")?
+    let child = "$repo/nested"
+    std.sys.Fs.create_dir(child)?
+    let _ = install(bin, child, "typescript", 2)?
+    require(std.sys.Fs.list(child)?.is_empty(), "non-root install wrote files")?
+    let outside = "$root/outside"
+    std.sys.Fs.create_dir(outside)?
+    std.sys.Fs.symlink(outside, "$repo/tools")?
+    let _ = install(bin, repo, "typescript", 2)?
+    require(std.sys.Fs.list(repo)?.len() == 3 && std.sys.Fs.list(outside)?.is_empty(), "directory symlink wrote files")?
+    std.sys.Fs.remove("$repo/tools")?
+    std.sys.Fs.symlink("$outside/absent", "$repo/tsconfig.json")?
+    let _ = install(bin, repo, "typescript", 2)?
+    require(std.sys.Fs.list(repo)?.len() == 3 && std.sys.Fs.list(outside)?.is_empty(), "dangling symlink wrote files")?
+    std.sys.Fs.remove("$repo/tsconfig.json")?
+    let _ = install(bin, repo, "typescript", 0)?
+    let _ = invoke(repo, ["git", "add", "-f", "."], 0)?
+    let _ = install(bin, repo, "rust", 2)?
+    let _ = invoke(repo, ["git", "diff", "--exit-code"], 0)?
+    require(invoke(repo, ["git", "ls-files", "--others"], 0)?.is_empty(), "conflicting kit added files")?
+}
+
+priv fn registries(root: str, bin: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    for (language, path) in [("typescript", "src/registry.ts"), ("python", "src/app/registry.py"), ("rust", "src/features/mod.rs")] {
+        let repo = "$root/registry-$language"
+        git_root(repo)?
+        let folder = std.path.parent(path) ?? fail Refusal { reason: "missing registry folder" }
+        std.sys.Fs.make_dir_all("$repo/$folder")?
+        let local = "the repo's own registry\n"
+        std.sys.write_text("$repo/$path", local)?
+        let report = install(bin, repo, language, 0)?
+        require(report.contains("kept $path: dunst registry writes it\n"), "missing writer for $path")?
+        require(read_text("$repo/$path")? == local, "overwrote $path")?
+        require(read_text("$repo/AGENTS.md")? == read_text("templates/$language/AGENTS.md")?, "unexpected sample fill")?
+    }
+}
+
+priv fn configs(root: str, bin: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let repo = "$root/config"
+    git_root(repo)?
+    let manifest = "$repo/package.json"
+    let settings = "{\n // keep this comment\n \"compilerOptions\": {\"types\": [\"node\"]}\n}\n"
+    std.sys.write_text("$repo/tsconfig.json", settings)?
+    std.sys.write_text(manifest, r#"{"name":"demo","dependencies":{"express":"5.0.0"},"scripts":{"local":"echo ok"}}"#)?
+    let report = install(bin, repo, "typescript", 0)?
+    require(report.contains("merged package.json\n"), "did not merge initial package settings")?
+    let merged = std.json.Value.parse(read_text(manifest)?) ?? fail Refusal { reason: "invalid merged JSON" }
+    let user = merged.get("scripts") ?? fail Refusal { reason: "lost scripts" }
+    require(user.get_view("local").is_some() && merged.get_view("devDependencies").is_some(), "missing merged settings")?
+    require(read_text("$repo/tsconfig.json")? == settings, "changed JSONC")?
+    let deps = merged.get("dependencies") ?? fail Refusal { reason: "lost dependencies" }
+    require(deps.len() == 1 && deps.get_view("express").is_some() && !declares_effect(read_text(manifest)?), "injected sample dependencies")?
+    std.sys.write_text("$repo/AGENTS.md", "Local guidance.\n")?
+    require(!install(bin, repo, "typescript", 0)?.contains("effect-agents.md"), "suggested Effect for Express")?
+    let reduced = "{\"name\":\"demo\"}\n"
+    std.sys.write_text(manifest, reduced)?
+    std.sys.Fs.remove_tree("$repo/tools")?
+    let again = install(bin, repo, "typescript", 0)?
+    require(again.contains("kept package.json:") && read_text(manifest)? == reduced, "restored removed settings")?
+    let fresh = "$root/conflict"
+    git_root(fresh)?
+    let conflict = r#"{"type":"commonjs","scripts":{"check":"npm test"}}"#
+    std.sys.write_text("$fresh/package.json", conflict)?
+    let kept = install(bin, fresh, "typescript", 0)?
+    require(kept.contains("kept package.json:") && read_text("$fresh/package.json")? == conflict, "overwrote conflicting settings")?
+}
+
+priv fn adoption_cases(root: str, bin: str)
+needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refusal, std.sys.IoError } {
+    registries(root, bin)?
+    configs(root, bin)?
+    let plain = read_text("templates/typescript/AGENTS.md")?
+    let extra = read_text("templates/effect-agents.md")?
+    require(read_text("examples/alchemy/AGENTS.md")?.contains(extra), "Alchemy lacks Effect guidance")?
+    for field in ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "tooling"] {
+        let repo = "$root/$field"
+        git_root(repo)?
+        let manifest = if field == "tooling" {
+            "{\"devDependencies\":{\"@effect/tsgo\":\"0.78.0\"}}"
+        } else { "{\"$field\":{\"effect\":\"4.2.1\"}}" }
+        std.sys.write_text("$repo/package.json", manifest)?
+        let expected = if field == "tooling" { "$plain" } else { "$plain\n$extra" }
+        for status in ["copied", "same"] {
+            let report = install(bin, repo, "typescript", 0)?
+            require(report.contains("$status AGENTS.md\n") && read_text("$repo/AGENTS.md")? == expected, "$field Effect adoption")?
+        }
+    }
+    let repo = "$root/dependencies"
+    for local in ["Run local checks.\n", "## Learning more about Effect\n\nRead our local examples.\n"] {
+        std.sys.write_text("$repo/AGENTS.md", local)?
+        let report = install(bin, repo, "typescript", 0)?
+        require(report.contains("kept AGENTS.md:") && report.contains("effect-agents.md"), "missing Effect merge instructions")?
+        require(read_text("$repo/AGENTS.md")? == local, "overwrote local agent instructions")?
+    }
+}

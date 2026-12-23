@@ -1,0 +1,63 @@
+namespace live.performance
+
+priv fn fixture(pairs: u64) -> str {
+    let plan = r#"{"workflow":"checkout","phase":"workflow","host":"linux01","pins":"tool-v1","cache":"empty","inputs":"book","tasks":["reserve","retry"],"output":"sold out","effects":"stock=0"}"#
+    let text = "$plan\n"
+    for i in 0..pairs * 2 {
+        let arm = if i % 2 == 0 { "baseline" } else { "candidate" }
+        let wall = if i % 2 == 0 { 100 + i } else { 80 + i }
+        text.push("{\"arm\":\"$arm\",\"observed\":$plan,\"start_ns\":${i * 200},\"wall_ns\":$wall,\"cpu_ns\":60,\"max_rss_kib\":1000,\"exit\":0,\"limiter\":\"disk\",\"evidence\":\"job-$i\"}\n")
+    }
+    text
+}
+
+priv fn check_rows(rows: str) -> (u8, str) needs { live.execution.Linux, Accounting } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Process.Test, std.sys.Env.Empty, std.sys.Clock.Fixed } {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+            std.sys.write_text("rows", rows)?
+            let status = run(["performance", "compare", "rows"])
+            (status, std.sys.Stdio.Capture.stdout_text()?)
+        }
+    }
+}
+
+test "help and unknown options never start an experiment" {
+    provide { std.sys.Process.Test, std.sys.Env.Empty, std.sys.Clock.Fixed, live.execution.Linux, Accounting } {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+            assert run(["performance", "--help"]) == 0
+            assert std.sys.Stdio.Capture.stdout_text()?.contains("25%")
+            assert run(["performance", "--unknown"]) != 0
+            assert !std.sys.Fs.exists("--help")?
+            assert !std.sys.Fs.exists("--unknown")?
+        }
+    }
+}
+
+test "summarize five matched pairs with a task count and resource evidence" {
+    let (status, output) = provide { live.execution.Linux, Accounting } { check_rows(fixture(5))? }
+    assert status == 0
+    assert output.contains(r#""tasks_per_run":2"#)
+    assert output.contains(r#""min":100,"median":104,"max":108"#)
+    assert output.contains(r#""min":81,"median":85,"max":89"#)
+    assert output.contains(r#""limiters":["disk"]"#)
+}
+
+test "reject missing work, nonzero exits, reordered arms and overlapping trials" {
+    let ok = fixture(5)
+    for rows in [
+        fixture(4),
+        ok.replace("\"exit\":0", "\"exit\":1"),
+        ok.replace("\"candidate\"", "\"baseline\""),
+        ok.replace("\"start_ns\":200,", "\"start_ns\":20,"),
+        ok.replace("\"observed\":{\"workflow\":\"checkout\"", "\"observed\":{\"workflow\":\"skipped\""),
+    ] {
+        let (status, _) = provide { live.execution.Linux, Accounting } { check_rows(rows)? }
+        assert status != 0
+    }
+}
+
+test "reject excessive noise with a report" {
+    let (status, report) = provide { live.execution.Linux, Accounting } { check_rows(fixture(5).replace("\"wall_ns\":108", "\"wall_ns\":150"))? }
+    assert status != 0
+    assert report.contains("excessive noise")
+}

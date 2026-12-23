@@ -1,0 +1,178 @@
+namespace live.studies
+
+priv fn check_evidence() needs { std.sys.Fs } fails { Refused } {
+    let studies: Vec<str> = ["architecture", "policy", "evolution", "replication"]
+    let expected_a: Vec<u64> = [10, 11, 4, 1]
+    let expected_b: Vec<u64> = [8, 15, 1, 4]
+    let expected_common: Vec<u64> = [10, 16, 4, 4]
+    let hashes: Vec<str> = [
+        "2d0cced821a547f509c232aec0bd15363ad5cfd9525394258a7f2afa8d66a153",
+        "81411203698a32f093eedfb3fcafb8809c8027d549861eaf0a817d7335eb0229",
+        "82081b0d6da38e53f7ad69d042bd3582cf459c14c435aa5a994466ec8dcc9be7",
+        "610d44ac091ff4a6408a87db4bece2fb49b550b36695c3f77460eb4122fccbbe",
+    ]
+    for i in 0..studies.len() {
+        let study = studies[i]
+        let data = read("lab/evidence/$study.jsonl")?
+        let rows = ledger(study, data)?
+        require(digest(data) == hashes[i], "changed public ledger: $study")?
+        let result = report(study, rows)?
+        let object = std.json.Value.parse(result) catch { _ => fail Refused { reason: "$study invalid report" } }
+        let totals = arms(rows)
+        require(totals.control.successes == expected_a[i] && totals.treatment.successes == expected_b[i] &&
+            totals.control.common == expected_common[i] && totals.treatment.common == expected_common[i], "$study incorrect totals")?
+        require(!result.contains("request.json") && !result.contains("receipt") && !result.contains("sha256") &&
+            !result.contains("\"prompt\"") && !result.contains("\"files\"") && !result.contains("\"response\""), "private fields in $study export")?
+        let control_first: u64 = 0
+        let ids: Set<str> = Set.new()
+        for j in 0..rows.len() {
+            let row = rows[j]
+            require(!ids.contains(row.id), "duplicate assignment")?
+            ids.insert(row.id.clone())
+            if j % 2 == 0 {
+                require(row.pair == rows[j + 1].pair && row.arm != rows[j + 1].arm, "unpaired assignment")?
+                if row.arm == "control" { control_first += 1 }
+            }
+        }
+        require(control_first * 4 == rows.len(), "unbalanced order")?
+        if study == "policy" {
+            let analysis = compare(rows, 0.15)?
+            let .Some(paired) = analysis.paired else { fail Refused { reason: "missing paired outcome" } }
+            require(analysis.decision == "reject" && paired.success.wins == 4 && paired.success.losses == 0 &&
+                paired.success.ties == 16 && paired.common.ties == 20 && paired.regressions == ["stock-dock-1-0"], "policy decision changed")?
+            let lines = data.trim().lines()
+            let reversed: Vec<str> = []
+            for j in 0..lines.len() { reversed.push(lines[lines.len() - 1 - j].clone()) }
+            let out_of_order = try ledger(study, std.text.join(reversed, "\n"))
+            let missing = try ledger(study, std.text.join(lines.slice(2, lines.len()), "\n"))
+            require(out_of_order is .Err(_) && missing is .Err(_), "accepted wrong assignment order")?
+        } else {
+            require(object.get_view("paired").is_none() && object.get_view("decision").is_none(), "invalid paired inference: $study")?
+            if study == "architecture" {
+                let pairs: Vec<Pair> = []
+                let issues: Vec<str> = []
+                let _ = matched(rows, mut issues, mut pairs)
+                require(issues.is_empty() && outcome(pairs, true).ties == 12, "architecture common comparison changed")?
+            }
+        }
+    }
+    let seal = "b1f5e80745b5d56337e060f91c600a04f756a428d18c9fae3250dcf47d0311c7"
+    require(digest(read("lab/corpus/withheld/index.ts")?) == seal && digest(read("lab/PROTOCOL.md")?) != seal, "wrong held-out revision")?
+}
+
+priv fn refused_journal(root: str, box: Provider, interrupt: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+    let _ = journal(root, .Some(box.clone()), interrupt) catch { Refused { .. } => return true, _ => ? }
+    false
+}
+
+priv fn check_receipts(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock } fails { Refused, std.sys.IoError } {
+    let tmp = std.r#test.TempDir.with_prefix("lab-receipts")?
+    defer tmp.close_quiet()
+    let root = tmp.path()
+    let conflict = "$root/conflict"
+    std.sys.Fs.create_dir(conflict)?
+    std.sys.Fs.create_dir("$root/requests")?
+    let question = Request { id: "negative", task: "conflict", files: sources("python", "conventional")?, interrupt: false }
+    let .Some(answer) = ask(box, conflict, question)? else { fail Refused { reason: "missing conflict refusal" } }
+    require(answer.text == "REFUSE: Cannot both increment and preserve the same count." &&
+        std.sys.Fs.list(conflict)?.len() == 1 && std.sys.Fs.list("$root/requests")?.len() == 1, "expected an exact refusal with no changes")?
+    let out = "$root/completed"
+    let disabled = std.sys.command(box.worker)
+    disabled.args = ["lab", "fixture", "$root/disabled"]
+    disabled.env = .Some(["DUNST_LAB_DISABLE_SANDBOX=1"])
+    disabled.timeout_ns = 5000000000
+    let refusal = std.sys.run_bytes(disabled, 4096)?
+    require(refusal.status == .Code(1) && !std.sys.Fs.exists("$root/disabled")?, "missing sandbox dispatched work")?
+    let first = journal(out, .Some(box.clone()), "")?
+    let received = std.sys.Fs.list("$out/requests")?
+    require(first.len() == 4 && received.len() == 4, "fixture request count")?
+    for item in first { require(item.success, "incorrect local fixture grade for ${item.id}")? }
+    let replay = journal(out, .Some(box.clone()), "")?
+    let public = std.json.encode(journal(out, .None, "")?)
+    require(public == std.json.encode(first) && public == std.json.encode(replay) &&
+        !public.contains("src/") && !public.contains("response") && !public.contains("parent") &&
+        std.sys.Fs.list("$out/requests")? == received, "unverified replay or duplicate dispatch")?
+    let copied = "$root/copy"
+    let copy = execute("/usr/bin/cp", ["-a", out.clone(), copied.clone()], "", 5000)?
+    require(successful(copy), "could not copy isolated receipt fixture")?
+    std.sys.Fs.remove("$copied/show-dunst/result.json")?
+    require(refused_journal(copied, box, "")? && std.sys.Fs.list("$copied/requests")? == received, "lost middle receipt retried")?
+    let path = "$out/list-conventional"
+    let claim = read("$path.claim")?
+    std.sys.Fs.rename(path, "$root/lost")?
+    std.sys.Fs.remove("$path.claim")?
+    require(refused_journal(out, box, "")?, "development summary lost last receipt")?
+    std.sys.Fs.rename("$root/lost", path)?
+    record("$path.claim", claim)?
+    let response = read("$path/result.json")?
+    let previous = read("$path/sha256")?
+    let broken = response.replace(claim, "invalid parent")
+    std.sys.write_text("$path/result.json", broken)?
+    std.sys.write_text("$path/sha256", digest(broken))?
+    require(refused_journal(out, box, "")?, "accepted a recomputed hash with a wrong parent")?
+    std.sys.write_text("$path/result.json", response)?
+    std.sys.write_text("$path/sha256", previous)?
+    let protocol = read("$out/protocol.json")?
+    std.sys.write_text("$out/protocol.json", "{}")?
+    require(refused_journal(out, box, "")?, "accepted protocol drift")?
+    std.sys.write_text("$out/protocol.json", protocol)?
+    std.sys.write_text("$out/show-conventional/result.json", "{}")?
+    require(refused_journal(out, box, "")? && std.sys.Fs.list("$out/requests")? == received, "accepted altered receipt")?
+    let stopped = "$root/interrupted"
+    require(refused_journal(stopped, box, "list-conventional")?, "interruption passed")?
+    let calls = std.sys.Fs.list("$stopped/requests")?
+    let resumed = journal(stopped, .Some(box.clone()), "")?
+    require(calls.len() == 4 && calls == std.sys.Fs.list("$stopped/requests")? && resumed.len() == 4 &&
+        resumed[3].failure == .Some("incomplete") && resumed[3].duration_ms.is_none() && !resumed[3].success, "retried interrupted request")?
+}
+
+priv fn check_sandbox(box: Provider) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+    let tmp = std.r#test.TempDir.with_prefix("lab-doctor-negative")?
+    defer tmp.close_quiet()
+    let repo = tmp.path()
+    let data = "$repo/data"
+    std.sys.Fs.create_dir(data)?
+    std.sys.Fs.create_dir("$repo/src")?
+    let deadline = isolate(box, repo, data, "deadline", [])?
+    require(!successful(deadline) && read("$data/started")? == "ready" && !std.sys.Fs.exists("$data/survived")?, "assignment deadline missed")?
+    std.sys.Fs.with_lock("$data/child.lock", .ExclusiveNonBlocking) { std.sys.Fs.remove("$data/started")? }?
+    std.sys.Fs.remove("$data/child.lock")?
+    let missing = try boxed(box, repo, data, "missing", [])
+    require(missing is .Err(_), "setup failure counted as candidate")?
+    let broken = box.clone()
+    broken.worker = "$repo/unavailable"
+    let unavailable: Option<()> = try doctor(broken)
+    require(unavailable.is_none(), "unavailable isolation provider accepted")?
+    let python = "$repo/src/app.py"
+    let codes: Vec<u8> = [0, 1, 126, 127]
+    for code in codes {
+        std.sys.write_text(python, "import sys\nsys.stdout.write('-- $$()')\nsys.stderr.write('bwrap: failed\\n')\nsys.exit($code)\n")?
+        let result = boxed(box, repo, data, "python", [])?
+        require(result.code == .Some(code) && result.out == "-- $$()" && result.err == "bwrap: failed\n" && !result.failed, "candidate status lost")?
+    }
+    std.sys.write_text(python, "import os\nos.kill(os.getpid(),9)\n")?
+    let killed = boxed(box, repo, data, "python", [])?
+    require(killed.failed && killed.code.is_none(), "resource kill passed")?
+    for source in ["os.mkdir('x',0)", "os.symlink('/work/src/app.py','x')", "open('x','w').close();os.chmod('x',0)"] {
+        std.sys.write_text(python, "import os\n$source\n")?
+        let result = boxed(box, repo, data, "python", [])?
+        require(result.code == .Some(0) && !data_matches(data, one_file("x", .Some("")))?, "unsafe data file accepted")?
+        std.sys.Fs.remove_tree("$data/x")?
+    }
+}
+
+priv fn check_lab() -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Refused, std.sys.IoError } {
+    check_evidence()?
+    check_inference()?
+    check_transport()?
+    check_evolution()?
+    for language in ["python", "typescript", "rust"] { check_layout(language)? }
+    std.sys.Stdio.write_out("architecture: 12 common ties; policy: reject, 4 wins and 16 ties, stock-dock-1-0 veto; evolution: 4/1; replication: 1/4\n")?
+    let box = provider()?
+    doctor(box)?
+    check_sandbox(box)?
+    std.sys.Stdio.write_out("sandbox: namespaces, filesystem negatives, Python, Node, Rust and provider refusal passed\n")?
+    check_receipts(box)?
+    for language in ["rust", "typescript", "python"] { corpus(box, language)? }
+    "fixture: 4 requests, verified replay, missing and changed receipts refused, interrupted attempt never retried"
+}

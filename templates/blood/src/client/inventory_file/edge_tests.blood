@@ -1,0 +1,86 @@
+namespace inventory_file
+
+test "Stock refuses unavailable stock and invalid quantities without a write" {
+    provide { std.sys.Host } {
+        let (pid, nonce) = std.sys.Fs.temp_seed("stock")
+        let root = "${std.sys.temp_dir()}/stock-$pid-$nonce"
+        std.sys.Fs.create_dir_mode(root, 448)?
+        defer std.sys.Fs.remove_tree(root)?
+        provide { Live(root, .Never) } {
+            let missing = try {
+                inventory.Stock.reserve("book", 1)?
+                false
+            } catch {
+                inventory.Unavailable { .. } => true,
+                _ => ?,
+            }
+            assert missing
+            seed(root, 100)?
+            let invalid: Vec<u64> = [0, 101]
+            for quantity in invalid {
+                let rejected = try {
+                    inventory.Stock.reserve("book", quantity)?
+                    false
+                } catch {
+                    inventory.Unavailable { .. } => true,
+                    _ => ?,
+                }
+                assert rejected
+                assert readback(root)? == 100
+            }
+            let receipt = inventory.Stock.reserve("book", 100)?
+            assert receipt.quantity == 100 && receipt.remaining == 0
+            assert readback(root)? == 0
+            let shortage = try {
+                inventory.Stock.reserve("book", 1)?
+                false
+            } catch {
+                inventory.Shortage { available } => available == 0,
+                _ => ?,
+            }
+            assert shortage
+            std.sys.write_text("$root/.shop-stock", "x")?
+            let corrupt = try {
+                inventory.Stock.reserve("book", 1)?
+                false
+            } catch {
+                inventory.Unavailable { .. } => true,
+                _ => ?,
+            }
+            assert corrupt
+            assert std.sys.Fs.read_text("$root/.shop-stock")? == "x"
+        }
+    }
+}
+
+test "Stock recovers the published count after a lost reply" {
+    provide { std.sys.Host } {
+        for stop in [Stop.Before, Stop.After] {
+            let (pid, nonce) = std.sys.Fs.temp_seed("recovery")
+            let root = "${std.sys.temp_dir()}/recovery-$pid-$nonce"
+            std.sys.Fs.create_dir_mode(root, 448)?
+            defer std.sys.Fs.remove_tree(root)?
+            seed(root, 1)?
+            provide { std.sys.Clock.Fixed, Live(root, stop) } {
+                let lost = try {
+                    inventory.Stock.reserve("book", 1)?
+                    false
+                } catch {
+                    inventory.Unavailable { .. } => true,
+                    _ => ?,
+                }
+                assert lost
+            }
+            provide { Live(root, .Never) } {
+                let sold = try {
+                    inventory.Stock.reserve("book", 1)?.remaining == 0
+                } catch {
+                    inventory.Shortage { .. } => false,
+                    _ => ?,
+                }
+                assert sold == (stop is .Before)
+                assert readback(root)? == 0
+            }
+        }
+    }
+}

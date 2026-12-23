@@ -1,4 +1,5 @@
 {
+	"<fill-interface-test>": "tests/test_tally.py",
 	"<fill-repo-name>": "tallies",
 	"<fill-python-version>": "3.14",
 	"<fill-features>": "`tally`",

@@ -1,39 +1,23 @@
-# Agent worktrees
+# Verify agent worktrees and migration
 
-Use the [setup and Doctor](../SKILL.md) in a clean shell. Capture each exit status and both streams. Keep the evidence outside the checkout.
+## Prove scheduling before dispatch
 
-## Sub-features
+Follow [bootstrap](../../../../adoption/workspace.md#bootstrap-without-dunst) in separate fresh online and provisioned offline copies. From `tools/dunst/`, run `blood test --frozen --show-output` directly with verdict reuse off. Keep the output. Refuse missing locks, a wrong compiler, or a stale store without changing pins.
 
-- `agent-start`: prepare and reuse local installations in linked worktrees.
-- `agent-edit`: include dependents and reject an invalid imported file.
-- `agent-survey`: limit workers and resume only at a verified checkpoint.
-- `agent-release`: compare native work on warm and cold public commands.
+For the four-task diamond, start all pending with two slots. Offer start, succeed, fail, timeout, cancel, and late completion. Check parallel work and blocked dependents. Require separate proofs of safety, conformance, and launches. Check prerequisites, single starts, cancellation, capacity, nonterminal progress, and success only after every required pass. Require the faulty start after failure to produce a replayable violation.
 
-## How to get to it (user POV)
+## Verify selection and limits
 
-Use `sh scripts/prepare.sh` in Dunst or `sh tools/prepare.sh` in an installed kit. Use `dev` during edits. Before integrated handoff run `check` and `check:cold`.
+1. Run `dunst prepare` in the primary. Create an isolated linked worktree with `git worktree add --detach <path> HEAD`. In it run `dunst prepare --offline`. Compare [plan, listings, and receipts](../../../../adoption/workspace.md#prove-coverage). Confirm private writable outputs and no network access.
+2. Run `dunst dev` after changing a shared module and after adding an untracked source. Expect affected dependents. Check full fallback for missing bases, empty selection, configuration, and unknown paths.
+3. Run `dunst gates`, `dunst check` twice, and `dunst check:cold`. The first runs no tests. Both ordinary checks and the cold check repeat all scheduled work without task reuse. Introduce a breaking edit. Require both ordinary and cold checks to catch it. Run `dunst test:cache` on isolated fixtures.
+4. Exercise the [portable gates](../../../../adoption/gates.md#portable-gates). In the width fixture run `dunst check`. At 20 entries require exit 0 and a dependent launch. At 21 require exit 1 and no dependent launch. Try ignored entries and stale baselines.
+5. Run `dunst test:process`. Require refusal on failure, one byte over the limit, deadline expiry, and cancellation. Inspect descendants and receipts.
 
-## Driving it with the CLI
+## Verify migration evidence
 
-Preconditions: use the same shell for each capture. Before `edit` or `release`, run [language kit conformance](language-kits.md) and prepare Alchemy once. `start` and `survey` need only the root checkout.
+Follow [survey and progress](../../../../skills/dunstify/survey.md) for tools, queue columns, and checkpoint fields. Run `dunst test:scripts` on the mixed-language fixtures. Compare `dunst measure <repo>` with the original inventory for aliases, cycles, copies, counts, and command results. Missing parser facts must fail. Use `dunst survey capacity 2` and `dunst survey wave <queue.tsv> 2`. Require only eligible work within capacity.
 
-```sh
-out="$EVIDENCE_DIR/agent-worktrees"
-mkdir -p "$out"
-capture ready 0 sh scripts/prepare.sh --check
-capture warm 0 sh scripts/prepare.sh --offline
-capture start 0 bun test ./scripts/prepare.test.ts
-capture edit 0 bun run test:cache
-capture survey 0 bun test ./scripts/survey
-capture capacity 0 bun skills/dunstify/framework/scripts/survey/index.ts capacity 2
-capture release 0 bun run test:performance "$out/performance"
-```
+Run `dunst survey resume <repo> <state>` at the recorded clean revision and framework. Require success and no reprocessing of verified rows. Repeat with a dirty file, changed revision, or changed framework separately. Require refusal each time.
 
-Require no installer on the warm run. Compare `results.jsonl` with the raw logs. Type checking must hit in the second worktree and miss after each code edit. The cold check must execute the same tests without hits.
-
-In a disposable linked worktree, prepare offline. Have one worker change a module, use `dev` and report the selected tests. Give another worker the queue and one verified record. Require it to skip verified work, report pending and blocked counts and stop on commit or bundle drift. Follow [survey and progress](../../../../skills/dunstify/survey.md).
-
-## Gotchas
-
-- A successful Turbo command can select zero tasks. Inspect the emitted task IDs and native work.
-- Measure cold and warm scenarios on the same host. One run cannot establish a speedup.
+For each CLI, loopback HTTP, and file [scenario](../../../../adoption/pins.md), run `dunst pin record <name>.scenario` and `dunst pin compare <name>.scenario`. Require exit 0 for identical and masked output. Change one unmasked byte. Expect exit 1 with the first differing step, line, and column. Include errors and check that no server survives either outcome.

@@ -1,0 +1,232 @@
+namespace live.audit
+
+priv fn audnodePath(path: str) -> bool {
+    if path.is_empty() || path.starts_with("-") || path.contains("//") || path.ends_with("/") { return false }
+    for part in path.split("/") {
+        if part == "." || part == ".." { return false }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            if !std.text.is_ascii_alnum(b) && b != 45 && b != 46 && b != 95 && b != 64 { return false }
+        }
+    }
+    true
+}
+
+priv fn audnodeTemp(name: str, prefix: str, suffix: str) -> bool {
+    if !name.starts_with(prefix) || !name.ends_with(suffix) || name.len() <= prefix.len() + suffix.len() { return false }
+    let ids = name[prefix.len()..name.len() - suffix.len()].clone().split("-")
+    if ids.len() != 2 { return false }
+    for id in ids {
+        if id.is_empty() || id.len() > 20 { return false }
+        for i in 0..id.len() {
+            if !std.text.is_ascii_digit(id.byte(i)) { return false }
+        }
+    }
+    true
+}
+
+priv fn audnodeFixture(root: str) -> bool {
+    if !root.starts_with("/") || !audnodePath(root) { return false }
+    let parts = root.split("/.dunst/tmp/")
+    if parts.len() != 2 { return false }
+    let fixture = parts[1]
+    if audnodeTemp(fixture, "dunst-ts-", "-links") { return true }
+    let kit = fixture.split("/")
+    kit.len() == 2 && kit[1] == "typescript" && audnodeTemp(kit[0], ".kit-apply.blood-tmp-", "")
+}
+
+priv fn audnodeTree(args: Vec<str>) -> bool {
+    if args.len() != 7 || args[0] != "parse" || args[1] != "--lib-path" || args[3] != "--lang-name" || args[5] != "--" { return false }
+    let file = args[6]
+    if file.starts_with("/") || !audnodePath(file) { return false }
+    let lang = args[4]
+    let ext = std.path.extension(file) ?? ""
+    let grammar = match lang {
+        "typescript" if oneOf(ext, ["ts", "cts", "mts"]) => "typescript",
+        "tsx" if ext == "tsx" => "typescript",
+        "javascript" if oneOf(ext, ["js", "jsx", "cjs", "mjs"]) => "javascript",
+        "python" if ext == "py" => "python",
+        _ => return false,
+    }
+    let lib = args[2]
+    lib.starts_with("/") && audnodePath(lib) &&
+    lib.ends_with("/analysis-tools/node_modules/tree-sitter-$grammar/prebuilds/linux-x64/tree-sitter-$grammar.node")
+}
+
+priv fn audnodeRust(args: Vec<str>) -> bool {
+    let discovery = "id: rust-tests\nlanguage: Rust\nrule:\n  kind: function_item\n  follows:\n    pattern: \"#[test]\"\n    stopBy:\n      not:\n        kind: attribute_item\n  has:\n    field: name\n    pattern: $$NAME"
+    if args == ["scan", "--inline-rules", discovery, "--json=compact", "src"] { return true }
+    if args.len() != 9 || !oneOf(args[8], ["src", "crates", "gates/fixtures/boundaries/src", "gates/fixtures/comments", "gates/fixtures/refactor/src"]) { return false }
+    let queries: Vec<str> = []
+    for kind in ["source_file", "ERROR", "use_declaration", "scoped_identifier", "scoped_type_identifier",
+        "attribute", "block > attribute_item > attribute", "mod_item > visibility_modifier", "line_comment", "block_comment"] {
+        queries.push("id: \"$kind\"\nlanguage: Rust\nrule: {kind: \"$kind\"}")
+    }
+    args.slice(0, 8) == ["scan", "--threads", "1", "--no-ignore", "parent", "--json=stream", "--inline-rules", std.text.join(queries, "\n---\n")]
+}
+
+priv fn audnodeDeclarations(args: Vec<str>) -> bool {
+    let rule = "id: declarations\nlanguage: TypeScript\nrule:\n  any:\n    - pattern: test($$$$$$ARGS)\n    - pattern: it($$$$$$ARGS)"
+    args == ["scan", "--inline-rules", rule, "--json=compact", "src"] ||
+    args == ["scan", "--inline-rules", live.discovery.node_query(), "--json=compact", "src"]
+}
+
+priv fn audnodeLint(args: Vec<str>) -> bool {
+    if args == ["--debug=files", "src", "--no-ignore"] { return true }
+    if args.len() < 5 || args.slice(0, 3) != ["--no-ignore", "--format=json", "-c"] { return false }
+    let config = args[3]
+    if !config.starts_with("/") || !audnodePath(config) || !audnodeTemp(basename(config), "dunst-ts-", ".json") { return false }
+    for i in 4..args.len() {
+        let path = args[i]
+        if path != "src" && (!path.starts_with("src/") || !audnodePath(path)) { return false }
+    }
+    true
+}
+
+priv fn audnodeDoc(args: Vec<str>, root: str) -> bool {
+    if args.len() != 10 || args.slice(0, 3) != ["--plugin", "./tools/api/node_modules/typedoc-plugin-missing-exports/index.js", "--json"] ||
+    args.slice(4, 9) != ["--excludeExternals", "--excludePrivate", "--excludeProtected", "--skipErrorChecking", "--disableSources"] { return false }
+    let output = args[3]
+    let file = args[9]
+    output.starts_with("/") && audnodePath(output) && audnodeTemp(basename(output), "dunst-ts-", ".json") &&
+    output.ends_with("/node_modules/${basename(output)}") && (root.is_empty() || output == "$root/node_modules/${basename(output)}") &&
+    file.starts_with("src/client/") && file.ends_with("/index.ts") && file.split("/").len() == 4 && audnodePath(file)
+}
+
+priv fn audnodeBin(path: str, args: Vec<str>) -> bool {
+    match path {
+        "node_modules/.bin/tsc" => args == ["--noEmit", "--project", "tsconfig.json"],
+        "node_modules/.bin/ast-grep" => audnodeDeclarations(args),
+        "node_modules/.bin/oxlint" => audnodeLint(args),
+        "node_modules/.bin/depcruise" => args.len() == 5 && oneOf(args[2], ["src", "src/features/gate-reader/index.ts"]) &&
+        args.slice(0, 2) == ["--config", ".dependency-cruiser.json"] && args.slice(3, 5) == ["--output-type", "json"],
+        "node_modules/.bin/oxfmt" => args == ["--check", "--disable-nested-config", "-c", ".oxfmtrc.json", "src", "ceiling.json", ".dependency-cruiser.json", ".oxfmtrc.json"] ||
+        args == ["--check", "src/gate-fixture.ts"] || (args.len() == 3 && args[0] == "-c" && args[1] == ".oxfmtrc.json" && audnodeTemp(args[2], "./dunst-ts-", ".ts")),
+        "tools/api/node_modules/.bin/typedoc" => audnodeDoc(args, ""),
+        _ => false,
+    }
+}
+
+priv fn audnodeNpm(args: Vec<str>) -> bool {
+    args == ["--version"] || args == ["ci", "--ignore-scripts", "--no-audit", "--no-fund"] ||
+    args == ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--offline"]
+}
+
+priv fn audnodePnpm(args: Vec<str>) -> bool {
+    if args == ["install", "--frozen-lockfile", "--ignore-scripts", "--store-dir=.dunst/store"] { return true }
+    if args.len() != 6 || args.slice(0, 3) != ["install", "--frozen-lockfile", "--ignore-scripts"] ||
+    args.slice(4, 6) != ["--offline", "--frozen-store"] { return false }
+    if args[3] == "--store-dir=.dunst/store" { return true }
+    let prefix = "--store-dir="
+    args[3].starts_with("--store-dir=/") && args[3].ends_with("/.dunst/store") && audnodePath(args[3][prefix.len()..])
+}
+
+priv fn audnodeTest(file: str) -> bool {
+    oneOf(file, ["grid.test.ts", "src/links-api.test.ts"])
+}
+
+priv fn audnodeWorker(args: Vec<str>) -> bool {
+    if args.len() != 25 && args.len() != 26 { return false }
+    let defaults: Vec<str> = [
+        "--experimental-addon-modules", "--test-coverage-functions=0", "--inspect-publish-uid=stderr,http",
+        "--inspect-port=127.0.0.1:9229", "--stack-trace-limit=10", "--report-signal=SIGUSR2", "--test-coverage-lines=0",
+        "--use-largepages=off", "--secure-heap-min=2", "--max-http-header-size=16384", "--test-isolation=process",
+        "--heap-prof-interval=524288", "--cpu-prof-interval=1000", "--test-timeout=0", "--v8-pool-size=4",
+        "--trace-event-file-pattern=node_trace.$${rotation}.log", "--test-coverage-branches=0",
+        "--network-family-autoselection-attempt-timeout=500",
+        "--tls-cipher-list=TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-RSA-AES256-SHA256:DHE-RSA-AES256-SHA256:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA",
+        "--node-snapshot", "--secure-heap=0", "--watch-kill-signal=SIGTERM", "--heapsnapshot-near-heap-limit=0",
+    ]
+    if args.slice(1, 24) != defaults { return false }
+    if args.len() == 25 { return args[0] == "--test-concurrency=0" && audnodeTest(args[24]) }
+    if args[0] == "--test-concurrency=0" { return args[24] == "--test-forbid-only" && args[25] == "src/links-api.test.ts" }
+    args[0] == "--test-concurrency=1" && args[24] == "--test-forbid-only" &&
+    oneOf(args[25], ["packages/domain/Shop.test.ts", "packages/server/Shop.test.ts", "test/Reserve.test.ts", "test/Browser.test.ts"])
+}
+
+priv fn audnodeCompiler(args: Vec<str>) -> bool {
+    args == ["--showConfig"] || args == ["--listFilesOnly"] || args == ["--pretty", "false"]
+}
+
+priv fn audnodeScript(node: str, args: Vec<str>, parent: str, prior: str) -> bool {
+    let script = args[0]
+    let rest = args.slice(1, args.len())
+    if parent == "node" {
+        if prior == "tsgolint" {
+            return script.starts_with("/") && audnodePath(script) && script.ends_with("/node_modules/.bin/tsgolint") && rest == ["headless"]
+        }
+        if prior != "" { return false }
+        let cli = "/tools/api/node_modules/typedoc/bin/../dist/cli.js"
+        if script.starts_with("/") && script.ends_with(cli) {
+            let root = script[0..script.len() - cli.len()]
+            return audnodePath(root) && audnodeDoc(rest, root)
+        }
+        return args == ["node_modules/@tailwindcss/cli/dist/index.mjs", "-i", "packages/web/theme.css"] || audnodeWorker(args)
+    }
+    if parent != "dunst" { return false }
+    if prior == "npm" { return script == "${node[0..node.len() - 4]}npm" && audnodeNpm(rest) }
+    if prior != "" { return prior == basename(script) && audnodeBin(script, rest) }
+    if script == "--test" {
+        if rest == ["--test-concurrency=1", "--test-reporter=tap", "--test-forbid-only"] { return true }
+        if rest == ["--test-reporter=tap", "--test-forbid-only", "src/links-api.test.ts"] { return true }
+        return rest.len() == 2 && rest[0] == "--test-reporter=tap" && audnodeTest(rest[1])
+    }
+    if script == "node_modules/typescript/bin/tsc" { return audnodeCompiler(rest) }
+    if script.starts_with("/") && audnodePath(script) && script.ends_with("/analysis-tools/node_modules/oxlint/bin/oxlint") {
+        if rest.len() != 5 || rest[0] != "-c" || rest.slice(2, 5) != ["--format=json", "--", "src"] { return false }
+        let config = rest[1]
+        if !config.starts_with("/") || !audnodePath(config) || !config.ends_with("/.oxlintrc.json") { return false }
+        let parts = config.split("/")
+        return audnodeTemp(parts[parts.len() - 2], ".dunst-ceiling-.blood-tmp-", "")
+    }
+    args == ["node_modules/dependency-cruiser/bin/dependency-cruiser.mjs", "packages", "alchemy.run.ts", "--config", ".dependency-cruiser.json", "--output-type", "json"]
+}
+
+priv fn audnodeNative(path: str, args: Vec<str>, parent: str, prior: str, pinned: bool) -> bool {
+    let split = path.split("/node_modules/")
+    if split.len() != 2 || !audnodePath(path) { return false }
+    let measured = split[0].ends_with("/work/one") || split[0].ends_with("/work/two")
+    if !pinned && !measured && !audnodeFixture(split[0]) { return false }
+    if split[1] == "@typescript/typescript-linux-x64/lib/tsc" {
+        return prior == "node" && parent == "dunst" && (audnodeCompiler(args) || args == ["--noEmit", "--project", "tsconfig.json"])
+    }
+    if parent != "node" || prior != "" { return false }
+    match split[1] {
+        ".bin/tsgolint" | "@oxlint-tsgolint/linux-x64/tsgolint" => args == ["headless"],
+        "@ast-grep/cli-linux-x64-gnu/ast-grep" => audnodeDeclarations(args),
+        "@esbuild/linux-x64/bin/esbuild" => (pinned || measured) && args == ["--service=0.28.2", "--ping"],
+        _ => false,
+    }
+}
+
+priv fn approvedNode(launch: Launch, parent: str, prior: str, pinned: bool) -> bool {
+    if launch.argv.len() < 2 { return false }
+    let path = launch.path
+    let name = basename(path)
+    let args = launch.argv.slice(1, launch.argv.len())
+    let direct = parent == "dunst" && prior == ""
+    if !path.starts_with("/") {
+        if !direct || launch.argv[0] != path { return false }
+        if path == "node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep" {
+            return args.len() == 5 && args.slice(0, 3) == ["scan", "--json=compact", "--rule"] &&
+            oneOf(args[3], ["rules/no-comments.yml", "rules/no-import-meta-env.yml"]) && oneOf(args[4], ["src", "src/gate-fixture.ts"])
+        }
+        return audnodeBin(path, args)
+    }
+    if path.contains("/node_modules/") {
+        return launch.argv[0] == path && audnodeNative(path, args, parent, prior, pinned)
+    }
+    if !pinned || (launch.argv[0] != name && launch.argv[0] != path) { return false }
+    if args == ["--version"] {
+        if parent == "pnpm" && prior == "" { return name == "node" }
+        return direct && oneOf(name, ["node", "npm", "pnpm", "tree-sitter", "ast-grep"])
+    }
+    match name {
+        "node" => audnodeScript(path, args, parent, prior),
+        "npm" => direct && audnodeNpm(args),
+        "pnpm" => direct && audnodePnpm(args),
+        "tree-sitter" => direct && audnodeTree(args),
+        "ast-grep" => direct && audnodeRust(args),
+        _ => false,
+    }
+}

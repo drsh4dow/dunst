@@ -6,20 +6,7 @@ Dunst is a software engineering framework for people and coding agents. Give eac
 
 ## What that looks like
 
-An agent adding bulk orders copies this stock check from checkout:
-
-```text
-if stock.available(item) >= quantity:
-    stock.deduct(item, quantity)
-```
-
-Both features can see the last item before either deducts it. Give inventory one atomic operation instead:
-
-```text
-result = inventory.reserve(item, quantity)
-```
-
-Switch both callers. Keep storage private and reject imports that bypass inventory. Race two orders for the last item: one succeeds, one gets “out of stock” and zero remain. Either caller is now safe to copy.
+Checkout and bulk orders can both see the last item before either deducts it. Give inventory one atomic operation, `Stock.reserve`. Keep storage private and reject imports that bypass inventory. Race two orders for the last item: one succeeds, one gets a shortage, and zero remain.
 
 ## How it works
 
@@ -35,25 +22,21 @@ Give any agent the [design guide](skills/dunst/SKILL.md) and a request like this
 
 > Review the checkout change from request to database. What mistake could another feature copy and still pass our tests? Show me the smallest fix and a test that catches it.
 
-If your agent supports [skills](https://skills.sh), install `dunst` for everyday design, implementation and review:
-
-```sh
-npx skills add drsh4dow/dunst --skill dunst --gitignore
-```
+For repeat use, [install the standalone skill](DISTRIBUTION.md#use-the-agent-skills).
 
 ## Adopt Dunst across a project
 
-[Turbo](adoption/turbo.md) runs native checks by default, even for one application. Choose native-only explicitly and keep equivalent coverage.
+Ask **dunstify create**: "Build an inventory CLI with checkout". Expect a layout, writers, checks, models, and first feature. Nothing changes before approval. With the stack open, Create proposes [Blood](adoption/blood.md) on Linux x86-64. Blood is pre-alpha. For stable compatibility, unsupported targets, or production reliance on its unaudited crypto or TLS, expect a compatible alternative. Explicit choices and existing stacks take precedence.
+
+[Build the native CLI](adoption/workspace.md) for any kit. Run `dunst prepare` and `dunst check:cold` in the project.
 
 - **Existing project:** [Capture behavior](adoption/pins.md), then [block new violations](adoption/gates.md) while removing old ones.
-- **New project:** [Apply a kit](DISTRIBUTION.md#apply-a-kit) for [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
+- **New project:** [Apply a kit](DISTRIBUTION.md#apply-a-kit) for [Blood](adoption/blood.md), [TypeScript](adoption/typescript.md), [Python](adoption/python.md) or [Rust](adoption/rust.md). For [another language](adoption/other.md), use the [porting checklist](SPECIFICATION.md#porting-and-conformance-checklist).
 - **Effect app:** [Run the Alchemy example](adoption/alchemy.md) where a human and a scripted agent compete for the last item.
 - **Agent-led adoption:** Install [dunstify](skills/dunstify/SKILL.md) separately and ask it to **create** or **migrate** a project. It waits for design approval before implementation. If your agent lacks [worktree or worker support](DISTRIBUTION.md#use-the-agent-skills), follow the guides above instead.
 - **Already adopted Dunst?** Ask for [dunstify maintain](DISTRIBUTION.md#maintain-an-adopted-project) to repair local drift or review an upstream update without repeating migration.
 
-```sh
-npx skills add drsh4dow/dunst --skill dunstify --gitignore
-```
+[Run the acceptance journeys](.pi/skills/verify-dunst/features/README.md).
 
 ## Learn more
 

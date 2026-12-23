@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { readConfig } from "#src/client/config/index.ts";
 import { z } from "zod";
 
@@ -28,11 +29,15 @@ const inTurn = async <Result>(task: () => Promise<Result>): Promise<Result> => {
 const load = async (): Promise<Array<Link>> => {
 	const { linksFile } = readConfig();
 
-	if (!(await Bun.file(linksFile).exists())) {
-		return [];
-	}
+	try {
+		return z.array(linkSchema).parse(JSON.parse(await readFile(linksFile, "utf8")));
+	} catch (error) {
+		if (z.object({ code: z.literal("ENOENT") }).safeParse(error).success) {
+			return [];
+		}
 
-	return z.array(linkSchema).parse(await Bun.file(linksFile).json());
+		throw error;
+	}
 };
 
 const readLinks = async (): Promise<Array<Link>> => {
@@ -45,7 +50,7 @@ const addLink = async (draft: Readonly<Omit<Link, "id">>): Promise<Link> => {
 	const link = { id: crypto.randomUUID(), reachable: draft.reachable, url: draft.url };
 
 	await inTurn(async () => {
-		await Bun.write(readConfig().linksFile, JSON.stringify([...(await load()), link]));
+		await writeFile(readConfig().linksFile, JSON.stringify([...(await load()), link]));
 	});
 
 	return link;

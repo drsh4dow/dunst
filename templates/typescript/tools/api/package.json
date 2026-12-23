@@ -1,0 +1,9 @@
+{
+	"name": "@dunst/type-extractor",
+	"private": true,
+	"dependencies": {
+		"typedoc": "0.28.20",
+		"typedoc-plugin-missing-exports": "4.1.4",
+		"typescript": "6.0.3"
+	}
+}
