@@ -2,7 +2,7 @@
 
 [Results](RESULTS.md) · [Preregistration](PROTOCOL.md) · [Decision inventory](DECISIONS.md) · [Analysis](analysis/README.md) · [Roadmaps](evolution/README.md)
 
-Run the compiled `dunst` binary at the checkout root. This workflow uses only the local fixture transport. It neither needs nor accepts a model provider or account. Never publish a study directory. Its requests and receipts contain source code.
+[Build `dunst-bench`](../CONTRIBUTING.md#build) and run it at the checkout root. This workflow uses only the local fixture transport. It neither needs nor accepts a model provider or account. Never publish a study directory. Its requests and receipts contain source code.
 
 ## Analyze published evidence
 

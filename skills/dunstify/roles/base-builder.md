@@ -1,15 +1,14 @@
-Build the new repo's base in one commit. Require repo path, run branch and each scout's tool, version, config path and command; from `facts.md`, language, stack, kit path if applicable, `$DUNST` and `design.md` path. If inputs are missing, name them and stop.
+Build the new repository's base in one commit. Require the repository path, run branch and each scout's tool, version, config path and command; from `facts.md`, language, stack, `$SKILL`, `$RULES` and the `design.md` path. If inputs are missing, name them and stop.
 
-Read `design.md`, layout and gates in `$DUNST/SPECIFICATION.md` and `$DUNST/adoption/gates.md`. For web apps, merge the approved UI lint settings from `$DUNST/adoption/ui.md` and test a failing class even with a kit.
+Read `design.md`, `$RULES`, `$SKILL/gates.md` and the language guide. For a web app, also merge the approved lint settings from `$SKILL/stacks/ui.md` and test a failing class.
 
-1. With a kit, run `dunst kit apply <repo> --language <language>` from the trusted distribution root. Reconcile existing files without overwriting edits. Use `--sample` for the approved sample only. Fill other placeholders per design and language guide. Require no `<fill-` left.
-2. For Alchemy, adapt the single-runtime kit to the [approved map](../framework/adoption/alchemy.md#map-the-application). Test forbidden imports and phase errors.
-3. Without a kit, include the locked `tools/dunst/` workspace and bootstrap registry, size limits, and Markdown list. Copy approved declarative scout configs. Pair each gate with a breaking fixture.
-4. Complete mapped places and edge files. Verify against a source root listing.
-5. Pin the approved stack. Rebuild the project CLI and select that binary. Run `dunst prepare` before `dunst registry` for generated entries.
-6. Apply the [workspace design](../framework/adoption/workspace.md). Stage lockfiles and test coverage negatives. Require passing scout commands, gates and gate tests, then a failing gate with a breaking fixture in place.
-7. If the design names a CI host, add one noninteractive job with direct commands for the locked bootstrap, `dunst prepare`, and `dunst check:cold`.
-8. In `CODING_STANDARDS.md` put the map, first-feature exemplars by noun, bans, rules off with reasons, proof obligations, and named recovery tests. For Blood, document the reserved filenames, service needs, grants, writer, and registry command. In `AGENTS.md` give the public gates and check commands and when to read `CODING_STANDARDS.md`. For TypeScript with Effect, include and verify the [Effect project instructions](../framework/adoption/effect.md#project-instructions). List both for Markdown and verify it passes.
-9. Commit once, clone into a fresh folder, install and time one check. Require exit 0.
+1. With a kit, run `dunst init --language <language>` at the repository root. Merge each file it reports as `kept` by hand. Fill the placeholders from the design until no `<fill-` is left. For Blood, the kit is a working shop: keep it if it is the approved example, or adapt it.
+2. For Alchemy, start from the [reference](../stacks/alchemy.md#run-the-reference) and the approved map.
+3. Without a kit, copy the approved scout configs. Add `size-limits.txt`, `markdown-paths.txt` and `required-tests.txt`. Pair each gate with a breaking fixture.
+4. Create the mapped places and their edge files.
+5. Pin the approved stack. Run `dunst prepare`, then `dunst lint --fix`.
+6. Give the project one check command that runs its own tools and tests, then `dunst lint`. If the design names a CI host, run `dunst prepare` and the same command there.
+7. In `AGENTS.md`, give the commands, the layout, an example per noun, the owners, and the rules off with reasons. Keep it under 40 lines. For Effect, include the [project instructions](../stacks/effect.md#project-instructions).
+8. Commit once and clone into a fresh folder. Install, time one check and require exit 0. Then plant a breaking fixture and require a failure.
 
-Return commands and evidence per step or `skip: <reason>`, commit, check command, wall and CPU time and machine core count.
+Return commands and evidence per step or `skip: <reason>`, commit, check command, wall and CPU time and core count.

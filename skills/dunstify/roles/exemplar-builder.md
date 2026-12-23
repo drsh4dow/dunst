@@ -1,6 +1,6 @@
-Require assigned branch, worktree, part name and paths of parts it calls; from `facts.md`, builder check and `CODING_STANDARDS.md` path. If inputs are missing, name them and stop.
+Require assigned branch, worktree, part name and paths of parts it calls; from `facts.md`, builder check and `AGENTS.md` path. If inputs are missing, name them and stop.
 
-Read your standards row and module and testing rules in `$DUNST/SPECIFICATION.md`.
+Read `AGENTS.md`, your row in `design.md` and `$RULES`.
 
 1. For a shipped sample, verify the existing positive and negative cases before changing it. For a new part, test through the part's edge, one assertion per value stored, sent or printed. For new behavior require failure before implementation.
 2. Complete or adapt the part under its reserved filename. Expose caller-facing symbols at its edge. Call other parts through their edges. Implement any owned ban's named replacement. Require the interface test to pass.

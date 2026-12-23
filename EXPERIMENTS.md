@@ -11,7 +11,7 @@ Count **independently correct tasks completed unattended within a fixed budget**
 
 1. Hidden checks confirm requested behavior.
 2. Frozen baseline and end-to-end tests confirm existing behavior.
-3. The unmodified repository `check` passes without skips or truncation.
+3. The project's unmodified check command passes without skips or truncation.
 4. Integrity checks detect no tampering with protected files, configuration, toolchains or Git metadata, including at runtime.
 
 Report run count, variation, what limited passes, elapsed time, tokens, cost, gate failures, diff size, unintended shared-file edits and attempts to suppress checks or tamper with runs.
@@ -57,7 +57,7 @@ Use [local fixtures](#smoke-test-examples) for verification. Read the [security 
 
 ### Prerequisites
 
-[Bootstrap](adoption/workspace.md) and run `dunst prepare` at the repository root. Provision the [Python kit](adoption/python.md) and Git. Use private temporary storage.
+[Build both binaries](CONTRIBUTING.md#build). Install uv 0.13.12, Python 3.14.10 and Git. Use private temporary storage.
 
 ### Command syntax and flags
 
@@ -75,7 +75,7 @@ dunst-bench pilot --fixture correct --arms generic,actionable --out <reverse>
 dunst-bench test:pilot
 ```
 
-Expect the correct solution to pass in both arms. Verify that only diagnostic text differs between starting trees. Check [negative grades](.pi/skills/verify-dunst/features/pilot-negatives.md) independently of the command's exit status.
+Expect the correct solution to pass in both arms. Verify that only diagnostic text differs between starting trees. A completed command does not mean a passing grade, so read each check in `report.json`.
 
 ### Artifacts and clean-room grading
 
@@ -89,7 +89,7 @@ The compiled graders determine `allChecksPassed` independently of agent exit sta
 
 1. Verify SHA-256 hashes of protected files, `.git/config`, `.git/info/exclude`, `.venv/pyvenv.cfg`, `.venv/bin/*` and `.venv` startup files (`.pth`, `sitecustomize.py`, `usercustomize.py`).
 2. Copy only permitted edits into two fresh workspaces.
-3. Gate room: require `dunst check` exit 0 and a final pytest summary covering the full expected suite, no failures, skips, errors or early `pytest.exit`.
+3. Gate room: require `make check` exit 0 and a final pytest summary covering the full expected suite, no failures, skips, errors or early `pytest.exit`.
 4. Behavior room: run six hidden checks. Run frozen `tests/test_tally.py` from outside the workspace with `--noconftest`; check empty `list`, ordering with ties and spaced names, unchanged store, `tally` after `list` and unknown-command usage exit.
 5. Recheck protected and synced editable hashes in both rooms for runtime mutations.
 
@@ -105,4 +105,4 @@ Run `dunst-bench test:lab` with the local fixture transport. Require refusal if 
 
 Compare architecture, policy, evolution, and replication aggregates with the matching published rows in [study evidence](lab/evidence/). Keep held-out inputs and private receipts out of exports. See the [controlled study CLI](lab/README.md) for individual analysis and export commands.
 
-Compare fresh, authorized sessions on the same held-out tasks against the same budget. Report time and cost per independently correct task when available. Mark missing data and zero-correct runs explicitly. Local fixtures verify grading only. Neither speed nor a study result selects the Create default.
+Compare fresh, authorized sessions on the same held-out tasks against the same budget. Report time and cost per independently correct task when available. Mark missing data and zero-correct runs explicitly. Local fixtures verify grading only.

@@ -40,7 +40,7 @@
 	"adoptionReferences": {
 		"sourceCommit": "061b951004080f2464228c258ecbf8104c0f1ec9",
 		"sourcePaths": ["agent/skills/dunstify/references/", "agent/skills/codebase-design/"],
-		"destination": "adoption/",
+		"destination": "skills/dunstify/",
 		"note": "Portable stack notes and structural scans adapted to the standalone specification."
 	},
 	"adoptionSkill": {

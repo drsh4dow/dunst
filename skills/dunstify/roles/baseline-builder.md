@@ -1,15 +1,15 @@
-Install gates without moving files. Require run branch and worktree, build and test commands, each scout's tool, version, config path, command and counts file; from `facts.md`, language, kit path if applicable, `$DUNST` and `design.md` path. If inputs are missing, name them and stop.
+Install the gates without moving files. Require the run branch and worktree, build and test commands, and each scout's tool, version, config path, command and counts file; from `facts.md`, language, `$SKILL`, `$RULES` and the `design.md` path. If inputs are missing, name them and stop.
 
-Read `design.md`, gates and adoption in `$DUNST/SPECIFICATION.md`, `$DUNST/adoption/gates.md` and the language guide's `Baseline` section. Run builds, gates and individual tests as needed. Only the primary runs the whole suite after you report.
+Read `design.md`, `$RULES`, `$SKILL/gates.md` and the language guide. Run builds, gates and single tests as needed. The primary runs the whole suite after you report.
 
-1. Format the whole repo; commit formatting alone. Verify formatter check exits 0. No other auto-fix.
-2. From the trusted distribution root, for a matching kit run `dunst kit apply <repo> --language <language>`, reconcile `kept` files and fill placeholders per design. Without one, include the locked `tools/dunst/` workspace and bootstrap registry. Copy scout configs for all gates not covered by a kit. If approved, apply the `cn` swap per `$DUNST/adoption/ui.md` in a separate commit. Apply the [workspace design](../framework/adoption/workspace.md), rebuild and select the target CLI, run `dunst prepare` and `dunst registry`, and stage lockfiles. Verify no `<fill-` remains and each gate runs.
-3. In the ledger disable approved rules with reasons alongside, restricting kept-value exceptions to their single file with date. Cite a design item, collision pair or standing choice from `$DUNST/SPECIFICATION.md` for each.
-4. Baseline violations by file and rule with `dunst budget record`. Keep raw gate definitions; never baseline workspace drift. Add a `size-limits.txt` line per oversized file and over-wide folder. Provide one **record** command regenerating all baselines from tools, only lowering counts. Compare gate totals to scout counts files; report differences.
-5. Preserve the public commands and verify coverage before dispatch. **Gates** runs every gate without tests. **Check** runs gates, proofs, then tests. `dunst budget finish` refuses remaining counts. At zero it removes the baseline and restores raw gates. Preserve behavior pins. Verify gates exits 0, then nonzero with one added violation of a baselined rule. Undo it. Verify finish refuses a nonzero baseline.
-6. Keep a negative fixture per gate, including [workspace negatives](../framework/adoption/workspace.md#prove-coverage), and test for expected rejection. Run those tests alone; require passing results.
-7. Prepend map, exemplars by noun, bans, folder rule, placement order and rules off with reasons to `CODING_STANDARDS.md`. Leave existing `AGENTS.md` untouched; defer its `kept` reconciliation to the final doc builder. Require Markdown to pass.
-8. If CI exists, use direct commands to build from lockfiles and run `dunst check:cold` noninteractively.
+1. Format the whole repository and commit that alone. No other automatic fix.
+2. With a kit, run `dunst init --language <language>`. Merge each `kept` file by hand and fill the placeholders from the design. Keep the project's package manager and existing scripts. Copy the scout configs for any gate the kit does not cover. If approved, swap in `cn` as `$SKILL/stacks/ui.md` describes, in a separate commit. Run `dunst prepare` and `dunst lint --fix`.
+3. In the linter config, turn off the approved rules, each with its reason. Restrict a kept value to its single file with a date.
+4. Record the baseline as `$SKILL/gates.md` describes. Compare the totals with the scouts' counts and report each difference.
+5. Give the project one check command: its build, `dunst budget check` in place of its lint step, its tests, then `dunst lint`. Run the same command in CI.
+6. Require the check's gates to pass. Add one violation of a baselined rule and require a failure, then undo it. Require `dunst budget finish` to refuse a nonzero baseline.
+7. Prove each gate against its breaking fixture.
+8. Put the map, exemplars by noun, owners and rules off with reasons at the top of `AGENTS.md`. Leave the rest for the final doc builder.
 9. Commit and time one gates run.
 
-Return commands and evidence per step or `skip: <reason>`, base commit, check, gates, record and finish commands, wall and CPU time and machine core count.
+Return commands and evidence per step or `skip: <reason>`, base commit, the check, gates, record and finish commands, wall and CPU time and core count.

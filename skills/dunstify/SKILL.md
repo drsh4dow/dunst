@@ -10,28 +10,33 @@ Use only on explicit request. Preserve observable behavior unless the user appro
 
 Choose one workflow. Ask if the goal is unclear.
 
-- [Create](create.md) a new or empty repo.
+- [Create](create.md) a new or empty repository.
 - [Migrate](migrate.md) existing code to Dunst for the first time.
-- [Maintain](maintain.md) a previously aligned repo: repair local drift or reconcile a reviewed Dunst update.
+- [Maintain](maintain.md) a repository that already uses Dunst.
 
-Create and Migrate finish with working exemplars, passing checks and no baseline.
+Create and Migrate end with working examples, passing checks and no baseline.
+
+## Who runs what
+
+The project's own tools format, lint, type-check, test and build it. `dunst lint` checks only the architecture rules, as one step of the project's check command. `dunst init` copies a kit and `dunst prepare` installs the locked dependencies. Run `dunst help advanced` for the migration commands used here.
 
 ## Set up
 
-1. Installation grants no project permissions. Preserve the existing language and stack for Migrate and Maintain. For Create, read [Create](create.md) before selecting a guide. Present unsupported choices before requiring a build host.
-2. Resolve this file's real directory. Set `$DUNST` to its read-only `framework/`. Exclude the installed skill from application scans and moves. Stop on missing files; never fetch replacements.
-3. In a private state folder outside all worktrees, record in `facts.md`: absolute `$DUNST` path, `$DUNST/VERSION` contents, language reference and kit path if available. On resume, resolve paths again and stop if the version changed.
+1. Installing this skill grants no project permissions. For Migrate and Maintain, keep the language, stack and package manager, and keep Turbo if the project has it.
+2. Install the `dunst` skill beside this one. Its [rules](../dunst/rules.md) define the terms and requirements. Stop if it is missing.
+3. Put the [dunst binary](https://github.com/drsh4dow/dunst#install) on `PATH`, outside the project. It needs Linux x86-64.
+4. Create a private state folder outside every worktree. In `facts.md` record its path, `$SKILL` (this skill's absolute path), `$RULES` (the absolute path of `../dunst/rules.md`), the output of `dunst --version` and the language guide.
 
-Use the bundled templates and locked source. Before a command, read [workspace setup](framework/adoption/workspace.md). Build the bundled CLI only in a private writable copy of the framework. After approved adoption switch to the project-owned build. Record the reviewed Git pin, source digest, CLI version, and absolute binary path separately. Never run project tools or create a worktree in the target before approval. Inspect copies in private state. If isolated worktrees or independent workers are unavailable, present the proposal with unverified items marked. Stop before dispatch.
+Read the guide for the stack: [Blood](stacks/blood.md), [TypeScript](stacks/typescript.md), [Python](stacks/python.md), [Rust](stacks/rust.md) or [another language](stacks/other.md). For Effect, also read [Effect](stacks/effect.md). For a new Effect application, read [Alchemy](stacks/alchemy.md). For a web app, read [UI](stacks/ui.md). When you adopt or change a check, read [gates](gates.md).
 
-For requirements, read [the specification](framework/SPECIFICATION.md). For terms, read [the glossary](framework/GLOSSARY.md). For checks, read [gates](framework/adoption/gates.md). Read the matching guide under `framework/adoption/`: `blood.md`, `typescript.md`, `python.md`, `rust.md`, or `other.md`. For Effect read `effect.md`, for new Effect apps read `alchemy.md`, and for web apps read `ui.md`.
+Never run project tools or create a worktree in the target before approval. Inspect copies. If you have no isolated worktrees or independent workers, present the proposal, mark what is unverified, and stop before dispatch.
 
-## Run the chosen workflow
+## Run the workflow
 
-- Approval applies only to the agreed design and scope. Confirm separate permission for commits, agent calls, external services, publication, and destructive changes. Preserve local edits. Stop for a new decision if the scope changes.
-- Give readers and builders their role file, step inputs and absolute `facts.md` path. Have them read it first and resolve `$DUNST` from it. Send cold probes only their prescribed prompt.
-- Before the first dispatch and at each new wave, read [Survey and progress](survey.md#set-capacity-before-dispatch). No project builds, tests or checks by readers. Verify each checklist item's evidence before accepting work.
-- Present all design decisions and recommendations together. Wait for approval before starting builders. After approval, leave uncertain rules on and record unresolved choices under `## Waiting on you`. Allow file-specific rule exceptions only to preserve stored, sent or printed values.
-- Give each builder its own branch, worktree and temporary directory. Prepare the primary first. Use offline preparation in each worker. Builders use `dunst dev` while editing, then commit and run the builder check.
-- Only the primary runs the full check, serially on the integrated tip, except as Create's builder check. Send failures with output to a fresh builder for the responsible module.
-- Only the primary may publish, with user authorization. Otherwise report local branches and drafts.
+- Approval covers only the agreed design. Get separate permission for commits, external services, publication and destructive changes. Stop for a new decision if the scope changes.
+- Give each worker its role file, step inputs and the absolute `facts.md` path, and tell it to read that file first. Send cold probes only their prescribed prompt.
+- Before each wave of workers, read [capacity](survey.md#set-capacity-before-dispatch). Readers run no builds, tests or checks. Verify the evidence for each item before you accept the work.
+- Present all design decisions together and wait. After approval, leave uncertain rules on and record open choices under `## Waiting on you`.
+- Give each builder its own branch, worktree and temporary directory. Run `dunst prepare` in the primary first, then `dunst prepare --offline` in each worktree.
+- Only the primary runs the full check, one at a time, on the integrated tip. Create's first builder is the exception. Send a failure and its output to a fresh builder.
+- Only the primary may publish, and only with the user's authorization. Otherwise report local branches and drafts.

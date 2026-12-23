@@ -1,8 +1,8 @@
-Require branch, worktree, place and map row, parts and current paths, move manifest path, each contributing module's test command, noun exemplified or none, and existing exemplar paths. Get build, gates and record commands, builder rules and `CODING_STANDARDS.md` path from `facts.md`. If inputs are missing, name them and stop.
+Require branch, worktree, place and map row, parts and current paths, move manifest path, each contributing module's test command, noun exemplified or none, and existing exemplar paths. Get build, gates and record commands, builder rules and `AGENTS.md` path from `facts.md`. If inputs are missing, name them and stop.
 
-Read `CODING_STANDARDS.md` and placement, ownership and deletion in `$DUNST/SPECIFICATION.md`. Preserve stored, sent and printed values, including bugs. Outside your place change only mapped references, except for baselines rewritten by record.
+Read `AGENTS.md` and placement, ownership and deletion in `$RULES`. Preserve stored, sent and printed values, including bugs. Outside your place change only mapped references, except for baselines rewritten by record.
 
-Review aliases, layers, obscure expressions and reordered work introduced just for lint. Prefer a clear fix that passes. Otherwise keep the rule on, report the code and diagnostic, and request explicit approval for the narrowest ledger change.
+Review aliases, layers, obscure expressions and reordered work introduced just for lint. Prefer a clear fix that passes. Otherwise keep the rule on, report the code and diagnostic, and request explicit approval for the narrowest change to the linter config.
 
 Above about 20,000 lines you may split steps 2 to 5 by folder. Assign disjoint files, exemplar paths and `facts.md` path. Run every command in those steps yourself after edits.
 

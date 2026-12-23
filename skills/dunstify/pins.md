@@ -1,12 +1,10 @@
 # Pin observable behavior
 
-[Behavior pins](../SPECIFICATION.md#adoption-mechanisms) detect changes in stored, sent or printed output. Use the same native CLI for every language. Only scripted steps count: include failures and previously stored data alongside successes.
+A behavior pin records what a program stores, sends or prints, so that a refactor can prove it changed nothing. Only scripted steps count. Include failures and previously stored data.
 
-**Review scenarios first.** They run programs and read files with your privileges. Use only trusted executables and arguments. Keep secrets out of output. Retain pins through baseline cleanup.
+**Review scenarios first.** They run programs and read files with your privileges. Use only trusted commands and keep secrets out of the output.
 
 ## The two commands
-
-[Build the native CLI](workspace.md#bootstrap-without-dunst). No kit required.
 
 Write a [scenario](#the-scenario) such as `pins/links.scenario`. From the project root **before editing**:
 
@@ -43,7 +41,7 @@ One setting or step per line. Empty lines are skipped; syntax errors name file a
 - `env NAME=value` sets a variable for `serve` and every `run`.
 - `serve <url> <command>` starts the loopback server once, polls for a response (10-second deadline) and stops the program afterward. At most one `serve` line.
 - `header <name>` records that response header or `absent` per `http` step.
-- `mask <regex>` replaces matches with `{masked}`. See [Masks](#masks).
+- `mask <regex>` replaces matches with `{masked}`. See [masks](#masks).
 
 **Steps** run in order. Include at least one:
 
