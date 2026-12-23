@@ -68,21 +68,16 @@ priv fn manifest(file: str) -> Option<str> {
     .None
 }
 
-priv fn tokens(text: str) -> Vec<str> fails { Refusal } {
+priv fn tokens(text: str, mode: TokenMode) -> Vec<str> fails { Refusal } {
+    let scan = Scan { mode }
     let i: u64 = 0
-    let result: Vec<str> = []
-    while i < text.len() {
-        if text.byte(i) <= ' ' { i += 1; continue }
-        let end = end_token(text, i)?
-        if !at(text, i, "//") { result.push(text[i..end].clone()) }
-        i = end
-    }
-    result
+    while i < text.len() { i = scan_token(text, i, 0, mut scan)? }
+    scan.parts
 }
 
 priv fn member(file: str, package: str, body: str, role: Role) -> Member fails { Refusal } {
     let pure = role != .App && role != .Live
-    let parts = tokens(body)?
+    let parts = tokens(body, .Manifest)?
     let result = Member { deps: [], tests: [] }
     let field = ""
     let name = ""

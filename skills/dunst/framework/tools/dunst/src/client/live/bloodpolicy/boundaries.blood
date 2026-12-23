@@ -17,7 +17,7 @@ priv fn check_symbol(symbol: Symbol, owner: Site) fails { Refusal } {
 }
 
 priv fn runs_status(source: str) -> bool fails { Refusal } {
-    let parts = tokens(source.replace("r#", ""))?
+    let parts = tokens(source, .Code)?
     for i in 2..parts.len() {
         if parts[i] == "run_status" && parts[i - 1] == "." && parts[i - 2] == "Process" { return true }
     }
