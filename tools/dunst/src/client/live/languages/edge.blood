@@ -1,0 +1,50 @@
+namespace live.languages
+
+pub fn kind() -> str needs { std.sys.Fs } {
+    for (file, name) in [("workspace.blood", "blood"), ("pyproject.toml", "python"), ("Cargo.toml", "rust"), ("package.json", "typescript")] {
+        if std.sys.Fs.exists(file) ?? false { return name.clone() }
+    }
+    "none"
+}
+
+pub fn policy(kind: str, paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    match kind {
+        "python" => live.languages.python.policy()?,
+        "rust" => live.languages.rust.policy(paths)?,
+        "typescript" => live.languages.typescript.policy(paths)?,
+        _ => [],
+    }
+}
+
+pub fn registry(kind: str, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    match kind {
+        "blood" => live.bloodpolicy.registry(".", write),
+        "python" => live.languages.python.registry(live.scan.visible(".")?, write)?,
+        "rust" => live.languages.rust.registry(live.scan.visible(".")?, write)?,
+        "typescript" => live.languages.typescript.registry(live.scan.visible(".")?, write)?,
+        _ => [],
+    }
+}
+
+pub fn structure(kind: str, paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    match kind {
+        "blood" => live.bloodpolicy.check("."),
+        "python" => live.languages.python.check(paths)?,
+        _ => [],
+    }
+}
+
+pub fn prepare(kind: str, offline: bool) needs { std.sys.Fs, execution.Process } fails { std.sys.IoError, live.scan.Refusal } {
+    match kind {
+        "typescript" => live.languages.typescript.prepare(offline)?,
+        "python" => live.languages.python.prepare(offline)?,
+        "rust" => live.languages.rust.prepare(offline)?,
+        "blood" => {
+            live.bloodpolicy.toolchain(".")?
+            let args: Vec<str> = ["blood", "pkg", "fetch"]
+            if offline { args.push("--offline") }
+            let _ = live.scan.ok(".", args)?
+        },
+        _ => fail live.scan.Refusal { reason: "no project here. Run dunst init first" },
+    }
+}

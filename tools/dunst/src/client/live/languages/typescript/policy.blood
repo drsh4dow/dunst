@@ -1,0 +1,158 @@
+namespace live.languages.typescript
+
+priv const COMMENT: str = "Delete this comment. Say it with a name, a type, an assertion, a test or an issue. A decision or a fact from outside the repository goes in the commit body."
+priv const ALLOWED: str = "  kind: comment\n  not:\n    any:\n      - regex: '^///\\s*<reference '\n      - all:\n          - regex: '^(//|/\\*)[\\s\\S]*(Copyright|SPDX-License-Identifier)'\n          - inside: { kind: program }\n          - not: { follows: { not: { any: [kind: comment, kind: hash_bang_line] }, stopBy: end } }"
+
+priv fn sources(paths: Vec<str>) -> Vec<str> {
+    paths.filter { path => (path.ends_with(".ts") || path.ends_with(".tsx")) && path.contains("/") && !path.starts_with("tools/") }
+}
+
+priv fn policy_rows(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    let files = sources(paths)
+    if files.is_empty() { return [] }
+    let queries: Vec<str> = []
+    for (language, id) in [("TypeScript", "no-comments"), ("Tsx", "no-comments-tsx")] {
+        queries.push("id: $id\nlanguage: $language\nrule:\n$ALLOWED")
+    }
+    let owner = "src/client/config/"
+    for language in ["TypeScript", "Tsx"] { queries.push("id: no-import-meta-env-${language.lower()}\nlanguage: $language\n${META_ENV.trim()}") }
+    let argv: Vec<str> = [tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--json=compact", "--inline-rules", std.text.join(queries, "\n---\n")]
+    argv.append_cloned(files)
+    let found: Vec<live.scan.Finding> = []
+    for hit in matches(argv)? {
+        if hit.rule.starts_with("no-comments") {
+            found.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "no-comments", fix: COMMENT })
+        } else if !hit.path.starts_with(owner) {
+            found.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "no-import-meta-env", fix: "Read configuration through $owner." })
+        }
+    }
+    found.append_cloned(boundaries(files)?)
+    found.append_cloned(handles(paths)?)
+    found
+}
+
+priv const META_ENV: str = """
+utils:
+  env-binding:
+    kind: object_pattern
+    has:
+      any:
+        - { kind: shorthand_property_identifier_pattern, regex: ^env$$ }
+        - kind: object_assignment_pattern
+          has: { field: left, regex: ^env$$ }
+        - kind: pair_pattern
+          has: { field: key, regex: ^\\W?env\\W?$$ }
+rule:
+  any:
+    - pattern: import.meta.env
+    - pattern: import.meta?.env
+    - kind: subscript_expression
+      all:
+        - has: { field: object, pattern: import.meta }
+        - has: { field: index, regex: ^\\Wenv\\W$$ }
+    - kind: variable_declarator
+      all:
+        - has: { field: value, pattern: import.meta }
+        - has: { field: name, matches: env-binding }
+    - kind: assignment_expression
+      all:
+        - has: { field: right, pattern: import.meta }
+        - has: { field: left, matches: env-binding }
+"""
+
+priv fn boundaries(files: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    let config = ".dependency-cruiser.json"
+    if !std.sys.Fs.exists(config)? {
+        return [live.scan.Finding { path: config, rule: "boundaries", fix: "missing. Copy it from the Dunst TypeScript kit and list this project's layers." }]
+    }
+    let roots: Vec<str> = []
+    for file in files {
+        let root = file.split("/")[0].clone()
+        if !roots.contains(root) { roots.push(root) }
+    }
+    let argv: Vec<str> = ["node", tool("dependency-cruiser/bin/dependency-cruiser.mjs")?, "--config", config.clone(), "--output-type", "json"]
+    argv.append_cloned(roots)
+    let done = live.scan.run(".", argv)?
+    let unreadable = live.scan.Refusal { reason: "dependency-cruiser: ${done.err}${done.out[0..std.num.min(done.out.len(), 400)]}" }
+    let found: Vec<live.scan.Finding> = []
+    try {
+        let summary = std.json.Cursor.new(done.out).field("summary")?
+        if summary.field("totalCruised")?.as_u64()? == 0 { fail unreadable }
+        let rows = summary.field("violations")?
+        while rows.next_elem()? is .Some(row) {
+            let to = row.field("to")?.as_str()?
+            let rule = row.field("rule")?.field("name")?.as_str()?
+            found.push(live.scan.Finding { path: row.field("from")?.as_str()?, rule, fix: "imports $to. ${hint(live.scan.read(config)?, rule)}" })
+        }
+    } catch {
+        std.json.Bad { .. } => fail unreadable,
+        _ => ?,
+    }
+    found
+}
+
+priv fn hint(config: str, rule: str) -> str {
+    let general = "Import a folder only through its index.ts edge."
+    let doc = std.json.Value.parse(config) ?? return general
+    let rules = doc.get_view("forbidden") ?? return general
+    for i in 0..rules.len() {
+        let .Some(entry) = rules.at_view(i) else { continue }
+        if entry.get_view("name") is .Some(name) && (name.as_str() ?? "") == rule {
+            if entry.get_view("comment") is .Some(text) { return text.as_str() ?? general }
+        }
+    }
+    general
+}
+
+priv fn leaks(node: std.json.Value) -> bool {
+    if node is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == "packagePath" {
+                let path = values[i].as_str() ?? ""
+                if path == "sqlite.d.ts" || path == "fs.d.ts" || path == "fs/promises.d.ts" {
+                    if node.get_view("packageName") is .Some(name) && name.as_str() == .Some("@types/node") { return true }
+                }
+            }
+            if keys[i] != "parameters" && leaks(values[i]) { return true }
+        }
+    } else if node is .List { items: children } {
+        for i in 0..children.len() {
+            if leaks(children[i]) { return true }
+        }
+    }
+    false
+}
+
+priv fn handles(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    let edges = paths.filter { path => path.starts_with("src/client/") && path.ends_with("/index.ts") && path.split("/").len() == 4 }
+    let found: Vec<live.scan.Finding> = []
+    if edges.is_empty() { return found }
+    let scratch = std.r#test.TempDir.with_prefix("dunst-api-")?
+    defer { scratch.close_quiet() }
+    let entry = tool("typedoc/bin/typedoc")?
+    let plugin = tool("typedoc-plugin-missing-exports/index.js")?
+    let pool: Vec<std.sys.Command> = []
+    for i in 0..edges.len() {
+        let cmd = std.sys.argv_command(["node", entry.clone(), "--plugin", plugin.clone(), "--json", scratch.join("$i.json")?, "--excludeExternals", "--excludePrivate", "--excludeProtected", "--skipErrorChecking", "--disableSources", edges[i].clone()])
+        cmd.stdout = .Capture
+        cmd.timeout_ns = 120_000_000_000
+        pool.push(cmd)
+        if pool.len() == 4 || i + 1 == edges.len() {
+            for done in execution.Runner.batch(pool)? {
+                if done.status != .Code(0) { fail live.scan.Refusal { reason: "typedoc: ${std.text.from_utf8_lossy(done.stderr)}${std.text.from_utf8_lossy(done.stdout)}" } }
+            }
+            pool.clear()
+        }
+    }
+    for i in 0..edges.len() {
+        let api = std.json.Value.parse(live.scan.read(scratch.join("$i.json")?)?) ?? fail live.scan.Refusal { reason: "typedoc: unreadable output. Run dunst prepare" }
+        let .Some(exports) = api.get_view("children") else { continue }
+        for j in 0..exports.len() {
+            let .Some(member) = exports.at_view(j) else { continue }
+            if !leaks(member) { continue }
+            let name = if member.get_view("name") is .Some(value) { value.as_str() ?? "" } else { "" }
+            found.push(live.scan.Finding { path: edges[i].clone(), rule: "ownership(no-store-handle)", fix: "$name exposes a storage handle. Export an operation from ${edges[i]} instead." })
+        }
+    }
+    found
+}

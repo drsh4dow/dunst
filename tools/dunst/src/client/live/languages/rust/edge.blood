@@ -1,0 +1,48 @@
+namespace live.languages.rust
+
+priv const REGISTRY: str = "src/features/mod.rs"
+
+pub fn prepare(offline: bool) needs { execution.Process } fails { live.scan.Refusal } {
+    let version = live.scan.ok(".", ["ast-grep", "--version"])?.trim()
+    if version != "ast-grep 0.51.3" { fail live.scan.Refusal { reason: "found $version. Run cargo install ast-grep --version 0.51.3 --locked" } }
+    let argv: Vec<str> = ["cargo", "fetch", "--locked"]
+    if offline { argv.push("--offline") }
+    let _ = live.scan.ok(".", argv)?
+}
+
+pub fn registry(paths: Vec<str>, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs } fails { live.scan.Refusal, std.sys.IoError } {
+    let names: Set<str> = Set.new()
+    let found: Vec<live.scan.Finding> = []
+    for path in paths {
+        let parts = path.split("/")
+        if parts.len() < 4 || !path.starts_with("src/features/") { continue }
+        let name = parts[2]
+        if !names.insert(name.clone()) { continue }
+        for i in 0..name.len() {
+            let c = name.byte(i)
+            if c == '_' || c >= 'a' && c <= 'z' || i > 0 && c >= '0' && c <= '9' { continue }
+            found.push(live.scan.Finding { path: "src/features/$name", rule: "registry", fix: "use a snake_case Rust name." })
+            break
+        }
+        if !paths.contains("src/features/$name/mod.rs") {
+            found.push(live.scan.Finding { path: "src/features/$name", rule: "registry", fix: "add its edge file mod.rs." })
+        }
+    }
+    if !found.is_empty() { return found }
+    let sorted: Vec<str> = []
+    for name in names.items_view() { sorted.push(name.clone()) }
+    sorted.sort()
+    let expected = std.text.join(sorted.map { name => "pub(crate) mod $name;\n" }, "")
+    if live.scan.optional(REGISTRY)? == expected { return [] }
+    if write {
+        std.sys.Fs.write_atomic(REGISTRY, expected)?
+        return []
+    }
+    [live.scan.Finding { path: REGISTRY, rule: "registry", fix: "$REGISTRY differs from the folders under src/features/. Run dunst lint --fix." }]
+}
+
+pub fn policy(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    let files = paths.filter { path => path.starts_with("src/") && path.ends_with(".rs") }
+    if files.is_empty() { fail live.scan.Refusal { reason: "src holds no Rust files. Restore the sources" } }
+    policy_rows(files)?
+}

@@ -1,0 +1,59 @@
+namespace live.init
+
+priv fn declares_effect(text: str) -> bool {
+    let manifest = std.json.Value.parse(text) ?? return false
+    for field in ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] {
+        if manifest.get_view(field) is .Some(group) {
+            if group.get_view("effect") is .Some(value) && value.is_str() { return true }
+        }
+    }
+    false
+}
+
+priv fn without_manager(text: str) -> str {
+    let manifest = std.json.Value.parse(text) ?? return text.clone()
+    let .Object { keys, values } = manifest else { return text.clone() }
+    let out = std.json.object()
+    for i in 0..keys.len() {
+        if keys[i] != "packageManager" && keys[i] != "engines" { out.push(keys.get(i), values.get(i)) }
+    }
+    out.finish().encode()
+}
+
+priv fn merge(current: std.json.Value, defaults: std.json.Value, skip: std.json.Value) -> std.json.Value {
+    let .Object { keys, values } = current else { return current.clone() }
+    let .Object { keys: names, values: additions } = defaults else { return current.clone() }
+    let out = std.json.object()
+    for i in 0..keys.len() {
+        let key = keys.get(i)
+        let value = values.get(i)
+        out.push(key, if defaults.get_view(key) is .Some(other) { merge(value, other, skip) } else { value })
+    }
+    for i in 0..names.len() {
+        let key = names.get(i)
+        if current.get_view(key) is .Some(_) || skip.get_view(key) is .Some(_) { continue }
+        let value = additions.get(i)
+        out.push(key, if value is .Object { .. } { merge(std.json.object().finish(), value, skip) } else { value })
+    }
+    out.finish()
+}
+
+priv fn merged(local: str, template: str) -> Option<str> {
+    let current = std.json.Value.parse(local) ?? return .None
+    let defaults = std.json.Value.parse(template) ?? return .None
+    let owned: std.json.Value = std.json.object().finish()
+    if current.get_view("dependencies") is .Some(deps) { owned = deps.to_owned() }
+    let result = merge(current, defaults, owned)
+    if result == current { return .Some(local.clone()) }
+    let text = std.json.format_pretty(result.encode()) ?? return .None
+    .Some("$text\n")
+}
+
+test "existing settings win and runtime dependencies stay where they are" {
+    let local = r#"{"scripts":{"test":"vitest"},"dependencies":{"zod":"3"}}"#
+    let kit = r#"{"scripts":{"test":"node --test","check":"all"},"devDependencies":{"zod":"4","oxlint":"1"}}"#
+    let result = std.json.Value.parse(merged(local, kit) ?? "")?
+    let expected = std.json.Value.parse(r#"{"scripts":{"test":"vitest","check":"all"},"dependencies":{"zod":"3"},"devDependencies":{"oxlint":"1"}}"#)?
+    assert result == expected
+    assert merged(result.encode(), kit) == .Some(result.encode())
+}

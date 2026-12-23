@@ -1,0 +1,63 @@
+namespace live.languages.python
+
+priv const REGISTRY: str = "src/app/registry.py"
+priv const FEATURES: str = "src/app/features"
+priv const LAYERS: Vec<str> = ["src/app/features/", "src/app/client/", "src/app/primitives/"]
+
+pub fn prepare(offline: bool) needs { execution.Process } fails { live.scan.Refusal } {
+    let cmd: Vec<str> = ["uv", "sync", "--locked"]
+    if offline { cmd.push("--offline") }
+    let _ = live.scan.ok(".", cmd)?
+}
+
+pub fn registry(paths: Vec<str>, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs } fails { live.scan.Refusal, std.sys.IoError } {
+    let names: Vec<str> = []
+    for path in paths {
+        let parts = path.split("/")
+        if parts.len() == 5 && path.starts_with("$FEATURES/") && parts[4] == "_command.py" { names.push(parts[3].clone()) }
+    }
+    names.sort()
+    let line = "from app.features import ${std.text.join(names, ", ")}"
+    let imports = if names.is_empty() { "" } else if line.len() <= 88 { "$line\n\n" } else {
+        "from app.features import (\n${std.text.join(names.map { name => "    $name,\n" }, "")})\n\n"
+    }
+    let entries = names.map { name => "$name.command" }
+    let row = "COMMANDS = (${std.text.join(entries, ", ")}${if names.len() == 1 { "," } else { "" }})"
+    let commands = if row.len() <= 88 { row } else { "COMMANDS = (\n${std.text.join(entries.map { entry => "    $entry,\n" }, "")})" }
+    let expected = "$imports$commands\n"
+    if live.scan.optional(REGISTRY)? == expected { return [] }
+    if write {
+        std.sys.Fs.write_atomic(REGISTRY, expected)?
+        return []
+    }
+    [live.scan.Finding { path: REGISTRY, rule: "registry", fix: "differs from the reserved files $FEATURES/*/_command.py. Run dunst lint --fix." }]
+}
+
+pub fn check(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let found = ceiling()?
+    for path in paths {
+        for layer in LAYERS {
+            let .Ok(inner) = try path.strip_prefix(layer) else { continue }
+            let parts = inner.split("/")
+            for i in 1..parts.len() {
+                if parts[i].starts_with("_") || i + 1 == parts.len() && !parts[i].ends_with(".py") { continue }
+                found.push(live.scan.Finding { path: path.clone(), rule: "naming", fix: "${parts[i]} is importable past its edge file. Rename it with a leading underscore." })
+                break
+            }
+        }
+    }
+    found
+}
+
+priv fn ceiling() -> Vec<live.scan.Finding> needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let lines = live.scan.read("pyproject.toml")?.lines()
+    let found: Vec<live.scan.Finding> = []
+    for required in ["select = [\"ALL\"]", "typeCheckingMode = \"all\"", "testpaths = [\"tests\"]", "[tool.ruff.lint.flake8-tidy-imports.banned-api]"] {
+        if !lines.contains(required) {
+            found.push(live.scan.Finding { path: "pyproject.toml", rule: "ceiling", fix: "the Python checks were narrowed. Restore $required." })
+        }
+    }
+    found
+}
+
+pub fn policy() -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } { policy_rows()? }

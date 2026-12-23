@@ -1,0 +1,91 @@
+namespace live.init
+
+priv const LANGUAGES: str = "Choose one: dunst init --language typescript, python, rust or blood.\nBlood is the proposal for a new project on Linux x86-64 that can use a pre-alpha language."
+
+priv fn existing(root: str, path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, live.scan.Refusal } {
+    let target = root.clone()
+    for part in path.split("/") {
+        target.push("/$part")
+        if !(std.sys.Fs.exists(target)? || (try std.sys.Fs.lstat(target)) is .Ok(_)) { return false }
+        let kind = std.sys.Fs.lstat(target)?.kind
+        if target == "$root/$path" && kind == .File { return true }
+        if kind != .Dir || target == "$root/$path" {
+            fail live.scan.Refusal { reason: "$target is a link or special file. Replace it before dunst init" }
+        }
+    }
+    false
+}
+
+priv fn settle(kit: str, language: str, path: str, target: str, text: str) -> (str, Option<str>) needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let local = live.scan.read(target)?
+    if local == text { return ("same $path", .None) }
+    if path == "package.json" || path == "tsconfig.json" {
+        if merged(local, text) is .Some(result) {
+            if result == local { return ("same $path", .None) }
+            return ("merged $path: your existing values win", .Some(result))
+        }
+    }
+    ("kept $path: compare it with $kit/$language/$path", .None)
+}
+
+priv fn apply(chosen: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, execution.Process } fails { std.sys.IoError, live.scan.Refusal } {
+    let root = std.sys.Fs.resolve(".")?
+    if !std.sys.Fs.exists("$root/.git")? { fail live.scan.Refusal { reason: "run dunst init at the root of a Git repository. Start with git init" } }
+    let found = live.languages.kind()
+    if chosen.is_empty() && found == "none" { fail live.scan.Refusal { reason: LANGUAGES } }
+    let language = if chosen.is_empty() { found } else { chosen.clone() }
+    if found != "none" && found != language { fail live.scan.Refusal { reason: "this is a $found project. Run dunst init --language $found, or start $language in its own repository" } }
+    let fresh = found == "none"
+    let kit = templates()?
+    let files = collect(kit, language, fresh)?
+    let paths = files.keys()
+    paths.sort()
+    let plan: Vec<(str, str, Option<str>)> = []
+    for path in paths {
+        let text = files.lookup(path) ?? ""
+        if existing(root, path)? {
+            let (report, change) = settle(kit, language, path, "$root/$path", text)?
+            plan.push((path.clone(), report, change))
+        } else { plan.push((path.clone(), "wrote $path", .Some(text))) }
+    }
+    for (path, report, change) in plan {
+        if change is .Some(text) {
+            std.sys.Fs.make_dir_all(std.path.parent("$root/$path") ?? root.clone())?
+            std.sys.Fs.write_atomic("$root/$path", text)?
+        }
+        std.sys.Stdio.write_out("$report\n")?
+    }
+    let check = match language {
+        "typescript" => "pnpm run check",
+        "python" => "make check",
+        "rust" => "cargo xtask check",
+        _ => "blood check, blood lint, blood test and dunst lint",
+    }
+    let fill = if fresh { "" } else { "replace every <fill-...>, " }
+    std.sys.Stdio.write_out("next: ${fill}commit, dunst prepare, then $check\n")?
+}
+
+priv fn complain(reason: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("dunst: $reason")
+    1
+}
+
+pub fn run(language: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, execution.Process } {
+    try {
+        apply(language)?
+        0
+    } catch {
+        live.scan.Refusal { reason } => complain(reason),
+        std.sys.IoError { kind, path } => complain("$path: ${kind.message()}"),
+    }
+}
+
+pub fn prepare(offline: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, execution.Process } {
+    try {
+        live.languages.prepare(live.languages.kind(), offline)?
+        0
+    } catch {
+        live.scan.Refusal { reason } => complain(reason),
+        std.sys.IoError { kind, path } => complain("$path: ${kind.message()}"),
+    }
+}

@@ -21,7 +21,6 @@ priv struct Argument {
 @derive(std.Json)
 priv struct Application {
     name: str,
-    proofs: str,
     contract: str,
     live: Vec<str>,
     adapters: Vec<str> = [],
@@ -83,7 +82,7 @@ priv fn routes(root: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Re
     keys
 }
 
-priv fn registry(root: str, files: Vec<str>, app: Application) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
+priv fn generate(root: str, files: Vec<str>, app: Application) -> str needs { std.sys.Fs } fails { Refusal, std.sys.IoError } {
     let contract = app.contract
     if !files.contains("src/client/$contract/package.blood") {
         fail Refusal { reason: "registry: restore the reviewed client contract src/client/$contract/package.blood" }

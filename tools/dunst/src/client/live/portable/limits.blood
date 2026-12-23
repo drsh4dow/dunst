@@ -1,37 +1,25 @@
 namespace live.portable
 
+priv const LIMITS: str = "size-limits.txt"
+priv const MARKDOWN: str = "markdown-paths.txt"
+
 @derive(Copy)
 priv struct Limit {
     cap: u64,
     baseline: bool,
 }
 
-priv fn parse_limits(source: str, path: str) -> Map<str, Limit> fails { Refusal } {
+priv fn parse_limits(source: str) -> Map<str, Limit> fails { live.scan.Refusal } {
     let limits: Map<str, Limit> = Map.new()
     for line in source.lines() {
         let fields = std.text.split_whitespace(line)
         if fields.is_empty() || fields[0].starts_with("#") { continue }
-        let cap = try {
-            std.num.parse_u64(fields.get_cloned(1) ?? "")?
-        } catch {
-            std.Malformed { .. } | std.Overflow { .. } => fail Refusal { message: "$path: invalid limit for ${fields[0]}. Supply a path and a numeric cap." }
-        }
+        let cap = std.num.parse_u64(fields.get_cloned(1) ?? "") ?? fail live.scan.Refusal { reason: "$LIMITS: invalid limit for ${fields[0]}. Supply a path and a numeric cap" }
         limits.insert(fields[0].clone(), Limit { cap, baseline: fields.len() > 2 && fields[2] == "baseline" })
     }
     limits
 }
 
-priv fn remedy(count: u64, default_cap: u64, file: str) -> str {
-    if count > default_cap {
-        "Lower its baseline line in $file to $count."
-    } else {
-        "Delete its baseline line in $file."
-    }
-}
-
-priv fn under(path: str, roots: Vec<str>) -> bool {
-    for root in roots {
-        if root == "." || path == root || path.starts_with("$root/") { return true }
-    }
-    roots.is_empty()
+priv fn remedy(count: u64, default_cap: u64) -> str {
+    if count > default_cap { "Lower its baseline line in $LIMITS to $count." } else { "Delete its baseline line in $LIMITS." }
 }

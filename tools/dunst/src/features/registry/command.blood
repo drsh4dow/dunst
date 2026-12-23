@@ -1,8 +1,0 @@
-namespace features.registry
-
-pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
-    if args.len() > 2 || (args.len() == 2 && args[1] != "--check") {
-        fail operations.Invalid { reason: "usage: dunst registry [--check] or dunst fmt [--check]" }
-    }
-    operations.Tasks.registry(args)
-}

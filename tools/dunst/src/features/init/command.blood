@@ -1,0 +1,10 @@
+namespace features.init
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
+    if args.len() == 1 { return operations.Tasks.init("") }
+    let languages: Vec<str> = ["blood", "python", "rust", "typescript"]
+    if args.len() == 3 && args[1] == "--language" && languages.contains(args[2]) {
+        return operations.Tasks.init(args[2])
+    }
+    fail operations.Invalid { reason: "usage: dunst init [--language blood|typescript|python|rust]" }
+}

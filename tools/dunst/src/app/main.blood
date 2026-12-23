@@ -1,9 +1,22 @@
 namespace app
 
 priv const HELP: str = """
-usage: dunst <command> [arguments]
-project: prepare [--offline], gates per kit, registry
-adoption: kit apply, budget, measure, survey, pin
+usage: dunst <command>
+
+  init     set up a project: dunst init --language blood|typescript|python|rust
+  prepare  install this checkout's locked dependencies [--offline]
+  lint     check the architecture rules; --fix regenerates the registry
+
+Your own tools run, test and build the project.
+"""
+
+priv const ADVANCED: str = """
+Migration commands used by the dunstify skill:
+
+  survey   map an existing codebase
+  measure  time its checks and inspect its workspace
+  pin      record and replay its HTTP behavior
+  budget   count old violations and stop new ones: check, record, finish
 """
 
 pub fn main() -> u8 {
@@ -25,10 +38,13 @@ pub fn main() -> u8 {
             }
             args.push(move arg)
         }
-        let name = args.get_cloned(0) ?? "--help"
-        if args.len() <= 1 && (name == "--version" || name == "--help") {
-            let message = if name == "--version" { "dunst 1.0.0\n" } else { "$HELP\n" }
-            std.sys.Stdio.write_out(message) catch { std.sys.IoError { .. } => return 1 }
+        let name = args.get_cloned(0) ?? "help"
+        let text = if args == ["--version"] { "dunst 1.0.0\n" }
+        else if args == ["help", "advanced"] { "${ADVANCED.trim()}\n" }
+        else if args.len() <= 1 && (name == "help" || name == "--help" || name == "-h") { "${HELP.trim()}\n" }
+        else { "" }
+        if !text.is_empty() {
+            std.sys.Stdio.write_out(text) catch { std.sys.IoError { .. } => return 1 }
             return 0
         }
         dispatch(name, args) catch {

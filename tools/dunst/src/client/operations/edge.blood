@@ -5,15 +5,10 @@ pub struct Invalid {
 }
 
 pub service Tasks {
-    fn budget(args: Vec<str>) -> u8;
-    fn evaluation(args: Vec<str>) -> u8;
-    fn kit(args: Vec<str>) -> u8;
-    fn migration(args: Vec<str>) -> u8;
-    fn portable(args: Vec<str>) -> u8;
+    fn init(language: str) -> u8;
+    fn lint(fix: bool) -> u8;
+    fn migrate(args: Vec<str>) -> u8;
     fn prepare(offline: bool) -> u8;
-    fn registry(args: Vec<str>) -> u8;
-    fn suite(args: Vec<str>) -> u8;
-    fn target(args: Vec<str>) -> u8;
 }
 
 pub bundle Commands = { Tasks }

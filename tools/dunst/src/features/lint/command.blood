@@ -1,0 +1,8 @@
+namespace features.lint
+
+pub fn run(args: Vec<str>) -> u8 needs { operations.Tasks } fails { operations.Invalid } {
+    if args.len() > 2 || (args.len() == 2 && args[1] != "--fix") {
+        fail operations.Invalid { reason: "usage: dunst lint [--fix]" }
+    }
+    operations.Tasks.lint(args.len() == 2)
+}

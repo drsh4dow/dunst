@@ -53,7 +53,7 @@ priv struct Report {
 
 priv fn definitions(root: str) -> Vec<Symbol> needs { execution.Process } fails { Refusal, std.sys.IoError } {
     if blood(root, ["--version"])?.trim() != PIN {
-        fail Refusal { reason: "blood toolchain: $root requires $PIN; install the pinned distribution" }
+        fail Refusal { reason: "blood toolchain: $root requires $PIN; install it with bloodup" }
     }
     let _ = blood(root, ["check"])?
     let data = blood(root, ["map", "--all", "--in", "src", "--json"])?

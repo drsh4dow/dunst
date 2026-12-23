@@ -1,0 +1,51 @@
+namespace live.lint
+
+priv fn stopped(rule: str, reason: str) -> Vec<live.scan.Finding> {
+    [live.scan.Finding { path: "", rule: rule.clone(), fix: reason.clone() }]
+}
+
+priv fn unreadable(path: str, kind: std.sys.IoKind) -> Vec<live.scan.Finding> {
+    [live.scan.Finding { path: path.clone(), rule: "files", fix: "${kind.message()}. Restore the file or its permissions." }]
+}
+
+priv fn registry(kind: str, write: bool) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.Process } {
+    live.languages.registry(kind, write) catch {
+        live.scan.Refusal { reason } => stopped("registry", reason),
+        std.sys.IoError { path, kind: cause } => unreadable(path, cause),
+    }
+}
+
+priv fn owned(kind: str, paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } {
+    try { live.budget.excess(live.languages.policy(kind, paths)?)? } catch {
+        live.scan.Refusal { reason } => stopped("policy", reason),
+        std.sys.IoError { path, kind: cause } => unreadable(path, cause),
+    }
+}
+
+priv fn check(kind: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, std.sys.Clock, execution.Process } {
+    let paths = live.scan.visible(".") catch { live.scan.Refusal { reason } => return stopped("git", reason) }
+    let found = live.portable.check(".", paths) catch { live.scan.Refusal { reason } => stopped("limits", reason) }
+    found.append_cloned(registry(kind, false))
+    found.append_cloned(live.languages.structure(kind, paths) catch { live.scan.Refusal { reason } => stopped("structure", reason) })
+    found.append_cloned(owned(kind, paths))
+    if found.any({ f => f.rule == "blood check" }) { return found }
+    let owners: Vec<str> = if kind == "blood" { live.bloodpolicy.owners(".") } else { [] }
+    found.append_cloned(live.discovery.check(kind, paths, owners) catch { live.scan.Refusal { reason } => stopped("suites", reason) })
+    found
+}
+
+pub fn run(fix: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio, execution.Process } {
+    let kind = live.languages.kind()
+    let found: Vec<live.scan.Finding> = if fix { registry(kind, true) } else { [] }
+    if found.is_empty() { found = check(kind) }
+    let lines = found.map { f => f.show() }
+    lines.sort()
+    lines.dedup()
+    for line in lines { std.sys.Stdio.eprintln(line) }
+    if lines.is_empty() {
+        if kind == "none" { std.sys.Stdio.eprintln("dunst lint: no project manifest here. Checked size, width, expiry and Markdown only") }
+        return 0
+    }
+    std.sys.Stdio.eprintln("dunst lint: ${lines.len()} to fix")
+    1
+}

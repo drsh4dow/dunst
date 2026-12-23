@@ -1,0 +1,34 @@
+namespace live.languages.python
+
+priv const COMMENT: str = "Delete this comment. Say it with a name, a type, an assertion, a test or an issue. A decision or a fact from outside the repository goes in the commit body."
+priv const COMMENTS: str = "id: no-comments\nlanguage: Python\nseverity: error\nmessage: comment\nrule:\n  any:\n    - kind: comment\n      not:\n        any:\n          - all: [regex: \"^#!\", nthChild: 1, inside: { kind: module }]\n          - all:\n              - regex: \"^#.*(Copyright|SPDX-License-Identifier)\"\n              - inside: { kind: module }\n              - not: { follows: { not: { kind: comment }, stopBy: end } }\n    - kind: expression_statement\n      has: { any: [kind: string, kind: concatenated_string] }\n"
+priv const CONTRACTS: str = "[importlinter]\nroot_package = app\n\n[importlinter:contract:layers]\nname = Features over client over primitives\ntype = layers\ncontainers = app\nlayers =\n\t(features)\n\t(client)\n\t(primitives)\n\n[importlinter:contract:private-modules]\nname = Inner modules stay inside their parent\ntype = private_modules\n\n[importlinter:contract:root-modules]\nname = Owned folders import no root module\ntype = forbidden\nsource_modules =\n\tapp.features\n\tapp.client\n\tapp.primitives\nforbidden_modules =\n\tapp.registry\n"
+
+priv fn number(text: str) -> u64 { std.num.parse_u64(text) ?? 0 }
+
+priv fn policy_rows() -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
+    let found: Vec<live.scan.Finding> = []
+    let scan = live.scan.run(".", [".venv/bin/ast-grep", "scan", "--inline-rules", COMMENTS, "--report-style", "short", "src", "tests"])?
+    for line in scan.out.lines() {
+        let parts = line.split(":")
+        if parts.len() < 4 || parts[3].trim() != "error[no-comments]" { continue }
+        found.push(live.scan.Finding { path: parts[0].clone(), line: number(parts[1]), rule: "no-comments", fix: COMMENT })
+    }
+    if scan.code != 0 && found.is_empty() { fail live.scan.Refusal { reason: "ast-grep: ${scan.err}${scan.out}" } }
+    let temp = std.r#test.TempDir.with_prefix("dunst-imports-")?
+    defer { temp.close_quiet() }
+    let config = temp.join(".importlinter")?
+    std.sys.write_text(config, CONTRACTS)?
+    let done = live.scan.run(".", [".venv/bin/lint-imports", "--no-cache", "--no-logo", "--config", config])?
+    let before = found.len()
+    for line in done.out.lines() {
+        let parts = std.text.split_whitespace(line)
+        if parts.len() < 5 || parts[0] != "-" || parts[2] != "->" || !parts[4].starts_with("(l.") { continue }
+        let base = "src/${parts[1].replace(".", "/")}"
+        let path = if std.sys.Fs.exists("$base.py")? { "$base.py" } else { "$base/__init__.py" }
+        let row = number(parts[4].replace("(l.", "").replace(")", "").replace(",", ""))
+        found.push(live.scan.Finding { path, line: row, rule: "import:${parts[3]}", fix: "${parts[1]} -> ${parts[3]} crosses a layer or an edge file. Features call client, client calls primitives, each through __init__.py." })
+    }
+    if done.code != 0 && found.len() == before { fail live.scan.Refusal { reason: "lint-imports: ${done.out}${done.err}" } }
+    found
+}

@@ -1,63 +1,16 @@
 namespace live.portable
 
-priv struct Refusal {
-    message: str,
+pub fn check(root: str, paths: Vec<str>) -> Vec<live.scan.Finding>
+needs { std.sys.Fs, execution.Process, std.sys.Clock } fails { live.scan.Refusal } {
+    let limits = parse_limits(live.scan.optional("$root/$LIMITS")?)?
+    let found = width(paths, limits)
+    found.append_cloned(file_size(root, paths, limits)?)
+    found.append_cloned(markdown(paths, live.scan.optional("$root/$MARKDOWN")?))
+    found.append_cloned(settings(root, paths)?)
+    found
 }
 
-pub fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, execution.Process, std.sys.Clock } {
-    try {
-        let findings = check(args)?
-        if findings.is_empty() { return 0 }
-        std.sys.Stdio.write_out(findings)?
-        1
-    } catch {
-        Refusal { message } => {
-            std.sys.Stdio.eprintln(message)
-            2
-        }
-        std.sys.IoError { kind, path } => {
-            std.sys.Stdio.eprintln("${args.get_cloned(0) ?? "portable"}: $kind at $path. Check permissions and retry the scan.")
-            2
-        }
-    }
-}
-
-priv fn input(path: str, usage: str) -> str needs { std.sys.Fs } fails { Refusal } {
-    try {
-        std.sys.Fs.read_regular_bounded(path, 4194304)?.to_str()?
-    } catch {
-        std.sys.IoError { .. } | std.Malformed { .. } => fail Refusal { message: "$path is not a file. $usage Supply a readable UTF-8 file up to 4 MiB." }
-    }
-}
-
-priv fn check(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, execution.Process, std.sys.Clock, std.sys.Stdio } fails { Refusal, std.sys.IoError } {
-    let command = args.get_cloned(0) ?? ""
-    if command == "test:portable" {
-        if args.len() != 1 { fail Refusal { message: "usage: dunst test:portable" } }
-        fixtures()?
-        return ""
-    }
-    if command == "expiry" {
-        let usage = "usage: dunst expiry <file>..."
-        if args.len() < 2 { fail Refusal { message: usage } }
-        return expiry(args.slice(1, args.len()), usage)?
-    }
-    if command == "markdown" {
-        let usage = "usage: dunst markdown <paths file>"
-        if args.len() != 2 { fail Refusal { message: usage } }
-        let source = input(args[1], usage)?
-        if !in_repo()? { fail Refusal { message: "run inside a git repo. $usage" } }
-        return markdown(args[1], source)?
-    }
-    if command == "file-size" {
-        let usage = "usage: dunst file-size <limits file> [<path>...]"
-        if args.len() < 2 { fail Refusal { message: usage } }
-        let limits = parse_limits(input(args[1], usage)?, args[1])?
-        if !in_repo()? { fail Refusal { message: "${std.sys.Fs.resolve(".")?} is outside a git repo. $usage" } }
-        return file_size(args.slice(2, args.len()), limits, args[1])?
-    }
-    let usage = "usage: dunst width <limits file> <source root>..."
-    if args.len() < 3 || args[0] != "width" { fail Refusal { message: usage } }
-    let limits = parse_limits(input(args[1], usage)?, args[1])?
-    width(args.slice(2, args.len()), limits, args[1])?
+pub fn baselines(root: str) -> Vec<str> needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let limits = parse_limits(live.scan.optional("$root/$LIMITS")?)?
+    limits.keys().filter { path => (limits.lookup(path) ?? Limit { cap: 0, baseline: false }).baseline }
 }

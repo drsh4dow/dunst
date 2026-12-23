@@ -1,50 +1,62 @@
 namespace live.discovery
 
-priv fn configured(root: str, raw: str) -> Set<str> fails { std.json.Bad, NotFound } {
-    let doc = std.json.Doc.parse(raw)?
-    let items = doc.root().get("files").get()?
-    let entries = items.elems()
-    let files = Set.new<str>()
-    while entries.next(items) is .Some(item) {
-        let path = relative(root, item.as_str().get()?)
-        if source(path) { let _ = files.insert(move path) }
-    }
-    files
-}
+priv const NARROWED: str = """
+id: narrowed
+language: TypeScript
+rule:
+  any:
+    - pattern: test.only($$$$$$ARGS)
+    - pattern: it.only($$$$$$ARGS)
+    - pattern: test.skip($$$$$$ARGS)
+    - pattern: it.skip($$$$$$ARGS)
+    - pattern: test.todo($$$$$$ARGS)
+    - pattern: it.todo($$$$$$ARGS)
+    - all:
+        - any:
+            - pattern: test($$$$$$ARGS)
+            - pattern: it($$$$$$ARGS)
+        - has:
+            kind: arguments
+            has:
+              kind: object
+              has:
+                kind: pair
+                has:
+                  field: key
+                  regex: ^['"]?(only|skip|todo)['"]?$$
+                not:
+                  has:
+                    field: value
+                    pattern: 'false'
+---
+id: declared
+language: TypeScript
+rule:
+  any:
+    - pattern: test($$$$$$ARGS)
+    - pattern: it($$$$$$ARGS)
+"""
 
-priv fn typescript(root: str, visible: Vec<str>, alchemy: bool) -> bool needs { std.sys.Fs, execution.Process, std.sys.Stdio } {
-    let files = Set.new<str>()
-    let tests = Set.new<str>()
-    let suites = Set.new<str>()
-    for path in visible {
-        if !source(path) || !(path.ends_with(".ts") || path.ends_with(".tsx")) { continue }
-        if alchemy {
-            if path != "alchemy.run.ts" && !path.starts_with("packages/") && !path.starts_with("test/") { continue }
-        } else if !path.starts_with("src/") { continue }
-        let _ = files.insert(path.clone())
-        if path.ends_with(".test.ts") {
-            let _ = tests.insert(path.clone())
-            let _ = suites.insert(path.split("/")[0].clone())
-            if !content(path).contains("node:test") { return refuse("$path: empty or narrowed Node test file") }
+priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal } {
+    let expected = paths.filter { path => path.ends_with(".test.ts") || path.ends_with(".test.tsx") }
+    if expected.is_empty() { return Suite { tests: Set.new(), findings: [missing("package.json", "no *.test.ts file. Add a test through a public edge.")] } }
+    let argv: Vec<str> = [live.languages.typescript.tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--inline-rules", NARROWED, "--json=compact"]
+    argv.append_cloned(expected)
+    let declared = Set.new<str>()
+    let findings: Vec<live.scan.Finding> = []
+    for hit in live.languages.typescript.matches(argv)? {
+        if hit.rule == "declared" { let _ = declared.insert(hit.path.clone()) } else {
+            findings.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "suites", fix: "narrowed Node tests: remove only, skip and todo." })
         }
     }
-    if tests.len() == 0 || (alchemy && (!suites.contains("packages") || !suites.contains("test"))) {
-        return refuse("missing Node test suite")
+    let listed = live.scan.run_with(".", ["node", "--run", "test"], "NODE_OPTIONS", "--test-name-pattern=^dunst-lists-files-only$$ --test-reporter=tap")?
+    if listed.code != 0 { fail live.scan.Refusal { reason: "node --run test cannot list the tests:\n${listed.out}${listed.err}" } }
+    let tests = Set.new<str>()
+    for line in listed.out.lines() {
+        let .Ok(name) = try line.trim().strip_prefix("# Subtest: ") else { continue }
+        if declared.contains(name) { let _ = tests.insert(name) }
     }
-    let config = listing(".", ["node", "node_modules/typescript/bin/tsc", "--showConfig"])
-    if !exact("tsc --showConfig", files, configured(root, config) ?? Set.new<str>()) { return false }
-    let raw = listing(".", ["node", "node_modules/typescript/bin/tsc", "--listFilesOnly"])
-    let compiled = local_files(root, raw, "")
-    if !exact("tsc --listFilesOnly", files, compiled) { return false }
-    let query = node_query()
-    let ast = if alchemy {
-        listing(".", ["node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep", "scan", "--inline-rules", query, "--json=compact", "packages", "test"])
-    } else {
-        let lint = listing(".", ["node_modules/.bin/oxlint", "--debug=files", "src", "--no-ignore"])
-        if !exact("oxlint --debug=files", files, local_files(root, lint, "")) { return false }
-        listing(".", ["node_modules/.bin/ast-grep", "scan", "--inline-rules", query, "--json=compact", "src"])
-    }
-    let rules = field_names(ast, "ruleId") ?? return refuse("invalid Node test discovery")
-    if rules.contains("narrowed") { return refuse("narrowed Node tests: remove only, skip and todo from *.test.ts") }
-    exact("Node test declarations", tests, field_names(ast, "file") ?? Set.new<str>())
+    let suite = compare(expected, move tests)
+    findings.append_cloned(suite.findings)
+    Suite { tests: suite.tests, findings }
 }
