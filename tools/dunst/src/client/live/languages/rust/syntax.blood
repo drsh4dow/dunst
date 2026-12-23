@@ -64,7 +64,7 @@ priv fn policy_rows(files: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.F
             attribute(mut found, node, owners.contains(file), local.contains("$file:${node.start}"))
         } else if node.kind == "mod_item > visibility_modifier" {
             if in_layer(file) && !top_edge(file) {
-                report(mut found, node, "inner-modules-stay-private", "Declare an inner module with plain `mod` and re-export what callers need from its mod.rs, the edge file.")
+                report(mut found, node, "inner-modules-stay-private", "Declare the inner module with plain `mod`. What operation does the caller need? Expose it through mod.rs. Keep the decision and write together. Don't re-export private storage.")
             }
         } else if node.kind == "use_declaration" || node.kind == "scoped_identifier" || node.kind == "scoped_type_identifier" {
             if node.end > (paths.lookup(file) ?? 0) {

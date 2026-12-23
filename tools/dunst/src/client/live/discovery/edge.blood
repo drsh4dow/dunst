@@ -24,7 +24,7 @@ needs { execution.Process, std.sys.Fs } fails { live.scan.Refusal } {
         if name.is_empty() || name.starts_with("#") { continue }
         names.push(name.clone())
         if !suite.tests.contains(name) {
-            found.push(live.scan.Finding { path: REQUIRED, line: i + 1, rule: "suites", fix: "$name does not run. Restore the test, or remove its line with approval." })
+            found.push(live.scan.Finding { path: REQUIRED, line: i + 1, rule: "suites", fact: "$name does not run.", fix: "Restore the test, or remove its line with approval." })
         }
     }
     if names.is_empty() {

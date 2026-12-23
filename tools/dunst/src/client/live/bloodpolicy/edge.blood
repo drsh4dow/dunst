@@ -6,7 +6,9 @@ priv fn finding(reason: str) -> live.scan.Finding {
     let place = site.split(":")
     if parts.len() == 2 && place[0].ends_with(".blood") {
         let line = std.num.parse_u64(place.get_cloned(1) ?? "") ?? 0
-        return live.scan.Finding { path: place[0].clone(), line, rule: parts[0].clone(), fix: parts[1][std.num.min(site.len() + 1, parts[1].len())..parts[1].len()].clone() }
+        let detail = parts[1][std.num.min(site.len() + 1, parts[1].len())..parts[1].len()].clone().splitn("; ", 2)
+        let fact = if detail.len() == 2 { "${detail[0]}." } else { "" }
+        return live.scan.Finding { path: place[0].clone(), line, rule: parts[0].clone(), fact, fix: detail[detail.len() - 1].clone() }
     }
     if parts.len() == 2 { return live.scan.Finding { path: "", rule: parts[0].clone(), fix: parts[1].clone() } }
     live.scan.Finding { path: "", rule: "blood", fix: reason.clone() }

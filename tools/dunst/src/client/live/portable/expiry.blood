@@ -32,10 +32,11 @@ priv fn settings(root: str, paths: Vec<str>) -> Vec<live.scan.Finding> needs { s
                 found.push(live.scan.Finding { path: file.clone(), line: i + 1, rule: "placeholder", fix: "Replace <fill-...> with this project's value." })
             }
             let .Some(date) = until_date(line) else { continue }
-            let fix = if date < today { "expired on $date. Fix the cause and delete the exception, or renew it with approval." }
-            else if date > latest { "runs until $date. An exception lasts at most 90 days, so use $latest or earlier." }
-            else { "" }
-            if !fix.is_empty() { found.push(live.scan.Finding { path: file.clone(), line: i + 1, rule: "expiry", fix }) }
+            if date >= today && date <= latest { continue }
+            let fact = if date < today { "expired on $date." } else { "runs until $date." }
+            let fix = if date < today { "Fix the cause and delete the exception, or renew it with approval." }
+            else { "An exception lasts at most 90 days, so use $latest or earlier." }
+            found.push(live.scan.Finding { path: file.clone(), line: i + 1, rule: "expiry", fact, fix })
         }
     }
     found

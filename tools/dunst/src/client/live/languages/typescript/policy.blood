@@ -112,7 +112,7 @@ priv fn boundaries(files: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs
         while rows.next_elem()? is .Some(row) {
             let to = row.field("to")?.as_str()?
             let rule = row.field("rule")?.field("name")?.as_str()?
-            found.push(live.scan.Finding { path: row.field("from")?.as_str()?, rule, fix: "imports $to. ${hint(live.scan.read(config)?, rule)}" })
+            found.push(live.scan.Finding { path: row.field("from")?.as_str()?, rule, fact: "imports $to.", fix: hint(live.scan.read(config)?, rule) })
         }
     } catch {
         std.json.Bad { .. } => fail unreadable,
@@ -122,6 +122,7 @@ priv fn boundaries(files: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs
 }
 
 priv fn hint(config: str, rule: str) -> str {
+    if rule == "edge-file" { return "What operation does the caller need? Expose it through index.ts. Keep the decision and write together. Don't re-export private storage." }
     let general = "Import a folder only through its index.ts edge."
     let doc = std.json.Value.parse(config) ?? return general
     let rules = doc.get_view("forbidden") ?? return general
@@ -181,7 +182,7 @@ priv fn handles(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, s
             let .Some(member) = exports.at_view(j) else { continue }
             if !leaks(member) { continue }
             let name = if member.get_view("name") is .Some(value) { value.as_str() ?? "" } else { "" }
-            found.push(live.scan.Finding { path: edges[i].clone(), rule: "ownership(no-store-handle)", fix: "$name exposes a storage handle. Export an operation from ${edges[i]} instead." })
+            found.push(live.scan.Finding { path: edges[i].clone(), rule: "ownership(no-store-handle)", fact: "$name exposes a storage handle.", fix: "What operation does the caller need? Export it from index.ts. Keep the decision and write together behind that operation. Don't re-export private storage." })
         }
     }
     found
