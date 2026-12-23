@@ -36,8 +36,28 @@ priv fn fill(mut files: Map<str, str>, source: str) needs { std.sys.Fs, std.sys.
     }
 }
 
+priv const CHECK: str = r#"{"scripts":{"check":"dunst lint"}}"#
+
+priv fn adoption(kit: str) -> Map<str, str> needs { std.sys.Fs } fails { live.scan.Refusal, std.sys.IoError } {
+    let files: Map<str, str> = Map.new()
+    let config = live.scan.read("$kit/typescript/.dependency-cruiser.json")?
+    if !std.sys.Fs.exists("tsconfig.json")? {
+        let lines = config.lines().filter { line => !line.trim().starts_with("\"tsConfig\":") }
+        config = "${std.text.join(lines, "\n")}\n"
+    }
+    files.insert(".dependency-cruiser.json", config)
+    for path in ["markdown-paths.txt", "size-limits.txt"] {
+        files.insert(path.clone(), live.scan.read("$kit/typescript/$path")?)
+    }
+    files.insert("package.json", CHECK.clone())
+    files.insert("required-tests.txt", "")
+    if declares_effect(live.scan.read("package.json")?) { files.insert("AGENTS.md", live.scan.read("$kit/effect-agents.md")?) }
+    files
+}
+
 priv fn collect(kit: str, language: str, fresh: bool) -> Map<str, str> needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, live.scan.Refusal } {
     let files: Map<str, str> = Map.new()
+    if language == "typescript" && !fresh { return adoption(kit)? }
     gather(mut files, "$kit/$language", "", 0)?
     if fresh {
         if language != "blood" {
@@ -46,15 +66,11 @@ priv fn collect(kit: str, language: str, fresh: bool) -> Map<str, str> needs { s
         }
         return files
     }
-    let foreign = std.sys.Fs.exists("package-lock.json")? || std.sys.Fs.exists("yarn.lock")? || std.sys.Fs.exists("bun.lock")?
-    let effect = declares_effect(live.scan.optional("package.json")?)
     for path in files.keys() {
-        if path.starts_with("src/") || path.starts_with("tests/") || path == "required-tests.txt" || foreign && path.starts_with("pnpm-") {
+        if path.starts_with("src/") || path.starts_with("tests/") || path == "required-tests.txt" {
             let _ = files.remove(path)
         }
     }
     files.insert("required-tests.txt", "")
-    if foreign && files.lookup("package.json") is .Some(text) { files.insert("package.json", without_manager(text)) }
-    if effect { files.insert("AGENTS.md", "${files.lookup("AGENTS.md") ?? ""}\n${live.scan.read("$kit/effect-agents.md")?}") }
     files
 }
