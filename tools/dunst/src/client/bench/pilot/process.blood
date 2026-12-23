@@ -37,8 +37,7 @@ priv fn clean_env(agent: bool, cwd: str) -> Vec<str> needs { std.sys.Env, std.sy
         env.push("PYTHONDONTWRITEBYTECODE=1")
         env.push("UV_LINK_MODE=copy")
         env.push("UV_OFFLINE=1")
-        let tmp = std.sys.Env.var("TMPDIR") ?? std.path.parent(root) ?? root.clone()
-        env.push("TMPDIR=$tmp")
+        env.push("TMPDIR=${std.sys.temp_dir()}")
         names.push("XDG_CACHE_HOME")
         if std.sys.Env.var("UV_CACHE_DIR") is .Some(cache) {
             env.push("UV_CACHE_DIR=$cache")
