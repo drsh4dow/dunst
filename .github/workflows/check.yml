@@ -11,13 +11,43 @@ permissions:
 
 env:
    BLOOD_NO_VERDICT_CACHE: "1"
+   RAYON_NUM_THREADS: "1"
 
 jobs:
+   native-cli:
+      runs-on: ubuntu-24.04
+      timeout-minutes: 45
+      steps:
+         - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+           with:
+              persist-credentials: false
+         - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
+           with:
+              packages: clang-23 lld-23 libclang-rt-23-dev
+         - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
+           with:
+              version: 0.0.19
+              cache: false
+         - run: blood pkg fetch
+           working-directory: tools/dunst
+         - run: blood check
+           working-directory: tools/dunst
+         - run: blood lint --frozen
+           working-directory: tools/dunst
+         - run: blood test --frozen --show-output
+           working-directory: tools/dunst
+         - run: blood build --release --frozen -o dunst
+           working-directory: tools/dunst
+         - run: ./dunst --version
+           working-directory: tools/dunst
+         - run: tools/dunst/dunst test:audit
+         - run: tools/dunst/dunst audit sources
+
    verify:
       runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]
       timeout-minutes: 120
       steps:
-         - uses: actions/checkout@v5
+         - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
            with:
               persist-credentials: false
          - run: blood pkg fetch --offline

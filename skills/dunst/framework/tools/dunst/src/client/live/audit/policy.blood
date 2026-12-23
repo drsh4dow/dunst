@@ -36,23 +36,63 @@ priv fn nativeCommand(parts: Vec<str>) -> bool {
     }
 }
 
-priv fn action(value: str) -> bool {
-    let parts = value.split("@")
-    if parts.len() != 2 || !commandWord(parts[1]) { return false }
-    oneOf(parts[0], ["actions/checkout", "actions/setup-node", "actions/setup-python", "astral-sh/setup-uv",
-            "actions/upload-artifact", "actions/download-artifact", "actions/cache", "taiki-e/install-action"])
+priv fn action(value: str, lines: Vec<str>, row: u64) -> bool {
+    let expected: Vec<str> = match value {
+        "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09" => ["persist-credentials: false"],
+        "anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34" =>
+        ["packages: clang-23 lld-23 libclang-rt-23-dev"],
+        "anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34" =>
+        ["version: 0.0.19", "cache: false"],
+        "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38" =>
+        ["node-version: 26.15.1", "package-manager-cache: false"],
+        "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115" => ["version: 12.30.1"],
+        _ => return false,
+    }
+    let step = lines[row - 1]
+    if !step.trim_start().starts_with("- uses:") { return false }
+    let indent = step.len() - step.trim_start().len()
+    let inputs: Vec<str> = []
+    for i in row..lines.len() {
+        let text = lines[i].trim()
+        if text.is_empty() || text.starts_with("#") { continue }
+        if lines[i].len() - lines[i].trim_start().len() <= indent { break }
+        inputs.push(text)
+    }
+    !inputs.is_empty() && inputs[0] == "with:" && inputs.slice(1, inputs.len()) == expected
+}
+
+priv fn requiredSteps(path: str) -> Vec<str> {
+    let hosted = "runs-on: ubuntu-24.04"
+    let offline = "runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]"
+    let proofs = "blood test --frozen --show-output"
+    let release = "blood build --release --frozen -o dunst"
+    match path {
+        ".github/workflows/check.yml" => [
+            hosted, "blood pkg fetch", "blood check", "blood lint --frozen", proofs, release.clone(), "./dunst --version",
+            "tools/dunst/dunst test:audit", "tools/dunst/dunst audit sources",
+            offline, "blood pkg fetch --offline", "blood check", "blood lint --frozen", "blood test --frozen",
+            release, "./dunst --version", "tools/dunst/dunst prepare --offline", "tools/dunst/dunst verify-workspace",
+            "tools/dunst/dunst check:cold",
+        ],
+        ".github/workflows/kit-conformance.yml" => [
+            hosted, "blood pkg fetch", "blood check", "blood lint --frozen", proofs, "blood build app.main --release --frozen -o shop",
+            offline, "blood pkg fetch --offline", "blood check", "blood lint --frozen", "blood test --frozen",
+            release, "./dunst --version", "tools/dunst/dunst prepare --offline", "tools/dunst/dunst test:kits", "tools/dunst/dunst test:cache",
+        ],
+        ".github/workflows/alchemy.yml" => [
+            hosted, "blood pkg fetch", "blood check", "blood lint --frozen", "blood test --frozen",
+            release, "./dunst --version", "tools/dunst/dunst test:performance",
+        ],
+        _ => [],
+    }
 }
 
 priv fn workflow(path: str, raw: str) fails { Refusal } {
-    let required = match path {
-        ".github/workflows/check.yml" => "check:cold",
-        ".github/workflows/kit-conformance.yml" => "test:kits",
-        ".github/workflows/alchemy.yml" => "test:performance",
-        _ => "",
-    }
-    let runs: u64 = 0
+    let required = requiredSteps(path)
+    let runs: Vec<str> = []
     let row: u64 = 0
-    for line in raw.lines() {
+    let lines = raw.lines()
+    for line in lines {
         row += 1
         let text = line.trim()
         if text.is_empty() || text.starts_with("#") { continue }
@@ -73,15 +113,18 @@ priv fn workflow(path: str, raw: str) fails { Refusal } {
                 if !nativeCommand(parts) {
                     fail Refusal { detail: "$path:$row: run only the compiled dunst or pinned Blood directly" }
                 }
-                if required.is_empty() || (parts.len() == 2 && parts[1] == required) { runs += 1 }
+                runs.push(value)
             },
-            "uses" => if !action(value) { fail Refusal { detail: "$path:$row: unreviewed workflow action" } },
+            "runs-on" => if !required.is_empty() { runs.push(pair) },
+            "uses" => if !action(value, lines, row) { fail Refusal { detail: "$path:$row: unreviewed workflow action or inputs" } },
             "shell" | "script" | "continue-on-error" | "if" | "BASH_ENV" | "ENV" | "NODE_OPTIONS" | "PYTHONPATH" |
             "SHELLOPTS" | "LD_PRELOAD" => fail Refusal { detail: "$path:$row: executable or conditional workflow configuration" },
             _ => (),
         }
     }
-    if runs == 0 { fail Refusal { detail: "$path: missing native workflow step $required" } }
+    if runs.is_empty() || (!required.is_empty() && runs != required) {
+        fail Refusal { detail: "$path: restore the reviewed runners and exact native commands in order" }
+    }
 }
 
 priv fn obsolete(text: str) -> bool {

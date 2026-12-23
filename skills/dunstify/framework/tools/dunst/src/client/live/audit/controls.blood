@@ -27,14 +27,24 @@ priv fn linkedTestControls() fails { Refusal } {
 
 priv fn controls() needs { std.sys.Stdio } fails { Refusal } {
     linkedTestControls()?
-    let path = ".github/workflows/check.yml"
-    let original = "name: check\njobs:\n  check:\n    steps:\n      - uses: actions/checkout@v5\n      - run: dunst check:cold\n"
+    let path = "setup-fixture.yml"
+    let original = "name: check\njobs:\n  check:\n    steps:\n      - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34\n        with:\n          version: 0.0.19\n          cache: false\n      - run: dunst check:cold\n"
     workflow(path, original)?
+    for changed in [original.replace("2d107f137191b2c89b36998034017627a48fbf34", "main"),
+        original.replace("0.0.19", "latest"), original.replace("cache: false", "cache: false\n          repo: other/blood")] {
+        let rejected = try { workflow(path, changed)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "workflow accepted an unpinned setup action or input" } }
+    }
     for command in ["node -e 'process.exit(0)'", "python3 -c 'print(1)'", "dunst gates && true", "|\n          echo policy",
-        "bash -c true", "bun run check", "dunst check || dunst gates", "dunst --version"] {
+        "bash -c true", "bun run check", "dunst check || dunst gates"] {
         let copy = original.replace("dunst check:cold", command)
         let rejected = try { workflow(path, copy)?; false } catch { Refusal { .. } => true }
         if !rejected { fail Refusal { detail: "workflow accepted inline command $command" } }
+    }
+    for (name, command) in [("check", "check:cold"), ("check", "--version"), ("kit-conformance", "test:kits"), ("alchemy", "test:performance")] {
+        let partial = "jobs:\n  verify:\n    steps:\n      - run: tools/dunst/dunst $command\n"
+        let rejected = try { workflow(".github/workflows/$name.yml", partial)?; false } catch { Refusal { .. } => true }
+        if !rejected { fail Refusal { detail: "$name accepted a single command without the rest of the job" } }
     }
     let suite = Suite { command: "dunst", args: ["check:cold"], negative: false }
     let record = "ci-check\t0\tblob\t[\"/bin/dunst\",\"check:cold\"]"
