@@ -32,9 +32,14 @@ jobs:
           blood check
           blood test --frozen
           blood build --release --frozen -o dunst
-          test "v$(./dunst --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
-          ./release/pack.sh "$RUNNER_TEMP/release"
+          blood build bench.main --release --frozen -o dunst-bench
+      - name: Pack
+        env:
+          DUNST_RELEASE_TAG: ${{ github.ref_name }}
+        run: tools/dunst/dunst-bench pack "$RUNNER_TEMP/release"
       - name: Upload
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/* --verify-tag --title "Dunst $GITHUB_REF_NAME"
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Dunst $GITHUB_REF_NAME" \
+            "$RUNNER_TEMP"/release/*.tgz "$RUNNER_TEMP"/release/*.tgz.sha256

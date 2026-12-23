@@ -15,7 +15,7 @@ blood build bench.main --release --frozen -o dunst-bench
 
 Set `BLOOD_NO_VERDICT_CACHE=1` so that the proofs run again. Put `tools/dunst/` on `PATH`.
 
-`dunst` ships to users. `dunst-bench` tests it, stays in this repository, and drives only the public binary.
+`dunst` ships to users. `dunst-bench` packages and tests it. Only this repository needs `dunst-bench`.
 
 ## Check a change
 
@@ -39,4 +39,4 @@ Documentation for agents lives in `skills/`. Do not repeat what a lint message o
 1. Set the version in `tools/dunst/src/client/operations/edge.blood`, `tools/dunst/src/app/package.blood`, `tools/dunst/release/package.json`, the kits and the README.
 2. Push the tag `v<version>`. The `release` workflow builds the binary and uploads the package and its SHA-256.
 
-The download links in the kits work only after the release exists. To try a package before that, run `tools/dunst/release/pack.sh <dir>`.
+The download links in the kits work only after the release exists. To try a package before that, run `tools/dunst/dunst-bench pack ./dist` from the repository root.

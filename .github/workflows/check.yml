@@ -103,7 +103,8 @@ jobs:
           version: 12.30.1
       - name: Check a standalone copy
         run: |
-          tools/dunst/release/pack.sh "$RUNNER_TEMP/release"
+          tools/dunst/dunst-bench pack "$RUNNER_TEMP/release"
+          (cd "$RUNNER_TEMP/release" && sha256sum --check *.tgz.sha256)
           tar -xzf "$RUNNER_TEMP"/release/*.tgz -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/package/bin:$PATH"
           cp -r examples/alchemy "$RUNNER_TEMP/alchemy"

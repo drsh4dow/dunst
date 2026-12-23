@@ -6,21 +6,27 @@ Dunst gives people and coding agents a layout to follow, a working example to co
 
 ## Install
 
-The binary supports Linux x86-64.
+The binary supports Linux x86-64. There is no download until the v1.0.0 release. Until then, [build both binaries](CONTRIBUTING.md#build) and run these commands from the repository root:
 
-```text
-npm install -g https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz
+```sh
+tools/dunst/dunst-bench pack ./dist
+npm install -g ./dist/dunst-1.0.0-linux-x64.tgz
+
+# After v1.0.0, install from the release instead:
+# npm install -g https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz
 ```
 
-`pnpm add -g` works too. Without Node, extract the archive with `tar` and put `package/bin` on `PATH`. To build from source, see [Contributing](CONTRIBUTING.md).
+`pnpm add -g` works too. Without Node, extract the archive with `tar` and put `package/bin` on `PATH`.
 
 ## Use
 
-```text
+Choose `typescript`, `python`, `rust` or `blood`. Until v1.0.0, the TypeScript kit needs one edit before `dunst prepare`. Replace the Dunst URL in `package.json` with `file:/absolute/path/to/dist/dunst-1.0.0-linux-x64.tgz`.
+
+```sh
 git init shop && cd shop
-dunst init --language typescript    copy a kit: typescript, python, rust or blood
-dunst prepare                       install the locked dependencies
-dunst lint                          check the architecture rules
+dunst init --language python
+dunst prepare
+dunst lint
 ```
 
 The kit's `AGENTS.md` lists the project's own commands, such as `pnpm run check`, `make check` or `cargo xtask check`. Each one ends with `dunst lint`. After you add or remove a feature, run `dunst lint --fix` to regenerate the registry.

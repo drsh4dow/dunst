@@ -3,6 +3,7 @@ namespace bench
 priv const HELP: str = """
 usage: dunst-bench <command>, from the repository root
 
+  pack <out>        write the Linux x86-64 tarball and checksum
   kits [language]   install the packed release, run the native check and every rule case
   migration         survey, measure, pin and budget
   pilot, lab        run an experiment
@@ -18,9 +19,16 @@ pub fn main() -> u8 {
             "lab" | "test:lab" => bench.studies.run(args),
             "generic" => bench.pilot.generic(args),
             "notes" => bench.migration.serve(),
-            "kits" | "migration" => {
+            "pack" | "kits" | "migration" => {
                 try {
-                    if name == "kits" { bench.kits.run(args.slice(1, args.len()))? } else { bench.migration.run()? }
+                    match name {
+                        "pack" => {
+                            bench.host.require(args.len() == 2 && !args[1].is_empty(), "usage: dunst-bench pack <out>")?
+                            std.sys.Stdio.write_out(bench.pack.run(args[1])?)?
+                        },
+                        "kits" => bench.kits.run(args.slice(1, args.len()))?,
+                        _ => bench.migration.run()?,
+                    }
                     0
                 } catch {
                     bench.host.Failed { reason } => {
