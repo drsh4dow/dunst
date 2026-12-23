@@ -1,0 +1,40 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  BLOOD_NO_VERDICT_CACHE: "1"
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
+        with:
+          packages: clang-23 lld-23 libclang-rt-23-dev
+      - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
+        with:
+          version: 0.0.19
+          cache: false
+      - name: Build
+        working-directory: tools/dunst
+        run: |
+          blood pkg fetch
+          blood check
+          blood test --frozen
+          blood build --release --frozen -o dunst
+          test "v$(./dunst --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
+          ./release/pack.sh "$RUNNER_TEMP/release"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/release/* --verify-tag --title "Dunst $GITHUB_REF_NAME"

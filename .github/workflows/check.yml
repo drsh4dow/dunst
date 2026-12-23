@@ -1,69 +1,187 @@
 name: check
 
 on:
-   pull_request:
-   push:
-      branches: [main]
-   workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-   contents: read
+  contents: read
 
 env:
-   BLOOD_NO_VERDICT_CACHE: "1"
-   RAYON_NUM_THREADS: "1"
+  BLOOD_NO_VERDICT_CACHE: "1"
+  RAYON_NUM_THREADS: "2"
 
 jobs:
-   native-cli:
-      runs-on: ubuntu-24.04
-      timeout-minutes: 45
-      steps:
-         - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-           with:
-              persist-credentials: false
-         - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
-           with:
-              packages: clang-23 lld-23 libclang-rt-23-dev
-         - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
-           with:
-              version: 0.0.19
-              cache: false
-         - run: blood pkg fetch
-           working-directory: tools/dunst
-         - run: blood check
-           working-directory: tools/dunst
-         - run: blood lint --frozen
-           working-directory: tools/dunst
-         - run: blood test --frozen --show-output
-           working-directory: tools/dunst
-         - run: blood build --release --frozen -o dunst
-           working-directory: tools/dunst
-         - run: ./dunst --version
-           working-directory: tools/dunst
-         - run: ./dunst blood-gates
-           working-directory: tools/dunst
-         - run: tools/dunst/dunst test:audit
-         - run: tools/dunst/dunst audit sources
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
+        with:
+          packages: clang-23 lld-23 libclang-rt-23-dev
+      - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
+        with:
+          version: 0.0.19
+          cache: false
+      - name: Check and build
+        working-directory: tools/dunst
+        run: |
+          blood pkg fetch
+          blood check
+          blood lint --frozen
+          blood test --frozen
+          blood build --release --frozen -o dunst
+          blood build bench.main --release --frozen -o dunst-bench
+      - name: Lint this repository
+        run: |
+          tools/dunst/dunst lint
+          (cd tools/dunst && ./dunst lint)
+          (cd templates/blood && ../../tools/dunst/dunst lint)
+      - name: Check the Blood kit
+        run: tools/dunst/dunst-bench kits blood
+      - run: tar -cf "$RUNNER_TEMP/binaries.tar" tools/dunst/dunst tools/dunst/dunst-bench
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: binaries
+          path: ${{ runner.temp }}/binaries.tar
 
-   verify:
-      runs-on: [self-hosted, Linux, X64, ephemeral, blood-0.0.19]
-      timeout-minutes: 120
-      steps:
-         - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-           with:
-              persist-credentials: false
-         - run: blood pkg fetch --offline
-           working-directory: tools/dunst
-         - run: blood check
-           working-directory: tools/dunst
-         - run: blood lint --frozen
-           working-directory: tools/dunst
-         - run: blood test --frozen
-           working-directory: tools/dunst
-         - run: blood build --release --frozen -o dunst
-           working-directory: tools/dunst
-         - run: ./dunst --version
-           working-directory: tools/dunst
-         - run: tools/dunst/dunst prepare --offline
-         - run: tools/dunst/dunst verify-workspace
-         - run: tools/dunst/dunst check:cold
+  kits:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [typescript, python, rust]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binaries
+      - run: tar -xf binaries.tar && rm binaries.tar
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12.30.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: 0.13.12
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        if: matrix.language == 'rust'
+        with:
+          tool: ast-grep@0.51.3,cargo-deny@0.20.2,cargo-machete@0.9.2
+      - run: tools/dunst/dunst-bench kits ${{ matrix.language }}
+
+  alchemy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binaries
+      - run: tar -xf binaries.tar && rm binaries.tar
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12.30.1
+      - name: Check a standalone copy
+        run: |
+          tools/dunst/release/pack.sh "$RUNNER_TEMP/release"
+          tar -xzf "$RUNNER_TEMP"/release/*.tgz -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/package/bin:$PATH"
+          cp -r examples/alchemy "$RUNNER_TEMP/alchemy"
+          cd "$RUNNER_TEMP/alchemy"
+          git init -q
+          dunst prepare
+          pnpm run check
+
+  migration:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binaries
+      - run: tar -xf binaries.tar && rm binaries.tar
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Install the analysis tools
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          curl -fsSLo "$RUNNER_TEMP/tree-sitter.gz" https://github.com/tree-sitter/tree-sitter/releases/download/v0.26.9/tree-sitter-linux-x64.gz
+          echo "9ce82137caa65864e7ca8b869fd391cef88c9bd2a01c4371b9c4dd26c2585efb  $RUNNER_TEMP/tree-sitter.gz" | sha256sum -c
+          gunzip -c "$RUNNER_TEMP/tree-sitter.gz" > "$RUNNER_TEMP/bin/tree-sitter"
+          chmod +x "$RUNNER_TEMP/bin/tree-sitter"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          cp -r templates/typescript "$RUNNER_TEMP/analysis"
+          cd "$RUNNER_TEMP/analysis"
+          npm pkg delete devDependencies.dunst
+          npm install --ignore-scripts tree-sitter-typescript@0.23.2 tree-sitter-javascript@0.25.0 tree-sitter-python@0.25.0
+          echo "DUNST_ANALYSIS_TOOLS=$RUNNER_TEMP/analysis" >> "$GITHUB_ENV"
+      - run: tools/dunst/dunst-bench migration
+
+  pilot:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binaries
+      - run: tar -xf binaries.tar && rm binaries.tar
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: 0.13.12
+      - run: tools/dunst/dunst-bench test:pilot --out "$RUNNER_TEMP/pilot"
+
+  lab:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binaries
+      - run: tar -xf binaries.tar && rm binaries.tar
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Allow the study sandbox
+        run: |
+          sudo add-apt-repository -y ppa:deadsnakes/ppa
+          sudo apt-get install -y bubblewrap python3.14
+          sudo ln -sf python3.14 /usr/bin/python3
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: tools/dunst/dunst-bench test:lab
