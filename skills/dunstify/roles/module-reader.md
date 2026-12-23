@@ -1,6 +1,6 @@
 Survey the assigned module. If missing, report it and stop. Get repo path, language and measure JSON path from `facts.md`. Search first; open only hits. No edits, builds, tests or checks.
 
-Use `$DUNST/GLOSSARY.md` and the placement order in `$DUNST/SPECIFICATION.md`. Return these headings in order. Give one line per finding with `path:line`, or `none` and the search used.
+Use `$RULES` and the placement order in `$RULES`. Return these headings in order. Give one line per finding with `path:line`, or `none` and the search used.
 
 1. **Current noun:** feature, client, primitives, etc. Identify parts belonging to other nouns.
 2. **Durable values:** each value outliving the process and the code writing it.

@@ -13,7 +13,7 @@ Prioritize correctness and safety, then simplicity, changeability, agent efficie
 
 ## 1. Trace before editing
 
-Read the project's constraints (`AGENTS.md` and `CODING_STANDARDS.md`, when present) and nearest example. When the repository uses Effect, read its project instructions (such as `AGENTS.md`) for the installed Effect guide and source before writing Effect code.
+Read the project's `AGENTS.md` and the nearest example. If the repository uses Effect, read the installed Effect guide before writing Effect code.
 
 Trace one request from entry to observable effect. Identify the mistake that could pass checks and get copied, and change the design to prevent it.
 
@@ -40,24 +40,17 @@ Validate external input on entry and assert internal invariants. Bound every int
 
 For example, replace two endpoints' stock checks and writes with one atomic `inventory.reserve(item, quantity)`. Race two requests for the last unit: one succeeds, one gets "out of stock" and zero remain.
 
-When a dependency has a local stand-in, test it directly. For a remote service, expose a port once the production and test adapters exist. See [testing](framework/SPECIFICATION.md#testing).
+When a dependency has a local stand-in, test it directly. For a remote service, expose a port once the production and test adapters exist.
 
 ## 4. Verify gates and lint
 
 Block any remaining shortcut with types or a gate that exits non-zero and names the rule, site and fix. For a new, changed or problematic gate, pair the targeted failing fixture (outside scanned paths) with an idiomatic example that must pass.
 
-Review aliases, extra layers, obscure expressions and reordering introduced solely for lint. Choose a clear, compliant fix. When none fits, keep the rule on, report the code and diagnostic, and seek explicit approval for the narrowest [ledger](framework/SPECIFICATION.md#lint-ceiling-and-ledger) change.
+Review aliases, extra layers, obscure expressions and reordering introduced solely for lint. Choose a clear, compliant fix. When none fits, keep the rule on, report the code and diagnostic, and seek explicit approval for the narrowest change to the linter configuration.
 
-In review, show the failing case and where to fix it. After edits, run the repository's checks and name the regression test. Report any blocked check or pending approval.
+In review, show the failing case and where to fix it. After edits, run the repository's own check command and name the regression test. If the project has Dunst installed, that command includes `dunst lint`. After you add or remove a feature, run `dunst lint --fix`. Report any blocked check or pending approval.
 
 ## References
 
-Open each reference when its condition applies:
-
-- Building the bundled CLI on explicit request: [standalone bootstrap](framework/SPECIFICATION.md#bootstrap-a-standalone-bundle).
-- Full layout, allowed imports, bounded-context caps, bans, gates and exceptions: [specification](framework/SPECIFICATION.md).
-- Adding or changing a task or gate: [core and optional gates](framework/SPECIFICATION.md#core-and-optional-gates).
-- Trade-offs when priorities conflict: [philosophy](framework/PHILOSOPHY.md).
-- Dunst architectural terms: [glossary](framework/GLOSSARY.md).
-- Auditing candidate wrappers, merges or wide folders: [shallow signals](framework/adoption/SHALLOW-SIGNALS.md).
-- Checking for duplicated rules across modules: [copy scan](framework/adoption/COPY-SCAN.md).
+- For the layout, allowed imports, size caps, bans, exceptions, test rules or trade-offs, read [rules](rules.md).
+- Before merging modules, splitting a wide folder or looking for copies, read [structural signals](signals.md).

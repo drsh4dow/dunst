@@ -7,7 +7,7 @@ For new [TypeScript](typescript.md) web apps without a specified UI:
 - **Already using [Effect](effect.md):** [Effect UI](#effect-ui) with Effect UI Kit and Tailwind CSS v4.
 - **Otherwise:** [shadcn/ui on UI SDK](#shadcnui-on-ui-sdk) with React and Tailwind CSS v4.
 
-Keep existing apps on their current stack. [Baseline](gates.md#the-baseline) new lint findings before migration.
+Keep existing apps on their current stack. [Baseline](../gates.md#the-baseline) new lint findings before a migration.
 
 ## Effect UI
 
@@ -76,19 +76,19 @@ On Tailwind v3 keep `tailwind-merge`; `cn` requires v4. If switching from `clsx`
 
 ### Lint plugin
 
-`@shadcn/lint` 0.2.5 requires Tailwind v4, Node 20.19+ and Oxlint 1.80+ or ESLint 9.30+. Merge into the declarative lint policy without replacing plugins, rules or overrides. Review narrowings and overrides under the [ledger policy](../SPECIFICATION.md#lint-ceiling-and-ledger):
+`@shadcn/lint` 0.2.5 requires Tailwind v4, Node 20.19+ and Oxlint 1.80+ or ESLint 9.30+. Merge into the declarative lint policy without replacing plugins, rules or overrides. Get approval for each narrowing and override.
 
 Enable `@shadcn/lint` with `no-restyle` allowing `layout`. Set `no-raw-colors`, `no-arbitrary-values`, `no-inline-styles`, `no-unknown-classes`, and `require-static-classes` to error. For the generated UI directory only, propose a scoped override for `no-restyle`, `no-arbitrary-values`, and `require-static-classes`.
 
 - `layout` allows margin and width. Bare `"error"` rejects all caller classes.
-- Match the override to `components.json`'s `ui` alias. Without it, generated `button.tsx` fails `no-arbitrary-values` six times. Get [approval](../SPECIFICATION.md#exceptions-and-suppressions) before adopting it.
+- Match the override to `components.json`'s `ui` alias. Without it, generated `button.tsx` fails `no-arbitrary-values` six times.
 - Test `p-[13px]` outside that directory. Expect a suggestion to use `p-3.25`.
 
 For Vue or Svelte templates use ESLint with `vue-eslint-parser` or `svelte-eslint-parser`. Oxlint reads only scripts.
 
 ## UI properties
 
-[Bombadil](https://github.com/antithesishq/bombadil) tests [optional CI properties](../SPECIFICATION.md#core-and-optional-gates) with random actions. Start with one property per visible durable value. An unfiltered append-only list must never shrink. Compare IDs to detect replacements.
+[Bombadil](https://github.com/antithesishq/bombadil) checks properties of a running page with random actions. Run it as an optional CI job. Start with one property per visible durable value. An unfiltered append-only list must never shrink. Compare IDs to detect replacements.
 
 ### Build
 

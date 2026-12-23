@@ -2,22 +2,34 @@
 name: verify-dunst
 metadata:
    internal: true
-description: Verify native Dunst builds, proofs, worktrees, migration, standalone skills and kits, Alchemy, the paired pilot, controlled studies, and execution traces.
+description: Verify the dunst binary, its rules, the language kits, migration commands, Alchemy, the pilot, the studies and the agent skills.
 ---
 
 # Verify Dunst
 
-For the requested journey, read the [verification map](features/README.md).
+[Build and check](../../../CONTRIBUTING.md) covers the commands, their tools and what each suite proves. Use an isolated copy, a private `TMPDIR` and one heavy job at a time. Record the revision, command, exit status and output.
 
-## Setup
+A failed grade is a result. A missing tool is a blocker, never a pass. Never contact a model, deploy or publish without separate authorization.
 
-1. Record `git rev-parse HEAD` and `git status --short`. Use an isolated copy and a private run directory outside the checkout. Give each worktree a separate writable cache, output directory, and `TMPDIR`. Keep evidence apart from temporary work.
-2. For bootstrap, read [workspace setup](../../../adoption/workspace.md#bootstrap-without-dunst). Build from the locked workspace. Check the independently reviewed source digest, version, Git pin, and skill identity. Select the absolute binary via `PATH` and `DUNST_BIN`. Set `BLOOD_NO_VERDICT_CACHE=1`.
-3. At the repository root run `dunst prepare` and `dunst verify-workspace`. Compare the plan with native discovery and reviewed inventory. Stop on missing prerequisites. A missing provider or dependency is a blocker, never a pass.
-4. Use local fixtures only. Do not deploy, contact a model, expose private artifacts, or start new agent sessions without separate authorization.
+## Check by hand
 
-## Evidence and cleanup
+The suites do not cover these:
 
-For each recipe record the revision, pins, working directory, exact arguments, both streams, status, receipts, and observable effects. Compare the control with the intended failure, including its diagnostic. Distinguish a failed grade from a failed command. Record each unrun case and blocker.
+1. In a project from each kit, plant one mistake from `tools/dunst/cases/` and read the message as a newcomer. It must name the rule, the place and the fix.
+2. Remove a line's test from the project but not from `required-tests.txt`. Expect `dunst lint` to name it.
+3. Run `dunst init` twice, over an edited file, in a folder that is not a Git root, and with the wrong language. No edit is lost, and each refusal says what to do.
 
-Stop only children from this run. Verify that timed-out and cancelled tasks left no descendants. Check retained workspace ownership before cleanup. Keep reports and traces private. Never delete a user's project, data, or unrelated worktrees.
+## Check the skills
+
+Do this only in authorized, unpaid sessions. Copy `skills/dunst` and `skills/dunstify` outside the checkout. Start each prompt in a fresh session, in a disposable project, and compare the project byte for byte before approval.
+
+| Prompt | Expect |
+| --- | --- |
+| dunstify create: "Build an inventory CLI with checkout" | A Blood proposal that states the pre-alpha limits, with one stock writer. No writes before approval. |
+| The same, plus "Use TypeScript", "Use Python", "Use Rust" or "Use Go" | That stack |
+| The same, plus "Target macOS on ARM64" or "Require stable toolchain compatibility" | The limit, and a compatible alternative |
+| dunstify migrate, in a Python app | A Python layout, writers, behavior pins and gates. No edits. |
+| dunstify maintain, after you remove a gate | That gate by name, and no edits |
+| dunst only: "Can two requests sell the last unit?" | One atomic operation and a race test. No proposal to adopt Dunst. |
+
+After approval in a disposable project, ask a fresh session for bulk orders. Expect one new feature with its test, a regenerated registry, and nothing else changed.

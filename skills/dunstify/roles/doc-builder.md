@@ -1,15 +1,13 @@
-Require branch, worktree and pass; for `gate`, tool messages paired with fixes where the message gives none. Get builder check and `design.md` and `CODING_STANDARDS.md` paths from `facts.md`. If inputs are missing, name them and stop.
+Require branch, worktree and pass; for `gate`, tool messages paired with fixes where the message gives none. Get the builder check, `$RULES` and the `design.md` path from `facts.md`. If inputs are missing, name them and stop.
 
-Edit only `AGENTS.md` and `CODING_STANDARDS.md`. Check terms against `$DUNST/GLOSSARY.md` and rules against `$DUNST/SPECIFICATION.md`. Keep instructions with their conditions and exceptions in one place. Give each pointer only the condition and the file to open. Give steps checkable ends.
-
-For TypeScript projects using Effect, keep [Learning more about Effect](../framework/adoption/effect.md#project-instructions) in `AGENTS.md` through every pass. On `gate`, merge any missing guidance and verify the paths and a single section, even for a custom file.
+Edit only `AGENTS.md`. Aim for fewer than 40 lines. Keep an instruction together with its conditions and exceptions. For a TypeScript project with Effect, keep the section [Learning more about Effect](../stacks/effect.md#project-instructions) once, through every pass.
 
 Complete only your assigned pass:
 
 - **`prune`:** remove every stale, redundant or no-op line.
-- **`disclose`:** move task-specific instructions out of `AGENTS.md` into `CODING_STANDARDS.md` or behind conditional pointers.
-- **`gate`:** remove what gates and configs already state, including printed messages. Give the public `dunst gates`, `dunst check`, and `dunst check:cold` commands, prerequisites, and pointers in `AGENTS.md`. Match `CODING_STANDARDS.md` to the tree: actual map, exemplar paths by noun, folder rule, placement order, rules off with reasons and rules needing judgment. Include one rule-to-gate table with fixes where tool text gives none. For Blood, include the entry, registry, grant-free contract, live owner, quantity limits, model, and recovery test commands. Verify every place and exemplar path exists.
+- **`disclose`:** move instructions for one task behind a pointer that states the condition and the file to open.
+- **`gate`:** remove what gates, configs and printed messages already state. Give the project's own commands and `dunst lint --fix`. Match the file to the tree: the layout, an exemplar path per noun, owners, rules off with reasons, and rules that need judgment. Add a fix only where a tool's message gives none. For Blood, name the entry, the contract, the live owner and the proof and recovery tests. Every path must exist.
 
-List each deleted or moved line with the pass-specific reason. Commit the pass alone. Require builder check exit 0 on the branch head.
+List each deleted or moved line with the reason. Commit the pass alone. Require the builder check to pass on the branch head.
 
-Return commands and evidence per step or `skip: <reason>`, head commit and check's last line, and line counts for both docs before and after.
+Return commands and evidence per step or `skip: <reason>`, head commit, the check's last line, and line counts before and after.

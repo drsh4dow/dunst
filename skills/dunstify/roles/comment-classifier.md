@@ -1,8 +1,8 @@
 Require assigned module and rows paths, repo path and language (`facts.md`). If inputs are missing, name them and stop. No repo edits, builds, tests or checks.
 
-Inventory every comment using the supported parser per the language guide's `Comment check` and `$DUNST/adoption/gates.md`. Include exemptions skipped by the gate. Write one row per comment: `file | line | first words | category | destination | evidence`.
+Inventory every comment using the supported parser for the language. Include exemptions skipped by the gate. Write one row per comment: `file | line | first words | category | destination | evidence`.
 
-Mark **Survivor** only for `$DUNST/SPECIFICATION.md` (Subtraction) exemptions: top-of-file license header, line-1 `#!`, language-required reference such as `/// <reference`, or linter config comment. Doc comments aren't exempt.
+Mark **Survivor** only for the exemptions in `$RULES`: top-of-file license header, line-1 `#!`, language-required reference such as `/// <reference`, or linter config comment. Doc comments aren't exempt.
 
 Read nearby code; trace symbols, calls and history as needed. For comments giving both meaning and behavior, judge the behavioral claim. Take the first proven match:
 

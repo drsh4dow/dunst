@@ -1,6 +1,6 @@
 # Migrate
 
-Keep the existing language, runtime, and target tests. Use an isolated copy for the survey. Leave the real project untouched until step 2 approval. Aim for less code and faster tests without dropping coverage. Finish with all required gates on without baselines, every module mapped and both `AGENTS.md` and `CODING_STANDARDS.md` rewritten.
+Keep the existing language, runtime, and target tests. Use an isolated copy for the survey. Leave the real project untouched until step 2 approval. Aim for less code and faster tests without dropping coverage. Finish with every gate on, no baseline, every module mapped and `AGENTS.md` rewritten. Keep the package manager, and keep Turbo if the project has it.
 
 ## 1. Survey
 
@@ -13,15 +13,15 @@ Record in `facts.md`: repo path, language, source and test roots, JSON and timin
 Queue only work missing from the saved inventory and accepted reports:
 
 - Per module send its path to one [`module-reader`](roles/module-reader.md), one [`comment-classifier`](roles/comment-classifier.md) and, if tested, one [`test-scorer`](roles/test-scorer.md). Give the latter two `cuts/<module>/comments.tsv` and `cuts/<module>/tests.tsv` respectively in the state folder. Read totals only; save rows for step 4.
-- One [`gate-scout`](roles/gate-scout.md) per uncovered stack-dependent gate, including Dead code. Send gate name and, for Reserved files and Lint ceiling, framework. For non-TypeScript kits also send a Lint ceiling scout the kit path to count each ceiling rule on a repo copy. Scouts run only their gate tool.
+- One [`gate-scout`](roles/gate-scout.md) per uncovered stack-dependent gate, including Dead code. Send gate name and, for Reserved files and Lint ceiling, framework. For non-TypeScript kits also send a Lint ceiling scout the kit's folder in the Dunst package to count each ceiling rule on a repo copy. Scouts run only their gate tool.
 
 Require cited module paths, each durable value's writer and a proven tool with per-rule counts or named gap per gate. Verify every map finding by your own search. Track classifiers and scorers through design review. Drain their wave before starting heavy jobs.
 
 ## 2. Get design approval
 
-Draft `design.md` in the state folder from module reports, JSON, gate counts, classifier and scorer totals so far, the language guide's `Source root and edge file` and any `Kit` guidance and ledger. Recommend:
+Draft `design.md` in the state folder from module reports, JSON, gate counts, classifier and scorer totals so far, the language guide and the kit's rules. Recommend:
 
-1. **Layout:** one row per noun used from `$DUNST/GLOSSARY.md` or the repo: `Noun | Place | Holds | Writes | May import | Reserved file | Modules of today`. Map every module, splitting mixed ones by part. Mark cycle breaks. Name the filename replacing each registry or justify keeping it.
+1. **Layout:** one row per noun used from `$RULES` or the repo: `Noun | Place | Holds | Writes | May import | Reserved file | Modules of today`. Map every module, splitting mixed ones by part. Mark cycle breaks. Name the filename replacing each registry or justify keeping it.
 2. **Exemplars:** cleanest instance readers found per repeated noun. Move the **pilot** first: exemplar places, primitives, contract, clients and places they import.
 3. **Bans:** each raw API found and twice-fixed mistake preventable by a ban, with owner and function named in the diagnostic.
 4. **Rules off:** count, actual findings and whether fixing adds lines for each scout or kit proposal. Never baseline a rule whose two counts differ; propose disabling it and cite both counts.
@@ -29,11 +29,11 @@ Draft `design.md` in the state folder from module reports, JSON, gate counts, cl
 6. **Size exceptions:** reason and expiry within 90 days for each oversized file or over-wide folder kept whole.
 7. **Cuts:** compare current and projected source and test lines. Estimate lines removed from non-exempt comments, Dead code, Tautology, Mock echo, Text and Wiring tests, Inner tests once interface tests pin their values, modules excluded from the build and rejected `.md` files.
 8. **Time budget:** current and target check seconds, slow tests or steps moving to CI.
-9. **Gaps:** compiled Blood check or rule to build for each gate lacking a tool.
-10. **Workspace:** map projects, roots, dependencies, native checks, proofs, and separate CI jobs to the [reviewed inventory](framework/adoption/workspace.md). Keep current target pins unless an upgrade is approved.
-11.   **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
+9. **Gaps:** check or rule to build for each gate lacking a tool.
+10. **Checks:** for each project, its native commands with `dunst lint` as the last step, the entries for `required-tests.txt`, and the CI jobs. Keep current pins unless an upgrade is approved.
+11. **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
 
-For web UI include legacy proposals from `$DUNST/adoption/ui.md`. Map each of the five rules in `$DUNST/SPECIFICATION.md` to a row or gate; list misses as gaps.
+For web UI include legacy proposals from `$SKILL/stacks/ui.md`. Map each of the five rules in `$RULES` to a row or gate; list misses as gaps.
 
 Present the whole design and wait for user approval of every item. Update `design.md` and record its path in `facts.md`.
 
@@ -43,14 +43,14 @@ Cut the run branch from trunk. Start builders from its latest tip and fold back 
 
 Move no files. Run one [`baseline-builder`](roles/baseline-builder.md) alone. Send run branch and worktree, build and test commands and each gate scout's tool, version, config path, command and counts file.
 
-Fold its commits and prove workspace coverage with the baseline. Run `dunst verify-workspace`, then compare selected projects and tasks against the approved map. Require the full check to exit 0. Update `facts.md`:
+Fold its commits. Compare the projects, tests and gates the check runs with the approved map. Require the full check to exit 0. Update `facts.md`:
 
-- Base commit, `CODING_STANDARDS.md` path and commands: build, `dunst check`, `dunst gates` (no tests), `dunst budget record` (lower counts only), `dunst budget check`, and `dunst budget finish` (remove baseline only at zero).
+- Base commit and commands: build, **check** (the project's full check), **gates** (`dunst budget check`, then `dunst lint`; no tests), **record** (`dunst budget record`, which only lowers counts) and **finish** (`dunst budget finish`, which removes the baseline at zero).
 - **Builder slots:** refresh capacity with the measured peak parallelism of each builder's tools.
-- **Builder check:** use `dunst dev` during edits. Before handoff run gates, then the module's test command. Gates alone if no module or module-specific command.
+- **Builder check:** gates, then the module's test command. Gates alone if the module has no test command.
 - **Builder rules:** commit work in progress on your branch (worktrees share stashes). Test with empty config home and no paid service; report any run touching a real service. Verify with the builder check only, never the full check.
 
-After the baseline folds, queue one [`gate-builder`](roles/gate-builder.md) for approved UI properties. Send gate name and specification file from `$DUNST/adoption/ui.md` as config.
+After the baseline folds, queue one [`gate-builder`](roles/gate-builder.md) for approved UI properties. Send gate name and specification file from `$SKILL/stacks/ui.md` as config.
 
 ## 4. Cut
 

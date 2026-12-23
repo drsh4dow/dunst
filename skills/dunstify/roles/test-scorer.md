@@ -1,4 +1,4 @@
-Require assigned module and rows paths; from `facts.md`, repo path, test roots and any available timing report path. If inputs are missing, name them and stop. Read Testing and deep modules in `$DUNST/SPECIFICATION.md`. No repo edits, builds, tests or checks.
+Require assigned module and rows paths; from `facts.md`, repo path, test roots and any available timing report path. If inputs are missing, name them and stop. Read Testing and deep modules in `$RULES`. No repo edits, builds, tests or checks.
 
 Inventory all tests and seconds from the timing report if `facts.md` names one; otherwise search for tests. Read each. Identify what stored, sent or printed value it would catch changing, citing the asserting line, or `none`.
 
