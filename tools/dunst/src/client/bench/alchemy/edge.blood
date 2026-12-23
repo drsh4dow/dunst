@@ -1,0 +1,34 @@
+namespace bench.alchemy
+
+pub fn run() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+    let temp = std.r#test.TempDir.with_prefix("dunst-alchemy-")?
+    defer temp.close_quiet()
+    let repo = temp.path()
+    let files = bench.host.ok("examples/alchemy", ["git", "ls-files", "-co", "--exclude-standard", "-z"], [])?
+    for path in files.split("\0") {
+        if !path.is_empty() { bench.host.write("$repo/$path", bench.host.read("examples/alchemy/$path")?)? }
+    }
+    let bin = bench.host.dunst()
+    let env: Vec<str> = ["PATH=${std.path.parent(bin) ?? "."}:${std.sys.Env.var("PATH") ?? ""}"]
+    let _ = bench.host.ok(repo, ["git", "init", "-q"], env)?
+    let _ = bench.host.ok(repo, [bin.clone(), "prepare"], env)?
+    std.sys.Stdio.write_out(bench.host.ok(repo, ["pnpm", "run", "check"], env)?)?
+
+    let stack = "$repo/alchemy.run.ts"
+    bench.host.write(stack, "// leak\nimport { makeShop } from \"./packages/server/Shop.ts\";\n${bench.host.read(stack)?}")?
+    bench.host.write("$repo/packages/web/leak.ts", "export type { Buyer } from \"#server/Buyer.process.ts\";\n")?
+    bench.host.write("$repo/packages/domain/leak.ts", "export { Worker } from \"@alchemy.run/cloudflare\";\n")?
+    bench.host.write("$repo/packages/server/leak.ts", "import \"#web/Reserve.ts\";\n")?
+    let lint = bench.host.run(repo, [bin, "lint"], env)?
+    bench.host.require(lint.code == 1, "expected lint to reject the Alchemy leaks, got ${lint.code}\n${lint.err}")?
+    for expected in [
+        "alchemy.run.ts: stack-through-entry",
+        "alchemy.run.ts:1: no-comments",
+        "packages/web/leak.ts: web-through-api",
+        "packages/domain/leak.ts: pure-domain",
+        "packages/server/leak.ts: server-imports",
+    ] {
+        bench.host.require(lint.err.contains(expected), "missing $expected\n${lint.err}")?
+        std.sys.Stdio.write_out("alchemy\treject\t$expected\n")?
+    }
+}
