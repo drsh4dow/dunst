@@ -41,7 +41,7 @@ jobs:
         run: |
           tools/dunst/dunst lint
           (cd tools/dunst && ./dunst lint)
-          (cd templates/blood && ../../tools/dunst/dunst lint)
+          (cd templates/blood && blood pkg fetch && blood check && ../../tools/dunst/dunst lint)
       - name: Check the Blood kit
         run: tools/dunst/dunst-bench kits blood
       - run: tar -cf "$RUNNER_TEMP/binaries.tar" tools/dunst/dunst tools/dunst/dunst-bench
