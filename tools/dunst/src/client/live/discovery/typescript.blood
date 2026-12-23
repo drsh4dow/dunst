@@ -37,7 +37,39 @@ rule:
     - pattern: it($$$$$$ARGS)
 """
 
-priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal } {
+priv const LIST: str = "const { globSync } = require('node:fs'); console.log(JSON.stringify(globSync(process.argv.slice(1), { exclude: name => name === 'node_modules' })))"
+
+priv fn selection() -> Vec<str> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    let unsupported = live.scan.Refusal { reason: "package.json: unsupported scripts.test. Use node --test with quoted test globs, for example node --test \"src/**/*.test.ts\". Dunst cannot list shell scripts or filtered runs." }
+    let manifest = std.json.Value.parse(live.scan.read("package.json")?) ?? fail unsupported
+    let scripts = manifest.get("scripts") ?? fail unsupported
+    let script = (scripts.get("test") ?? fail unsupported).as_str() ?? fail unsupported
+    if script.contains("\n") || script.contains("\r") { fail unsupported }
+    let words = std.text.split_whitespace(script)
+    if words.len() < 2 || words[0] != "node" || words[1] != "--test" { fail unsupported }
+    let allowed = regex.Matcher.compile(r"^(\./)?[A-Za-z0-9_*.-][A-Za-z0-9_.*/-]*\.test\.ts$", regex.CompileOptions {}) ?? fail unsupported
+    let patterns: Vec<str> = []
+    for i in 2..words.len() {
+        let word = words[i]
+        if word == "--test-forbid-only" { continue }
+        if (std.num.parse_u64(word.strip_prefix("--test-concurrency=") ?? "") ?? 0) > 0 { continue }
+        let path = word.clone()
+        if word.starts_with("\"") || word.starts_with("'") {
+            if word.len() < 2 || !word.ends_with(word[0..1]) { fail unsupported }
+            path = word[1..word.len() - 1].clone()
+        } else if word.contains("*") { fail unsupported }
+        if path.starts_with("-") || path.contains("..") || !regex.is_match(allowed, path) { fail unsupported }
+        patterns.push(path)
+    }
+    if patterns.is_empty() { patterns.push("**/*.test.ts") }
+    let args: Vec<str> = ["node", "-e", LIST, "--"]
+    args.append_cloned(patterns)
+    let listed = live.scan.ok(".", args)?
+    std.json.decode<Vec<str>>(listed) ?? fail live.scan.Refusal { reason: "package.json: Node could not list the test files. Use Node 26." }
+}
+
+priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    let listed = selection()?
     let expected = paths.filter { path => path.ends_with(".test.ts") || path.ends_with(".test.tsx") }
     if expected.is_empty() { return Suite { tests: Set.new(), findings: [missing("package.json", "no *.test.ts file. Add a test through a public edge.")] } }
     let argv: Vec<str> = [live.languages.typescript.tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--inline-rules", NARROWED, "--json=compact"]
@@ -49,12 +81,9 @@ priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, std.sys.Env, ex
             findings.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: "suites", fix: "narrowed Node tests: remove only, skip and todo." })
         }
     }
-    let listed = live.scan.run_with(".", ["node", "--run", "test"], "NODE_OPTIONS", "--test-name-pattern=^dunst-lists-files-only$$ --test-reporter=tap")?
-    if listed.code != 0 { fail live.scan.Refusal { reason: "node --run test cannot list the tests:\n${listed.out}${listed.err}" } }
     let tests = Set.new<str>()
-    for line in listed.out.lines() {
-        let .Ok(name) = try line.trim().strip_prefix("# Subtest: ") else { continue }
-        if declared.contains(name) { let _ = tests.insert(name) }
+    for name in listed {
+        if declared.contains(name) { let _ = tests.insert(name.clone()) }
     }
     let suite = compare(expected, move tests)
     findings.append_cloned(suite.findings)
