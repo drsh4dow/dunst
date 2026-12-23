@@ -39,7 +39,7 @@ pub fn check(root: str) -> Vec<live.scan.Finding> needs { std.sys.Fs, execution.
         for path in scanned {
             found.append_cloned(comments(path, read(root, path)?) catch { Refusal { reason } => [finding("source: $path $reason")], _ => ? })
         }
-        for reason in boundaries(root, files, application(root)?)? { found.push(finding(reason)) }
+        boundaries(root, files, application(root)?, mut found)?
     } catch {
         Refusal { reason } => found.push(finding(reason)),
         std.sys.IoError { path, kind } => found.push(live.scan.Finding { path, rule: "blood workspace", fix: "${kind.message()}. Restore the file or its permissions." }),
