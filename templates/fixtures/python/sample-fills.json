@@ -1,10 +1,6 @@
 {
-	"<fill-interface-test>": "tests/test_tally.py",
 	"<fill-repo-name>": "tallies",
 	"<fill-python-version>": "3.14",
-	"<fill-features>": "`tally`",
-	"<fill-store-owner>": "tallies",
-	"<fill-store-file>": "tallies.txt",
 	"<fill-http-owner>": "src/app/client/http/_get.py",
 	"<fill-http-function>": "app.client.http.get",
 	"<fill-process-owner>": "src/app/client/process/_run.py",

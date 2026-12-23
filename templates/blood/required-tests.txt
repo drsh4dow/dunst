@@ -1,0 +1,7 @@
+features.checkout.checkout forwards the order and preserves the receipt and shortage
+inventory_file.Stock refuses unavailable stock and invalid quantities without a write
+inventory_file.Stock recovers the published count after a lost reply
+inventory_file.inventory conservation
+inventory_file.inventory single sale
+inventory_file.inventory implementation conformance
+inventory_file.inventory double sale mutant

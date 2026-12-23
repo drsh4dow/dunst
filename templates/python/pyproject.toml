@@ -25,7 +25,7 @@ dev = [
 ]
 
 [tool.ruff]
-extend-exclude = ["gate_fixtures"]
+format.exclude = ["src/app/registry.py"]
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -58,7 +58,6 @@ flake8-type-checking.strict = true
 
 [tool.basedpyright]
 typeCheckingMode = "all"
-exclude = ["gate_fixtures"]
 
 [tool.pytest]
 testpaths = ["tests"]

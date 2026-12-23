@@ -4,22 +4,28 @@
 	"imports": {
 		"#src/*": "./src/*"
 	},
-	"workspaces": ["tools/api"],
+	"scripts": {
+		"dev": "node --watch src/index.ts",
+		"test": "node --test \"src/**/*.test.ts\"",
+		"lint": "oxfmt --check && oxlint",
+		"build": "tsc",
+		"check": "node --run lint && node --run build && node --run test && dunst lint"
+	},
 	"devDependencies": {
-		"@ast-grep/cli": "0.51.3",
 		"@cloudflare/oxlint-config": "0.2.0",
+		"@nkzw/eslint-plugin": "3.0.0",
+		"@nkzw/oxlint-config": "4.1.0",
 		"@oxlint/plugins": "1.96.0",
-		"@swc/core": "1.16.22",
 		"@types/node": "26.6.12",
-		"dependency-cruiser": "18.9.0",
+		"dunst": "https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz",
+		"eslint-plugin-no-only-tests": "3.4.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"typescript": "7.0.2"
 	},
 	"engines": {
-		"node": "26.15.1",
-		"npm": "11.21.3"
+		"node": ">=26.15.1"
 	},
-	"packageManager": "npm@11.21.3"
+	"packageManager": "pnpm@12.30.1"
 }
