@@ -120,8 +120,14 @@ priv fn sync_room(original: Workspace, room: Workspace, candidate: Tree) -> Tree
 }
 
 test "the generic arm keeps the location and rule but drops the fix" {
-    assert vague("src/a.py:3: no-comments: Delete this comment. Say it: name it.") == "src/a.py:3: no-comments: Rejected."
-    assert vague("dunst lint: 1 to fix") == "dunst lint: 1 to fix"
+    provide { std.sys.Host, execution.Linux, execution.Supervised } {
+        provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+            std.sys.Env.Test.set("DUNST_BIN", "/bin/sh")
+            let script = "echo 'src/a.py:3: no-comments: Delete this comment. Say it: name it.' >&2\necho 'dunst lint: 1 to fix' >&2\nexit 1"
+            assert generic(["generic", "-c", script]) == 1
+            assert std.sys.Stdio.Capture.stderr_text()? == "src/a.py:3: no-comments: Rejected.\ndunst lint: 1 to fix\n"
+        }
+    }
 }
 
 test "terse diagnostics retain every banned import" {

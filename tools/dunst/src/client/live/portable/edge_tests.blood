@@ -1,11 +1,13 @@
 namespace live.portable
 
 test "expiry includes today and day ninety, rejects neighbors" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Fixed } {
-        std.sys.write_text("./size-limits.txt", "until 1970-01-01\nuntil 1970-04-01\n")?
-        assert settings(".", ["size-limits.txt"])?.is_empty()
-        std.sys.write_text("./size-limits.txt", "until 1969-12-31\nuntil 1970-04-02\n")?
-        let found = settings(".", ["size-limits.txt"])?
-        assert found.len() == 2 && found[0].line == 1 && found[1].line == 2
+    provide { std.sys.MemFs, std.sys.Process.Test, execution.Linux, execution.Supervised, std.sys.Clock.Fixed } {
+        std.sys.write_text("./size-limits.txt", "a 6000 exception until 1970-01-01\nb 6000 exception until 1970-04-01\n")?
+        assert check(".", ["size-limits.txt"])?.is_empty()
+        std.sys.write_text("./size-limits.txt", "a 6000 exception until 1969-12-31\nb 6000 exception until 1970-04-02\n")?
+        let found = check(".", ["size-limits.txt"])?
+        assert found.len() == 2
+        assert found[0].rule == "expiry" && found[0].line == 1
+        assert found[1].rule == "expiry" && found[1].line == 2
     }
 }
