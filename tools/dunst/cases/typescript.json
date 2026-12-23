@@ -17,6 +17,8 @@
 	{"name":"unmapped folder","edits":[{"path":"src/utils/helper.ts","text":"export const helper = 1;\n"},{"path":"src/features/links/note.ts","text":"export * from \"#src/utils/helper.ts\";\n"}],"expect":"folders-by-row"},
 	{"name":"import cycle","edits":[{"path":"src/features/links/one.ts","text":"export * from \"./two.ts\";\n"},{"path":"src/features/links/two.ts","text":"export * from \"./one.ts\";\n"}],"expect":"no-circular"},
 	{"name":"leaked store handle","edits":[{"path":"src/client/links-store/driver.ts","text":"import { DatabaseSync } from \"node:sqlite\";\n\nexport const database = new DatabaseSync(\":memory:\");\n"},{"path":"src/client/links-store/index.ts","append":"export { database as handle } from \"./driver.ts\";\n"}],"expect":"no-store-handle"},
+	{"name":"unsupported selection","edits":[{"path":"package.json","find":"node --test","replace":"node --test --test-only"}],"expect":"unsupported scripts.test"},
+	{"name":"excluded suite","edits":[{"path":"package.json","find":"src/**/*.test.ts","replace":"src/features/**/*.test.ts"}],"expect":"src/links-api.test.ts does not run"},
 	{"name":"removed suite","edits":[{"path":"src/links-api.test.ts","remove":true}],"expect":"src/links-api.test.ts does not run"},
 	{"name":"suite without node:test","edits":[{"path":"src/links-api.test.ts","text":"export {};\n"}],"expect":"src/links-api.test.ts does not run"},
 	{"name":"focused test","edits":[{"path":"src/links-api.test.ts","append":"await test.only(\"one\", () => {});\n"}],"expect":"narrowed Node tests"},

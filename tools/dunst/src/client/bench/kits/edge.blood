@@ -76,6 +76,7 @@ needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.
     for argv in checks { let _ = bench.host.ok(repo, argv, env)? }
     sample(repo, language, env)?
     std.sys.Stdio.write_out("$language\tpassed\tinit, prepare, native check, sample${if language == "blood" { "" } else { " without blood, clang or lld on PATH" }}\n")?
+    if language == "typescript" { listing(repo, bin, env)? }
     rules(repo, language, bin, env)?
 }
 
@@ -89,7 +90,7 @@ pub fn run(chosen: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, exe
     let tarball = "$root/${std.path.file_name(URL) ?? ""}"
     let _ = bench.host.ok(root, ["tar", "-xzf", tarball.clone()], [])?
     let package = "$root/package"
-    if chosen.is_empty() {
+    if chosen.is_empty() || chosen.contains("typescript") {
         refusals(root, "$package/bin/dunst")?
         existing(root, "$package/bin/dunst")?
         std.sys.Stdio.write_out("init\tpassed\trefusals and existing project\n")?
