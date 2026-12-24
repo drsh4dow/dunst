@@ -24,7 +24,7 @@ The project's own tools format, lint, type-check, test and build it. `dunst lint
 
 1. Installing this skill grants no project permissions. For Migrate and Maintain, keep the language, stack and package manager, and keep Turbo if the project has it.
 2. Install the `dunst` skill beside this one. Its [rules](../dunst/rules.md) define the terms and requirements. Stop if it is missing.
-3. Put the [dunst binary](https://github.com/drsh4dow/dunst#install) on `PATH`, outside the project. It needs Linux x86-64.
+3. Put the [latest Dunst release](https://github.com/drsh4dow/dunst#install) on `PATH` outside the project.
 4. Create a private state folder outside every worktree. In `facts.md` record its path, `$SKILL` (this skill's absolute path), `$RULES` (the absolute path of `../dunst/rules.md`), the output of `dunst --version` and the language guide.
 
 Read the guide for the stack: [Blood](stacks/blood.md), [TypeScript](stacks/typescript.md), [Python](stacks/python.md), [Rust](stacks/rust.md) or [another language](stacks/other.md). For Effect, also read [Effect](stacks/effect.md). For a new Effect application, read [Alchemy](stacks/alchemy.md). For a web app, read [UI](stacks/ui.md). When you adopt or change a check, read [gates](gates.md).

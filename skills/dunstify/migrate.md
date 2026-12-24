@@ -30,7 +30,7 @@ Draft `design.md` in the state folder from module reports, JSON, gate counts, cl
 7. **Cuts:** compare current and projected source and test lines. Estimate lines removed from non-exempt comments, Dead code, Tautology, Mock echo, Text and Wiring tests, Inner tests once interface tests pin their values, modules excluded from the build and rejected `.md` files.
 8. **Time budget:** current and target check seconds, slow tests or steps moving to CI.
 9. **Gaps:** check or rule to build for each gate lacking a tool.
-10. **Checks:** for each project, its native commands with `dunst lint` as the last step, the entries for `required-tests.txt`, and the CI jobs. Keep current pins unless an upgrade is approved.
+10. **Checks:** for each project, its native commands with `dunst lint` as the last step, the entries for `required-tests.txt`, and the CI jobs. Use the latest Dunst release in CI. Keep toolchain pins unless an upgrade is approved.
 11. **Landing:** one final PR or one per step based on trunk activity. Name every open PR conflicting with moves.
 
 For web UI include legacy proposals from `$SKILL/stacks/ui.md`. Map each of the five rules in `$RULES` to a row or gate; list misses as gaps.
