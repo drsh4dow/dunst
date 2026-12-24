@@ -25,7 +25,7 @@ If `before.json` exists, run:
 dunst survey resume <repo> <state>
 ```
 
-Require exit zero. On drift, compare the last recorded tip, worktree, Dunst version and survey before changing any records. Recover unfinished folds or reconcile workers with their branches. Revalidate affected evidence before advancing the checkpoint. Use a new state folder for a different migration or Dunst version. Never overwrite the old survey to clear an error.
+Require exit zero. On drift, compare the last recorded tip, worktree, Dunst version and survey before changing any records. Recover unfinished folds or reconcile workers with their branches. Revalidate affected evidence before advancing the checkpoint. After a Dunst upgrade, rerun the project check. Use a new state folder for a different migration. Never overwrite the old survey to clear an error.
 
 Continue at `phase` with the saved inventory and reports. Skip verified rows. Check completed folds before dispatching new work. Resolve blockers and requeue pending work. Repeat any failed or outstanding integrated check before advancing. A checkpoint never substitutes for verification.
 
@@ -36,7 +36,6 @@ Start at a clean commit. For adopted projects, run `dunst prepare` on the primar
 To read TypeScript, JavaScript and Python imports, `dunst measure` needs Node 26.15.1 and tree-sitter 0.26.9 on `PATH`, plus the pinned grammars. Copy `templates/typescript/` from the Dunst package to a private folder, then run there:
 
 ```text
-npm pkg delete devDependencies.dunst
 npm install --ignore-scripts tree-sitter-typescript@0.23.2 tree-sitter-javascript@0.25.0 tree-sitter-python@0.25.0
 ```
 
@@ -72,7 +71,7 @@ Migration modules: 0
 Migration places: 0
 ```
 
-Use phases `Survey`, `Design`, `Baseline`, `Cut`, `Exemplars`, `Move`, `Close`, `Probe`, `Done`. Keep the original commit and Dunst version fixed. Advance the current commit after each accepted fold. Set pins to `passing` or `failing`, check to `passed` or `failed`, and baseline to the remaining violation count. Reset stale results to `unknown` when the tip changes. Record active builders and the heavy slot limit.
+Use phases `Survey`, `Design`, `Baseline`, `Cut`, `Exemplars`, `Move`, `Close`, `Probe`, `Done`. Keep the original commit and the survey's recorded version as evidence. Advance the current commit after each accepted fold. Set pins to `passing` or `failing`, check to `passed` or `failed`, and baseline to the remaining violation count. Reset stale results to `unknown` when the tip changes. Record active builders and the heavy slot limit.
 
 Before cutting or moving, list every planned item in the corresponding TSV and record its total in `facts.md`. Start each header with `id`, `state`, `branch`, separated by tabs. Append the columns required by the step. Use a unique module or place path and `-` for an unassigned branch. States are exclusive: `pending`, `active`, `blocked`, `completed` for folded work awaiting verification, `verified` after the step's checks. Replace each file by rename from a sibling temporary file.
 

@@ -34,7 +34,8 @@ priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.
     let failed = invoke(root, ["measure", repo.clone(), "--run", "true", "--run", "getent initgroups"], 1)?
     commit(repo, 0, "fold")?
     let tip = git(repo, ["rev-parse", "HEAD"])?.trim()
-    let facts = "Migration phase: Move\nMigration commit: $tip\nMigration dunst: 1.0.0\nMigration survey: $original\nMigration pins: passing\nMigration check: failed\nMigration baseline: 17\nMigration active: 0\nMigration slots: 2\nMigration modules: 1\nMigration places: 4\n"
+    let version = field(json(before.out, "measure")?, "dunst").as_str() ?? fail bench.host.Failed { reason: "missing survey version" }
+    let facts = "Migration phase: Move\nMigration commit: $tip\nMigration dunst: $version\nMigration survey: $original\nMigration pins: passing\nMigration check: failed\nMigration baseline: 17\nMigration active: 0\nMigration slots: 2\nMigration modules: 1\nMigration places: 4\n"
     let header = "id\tstate\tbranch\n"
     let places = "${header}a\tverified\ta\nb\tcompleted\tb\nc\tblocked\t-\nd\tpending\t-\n"
     bench.host.write("$state/facts.md", facts)?
@@ -52,8 +53,11 @@ priv fn verify_checkpoint(root: str) needs { std.sys.Fs, std.sys.Env, execution.
     bench.host.write("$state/places.tsv", header)?
     refusal(root, resume, 1, "Expected 4 records")?
     bench.host.write("$state/places.tsv", places)?
-    bench.host.write("$state/facts.md", facts.replace("dunst: 1.0.0", "dunst: 0.9.0"))?
-    refusal(root, resume, 1, "the survey used 0.9.0")?
+    bench.host.write("$state/facts.md", facts.replace("dunst: $version", "dunst: earlier"))?
+    refusal(root, resume, 1, "before.json")?
+    bench.host.write("$state/before.json", before.out.replace("\"$version\"", "\"earlier\""))?
+    expect_json(report(root, resume)?, r#"{"dunst":"earlier"}"#, "resume after upgrade")?
+    bench.host.write("$state/before.json", before.out)?
     bench.host.write("$state/facts.md", facts)?
     bench.host.write("$repo/dirty", "changed")?
     refusal(root, resume, 1, "Repository drift")?

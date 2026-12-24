@@ -100,9 +100,6 @@ needs { std.sys.Fs, std.sys.Env, execution.Process } fails { Refusal } {
     let original = fact(fields, "survey", [])?
     let baseline = fact(fields, "baseline", [])?
     let ci = fields.lookup("ci")
-    if version != operations.VERSION {
-        fail Refusal { reason: "This is dunst ${operations.VERSION}; the survey used $version. Install that version." }
-    }
     if revision(repo)? != .Some(Revision { commit: commit.clone(), clean: true }) {
         fail Refusal { reason: "Repository drift. Restore the clean recorded HEAD." }
     }
