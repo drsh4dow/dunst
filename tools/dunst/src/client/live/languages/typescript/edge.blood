@@ -77,14 +77,12 @@ pub fn registry(paths: Vec<str>, write: bool) -> Vec<live.scan.Finding> needs { 
     [live.scan.Finding { path: REGISTRY, rule: "registry", fix: "differs from the reserved files src/features/*/route.ts. Run dunst lint --fix." }]
 }
 
-pub fn tool(path: str) -> str needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
-    let dir = std.sys.Process.self_path() ?? ""
-    while dir.len() > 1 {
-        dir = std.path.parent(dir) ?? "/"
-        if std.sys.Fs.exists("$dir/node_modules/$path") ?? false { return "$dir/node_modules/$path" }
+priv fn tool(path: str) -> str needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let local = "node_modules/$path"
+    if std.sys.Fs.exists(local) ?? false {
+        return std.sys.Fs.resolve(local) ?? fail live.scan.Refusal { reason: "cannot resolve $local. Run dunst prepare" }
     }
-    if std.sys.Fs.exists("node_modules/$path") ?? false { return "node_modules/$path" }
-    fail live.scan.Refusal { reason: "missing $path. Install the dunst npm package and run dunst prepare" }
+    fail live.scan.Refusal { reason: "missing $local. Run dunst init and install the project's dependencies with your package manager" }
 }
 
 pub struct Match {
@@ -93,7 +91,12 @@ pub struct Match {
     pub rule: str,
 }
 
-pub fn matches(argv: Vec<str>) -> Vec<Match> needs { execution.Process } fails { live.scan.Refusal } {
+pub fn matches(args: Vec<str>) -> Vec<Match> needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
+    let argv: Vec<str> = []
+    if std.sys.Fs.exists("node_modules/.bin/ast-grep.cmd") ?? false { argv.push("node") }
+    argv.push(tool("@ast-grep/cli/ast-grep")?)
+    argv.push("scan")
+    argv.append_cloned(args)
     let done = live.scan.run(".", argv)?
     let unreadable = live.scan.Refusal { reason: "ast-grep: ${done.err}${done.out}" }
     let rows = std.json.Cursor.new(done.out)

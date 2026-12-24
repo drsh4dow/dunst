@@ -1,7 +1,5 @@
 namespace bench.kits
 
-priv const URL: str = "https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz"
-
 priv const TOOLS: Vec<str> = [
     "node", "npm", "npx", "pnpm", "uv", "make", "git", "sh", "bash", "env", "uname", "mkdir", "rm", "cp", "mv", "ln", "cat", "ls", "sed",
     "chmod", "dirname", "basename", "readlink", "realpath", "tar", "gzip", "find", "sort", "head", "tail", "tr", "cut", "grep", "xargs", "which", "mktemp",
@@ -51,22 +49,15 @@ priv fn sample(repo: str, language: str, env: Vec<str>) needs { std.sys.Env, exe
     }
 }
 
-priv fn kit(root: str, package: str, tarball: str, language: str)
+priv fn kit(root: str, package: str, language: str)
 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
     let repo = "$root/$language"
     repository(repo)?
     let path = if language == "blood" { std.sys.Env.var("PATH") ?? "" } else { blood_free("$root/$language-tools", language)? }
     let env: Vec<str> = ["PATH=$package/bin:$path", "BLOOD_NO_VERDICT_CACHE=1"]
-    let _ = bench.host.ok(repo, ["$package/bin/dunst", "init", "--language", language.clone()], env)?
     let bin = "$package/bin/dunst"
-    if language == "typescript" {
-        let manifest = "$repo/package.json"
-        let source = bench.host.read(manifest)?
-        bench.host.require(source.contains(URL), "package.json does not pin $URL")?
-        std.sys.write_text(manifest, source.replace(URL, "file:$tarball"))?
-        bin = "$repo/node_modules/.bin/dunst"
-    }
-    let _ = bench.host.ok(repo, ["$package/bin/dunst", "prepare"], env)?
+    let _ = bench.host.ok(repo, [bin.clone(), "init", "--language", language.clone()], env)?
+    let _ = bench.host.ok(repo, [bin.clone(), "prepare"], env)?
     let checks: Vec<Vec<str>> = match language {
         "typescript" => [["pnpm", "run", "check"]],
         "python" => [["make", "check"]],
@@ -87,14 +78,14 @@ pub fn run(chosen: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, exe
     let temp = std.r#test.TempDir.with_prefix("dunst-kits-")?
     defer temp.close_quiet()
     let root = temp.path()
-    let _ = bench.pack.run(root)?
-    let tarball = "$root/${std.path.file_name(URL) ?? ""}"
-    let _ = bench.host.ok(root, ["tar", "-xzf", tarball.clone()], [])?
+    let archive = bench.pack.run(root)?
     let package = "$root/package"
+    std.sys.Fs.create_dir(package)?
+    let _ = bench.host.ok(root, ["tar", "-xzf", archive.name.clone(), "-C", package.clone()], [])?
     if chosen.is_empty() || chosen.contains("typescript") {
         refusals(root, "$package/bin/dunst")?
         existing(root, "$package/bin/dunst")?
         std.sys.Stdio.write_out("init\tpassed\trefusals and existing project\n")?
     }
-    for language in (if chosen.is_empty() { languages } else { chosen.clone() }) { kit(root, package, tarball, language)? }
+    for language in (if chosen.is_empty() { languages } else { chosen.clone() }) { kit(root, package, language)? }
 }

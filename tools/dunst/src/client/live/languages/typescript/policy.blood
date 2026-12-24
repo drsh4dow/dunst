@@ -19,7 +19,7 @@ priv fn policy_rows(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.F
     }
     let owner = "src/client/config/"
     for language in ["TypeScript", "Tsx"] { queries.push("id: no-import-meta-env-${language.lower()}\nlanguage: $language\n${META_ENV.trim()}") }
-    let argv: Vec<str> = [tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--json=compact", "--inline-rules", std.text.join(queries, "\n---\n")]
+    let argv: Vec<str> = ["--json=compact", "--inline-rules", std.text.join(queries, "\n---\n")]
     argv.append_cloned(files)
     let found: Vec<live.scan.Finding> = []
     for hit in matches(argv)? {
@@ -30,7 +30,7 @@ priv fn policy_rows(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.F
         }
     }
     if paths.contains("ownership.ts") {
-        let scan: Vec<str> = [tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--json=compact", "--inline-rules", APPROVAL, "ownership.ts"]
+        let scan: Vec<str> = ["--json=compact", "--inline-rules", APPROVAL, "ownership.ts"]
         for hit in matches(scan)? {
             found.push(live.scan.Finding { path: hit.path.clone(), line: hit.line, rule: hit.rule.clone(), fix: "Name the maintainer who approved this exemption in approvedBy." })
         }
@@ -154,14 +154,22 @@ priv fn leaks(node: std.json.Value) -> bool {
     false
 }
 
+priv fn api_tool(path: str) -> str needs { std.sys.Fs } fails { live.scan.Refusal } {
+    let tools = tool("dunst-api-tools")?
+    for root in ["$tools/node_modules", std.path.parent(tools) ?? "node_modules"] {
+        if std.sys.Fs.exists("$root/$path") ?? false { return "$root/$path" }
+    }
+    tool(path)?
+}
+
 priv fn handles(paths: Vec<str>) -> Vec<live.scan.Finding> needs { std.sys.Fs, std.sys.Env, execution.Process } fails { live.scan.Refusal, std.sys.IoError } {
     let edges = paths.filter { path => path.starts_with("src/client/") && path.ends_with("/index.ts") && path.split("/").len() == 4 }
     let found: Vec<live.scan.Finding> = []
     if edges.is_empty() { return found }
     let scratch = std.r#test.TempDir.with_prefix("dunst-api-")?
     defer { scratch.close_quiet() }
-    let entry = tool("typedoc/bin/typedoc")?
-    let plugin = tool("typedoc-plugin-missing-exports/index.js")?
+    let entry = api_tool("typedoc/bin/typedoc")?
+    let plugin = api_tool("typedoc-plugin-missing-exports/index.js")?
     let pool: Vec<std.sys.Command> = []
     for i in 0..edges.len() {
         let cmd = std.sys.argv_command(["node", entry.clone(), "--plugin", plugin.clone(), "--json", scratch.join("$i.json")?, "--excludeExternals", "--excludePrivate", "--excludeProtected", "--skipErrorChecking", "--disableSources", edges[i].clone()])

@@ -1,4 +1,5 @@
 {
+	"name": "links-api",
 	"private": true,
 	"type": "module",
 	"imports": {
@@ -11,13 +12,17 @@
 		"build": "tsc",
 		"check": "node --run lint && node --run build && node --run test && dunst lint"
 	},
+	"dependencies": {},
 	"devDependencies": {
+		"@ast-grep/cli": "0.51.3",
 		"@cloudflare/oxlint-config": "0.2.0",
 		"@nkzw/eslint-plugin": "3.0.0",
 		"@nkzw/oxlint-config": "4.1.0",
 		"@oxlint/plugins": "1.96.0",
+		"@swc/core": "1.16.22",
 		"@types/node": "26.6.12",
-		"dunst": "https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz",
+		"dependency-cruiser": "18.9.0",
+		"dunst-api-tools": "file:tools/api",
 		"eslint-plugin-no-only-tests": "3.4.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",

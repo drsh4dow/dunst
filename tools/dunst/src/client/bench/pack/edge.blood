@@ -1,13 +1,17 @@
 namespace bench.pack
 
-priv const MANIFEST: str = "tools/dunst/release/package.json"
+pub struct Archive {
+    pub name: str,
+    pub checksum: str,
+}
 
-priv fn version(binary: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { bench.host.Failed } {
-    let text = bench.host.read(MANIFEST)?
-    let manifest = std.json.Value.parse(text) ?? fail bench.host.Failed { reason: "$MANIFEST: invalid JSON" }
-    let expected = (manifest.get("version") ?? .Null).as_str() ?? fail bench.host.Failed { reason: "$MANIFEST: set the package version" }
+priv fn version(binary: str) -> str needs { std.sys.Env, execution.Process } fails { bench.host.Failed } {
     let actual = bench.host.ok(".", [binary.clone(), "--version"], [])?.trim()
-    bench.host.require(actual == "dunst $expected", "$MANIFEST: version $expected does not match $actual")?
+    let expected = actual.strip_prefix("dunst ") ?? ""
+    let parts = expected.split(".")
+    let invalid = bench.host.Failed { reason: "expected dunst X.Y.Z, got $actual" }
+    if parts.len() != 3 { fail invalid }
+    for part in parts { let _ = std.num.parse_u64(part) ?? fail invalid }
     if std.sys.Env.var("DUNST_RELEASE_TAG") is .Some(tag) {
         bench.host.require(tag == "v$expected", "tag $tag does not match v$expected")?
     }
@@ -18,14 +22,13 @@ priv fn templates(package: str) needs { std.sys.Fs, std.sys.Env, execution.Proce
     let files = bench.host.ok(".", ["git", "ls-files", "-co", "--exclude-standard", "--deduplicate", "-z", "--", "templates"], [])?
     for path in files.split("\0") {
         if path.is_empty() || !std.sys.Fs.exists(path)? { continue }
-        let target = if path.ends_with("/.gitignore") { "${std.path.parent(path) ?? "."}/_gitignore" } else { path.clone() }
-        bench.host.write("$package/$target", bench.host.read(path)?)?
+        bench.host.write("$package/$path", bench.host.read(path)?)?
     }
 }
 
-pub fn run(out: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
+pub fn run(out: str) -> Archive needs { std.sys.Fs, std.sys.Env, execution.Process } fails { std.sys.IoError, bench.host.Failed } {
     let binary = bench.host.dunst()
-    let name = "dunst-${version(binary)?}-linux-x64.tgz"
+    let name = "dunst-${version(binary)?}-linux-x64.tar.gz"
     std.sys.Fs.make_dir_all(out)?
     let temp = std.r#test.TempDir.new_in(std.path.resolve(out)?, "dunst-pack-")?
     defer temp.close_quiet()
@@ -33,17 +36,18 @@ pub fn run(out: str) -> str needs { std.sys.Fs, std.sys.Env, execution.Process }
     let package = "$stage/package"
     std.sys.Fs.make_dir_all("$package/bin")?
     let _ = std.sys.Fs.copy_file(binary, "$package/bin/dunst")?
-    for path in [MANIFEST, "LICENSE", "README.md"] {
-        let _ = std.sys.Fs.copy_file(path, "$package/${std.path.file_name(path) ?? ""}")?
+    for path in ["LICENSE", "README.md"] {
+        let _ = std.sys.Fs.copy_file(path, "$package/$path")?
     }
     templates(package)?
     let _ = bench.host.ok(stage, [
-        "tar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "--mode=u=rwX,go=rX", "-cf", "release.tar", "package",
+        "tar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "--mode=u=rwX,go=rX",
+        "-cf", "release.tar", "-C", "package", "bin", "templates", "LICENSE", "README.md",
     ], [])?
     let _ = bench.host.ok(stage, ["gzip", "-9n", "release.tar"], [])?
     std.sys.Fs.rename("$stage/release.tar.gz", "$stage/$name")?
     let checksum = bench.host.ok(stage, ["sha256sum", name.clone()], [])?
     std.sys.Fs.rename("$stage/$name", "$out/$name")?
     std.sys.Fs.write_atomic("$out/$name.sha256", checksum)?
-    checksum
+    Archive { name, checksum }
 }

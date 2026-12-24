@@ -11,9 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
-      - name: Install dunst
-        run: |
-          curl -fsSL https://github.com/drsh4dow/dunst/releases/download/v1.0.0/dunst-1.0.0-linux-x64.tgz | tar -xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/package/bin" >> "$GITHUB_PATH"
+      - name: Install Dunst
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+          mise_toml: |
+            [tools]
+            "github:drsh4dow/dunst" = "latest"
       - run: dunst prepare
       - run: make check

@@ -1,13 +1,29 @@
 namespace live.init
 
-priv fn declares_effect(text: str) -> bool {
-    let manifest = std.json.Value.parse(text) ?? return false
+priv fn declares(manifest: std.json.Value, name: str) -> bool {
     for field in ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] {
         if manifest.get_view(field) is .Some(group) {
-            if group.get_view("effect") is .Some(value) && value.is_str() { return true }
+            if group.get_view(name).is_some() { return true }
         }
     }
     false
+}
+
+priv fn adoption_defaults(manifest: std.json.Value, kit: str) -> str fails { live.scan.Refusal } {
+    let invalid = live.scan.Refusal { reason: "invalid TypeScript kit dependencies. Reinstall Dunst" }
+    let template = std.json.Value.parse(kit) ?? fail invalid
+    let dev = template.get_view("devDependencies") ?? fail invalid
+    let tools = std.json.object()
+    for name in ["@ast-grep/cli", "@swc/core", "dependency-cruiser", "dunst-api-tools"] {
+        if !declares(manifest, name) { tools.push(name, dev.get(name) ?? fail invalid) }
+    }
+    let additions = tools.finish()
+    let scripts = std.json.object()
+    scripts.push("check", .Str { value: "dunst lint" })
+    let defaults = std.json.object()
+    defaults.push("scripts", scripts.finish())
+    if additions.len() > 0 { defaults.push("devDependencies", additions) }
+    defaults.finish().encode()
 }
 
 priv fn merge(current: std.json.Value, defaults: std.json.Value) -> std.json.Value {
@@ -37,7 +53,7 @@ priv fn merged(local: str, template: str) -> Option<str> {
 
 test "existing settings win and runtime dependencies stay where they are" {
     let local = r#"{"scripts":{"test":"vitest"},"dependencies":{"zod":"3"}}"#
-    let kit = CHECK
+    let kit = r#"{"scripts":{"check":"dunst lint"}}"#
     let result = std.json.Value.parse(merged(local, kit) ?? "")?
     let expected = std.json.Value.parse(r#"{"scripts":{"test":"vitest","check":"dunst lint"},"dependencies":{"zod":"3"}}"#)?
     assert result == expected

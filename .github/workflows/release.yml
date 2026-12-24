@@ -2,54 +2,126 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
 
-env:
-  BLOOD_NO_VERDICT_CACHE: "1"
+permissions:
+  contents: read
 
 jobs:
   verify:
-    permissions:
-      contents: read
     uses: ./.github/workflows/check.yml
+    with:
+      cross_compile: true
 
   package:
     needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, os: linux, cpu: x64, archive: tar.gz, executable: dunst }
+          - { runner: macos-15, os: macos, cpu: arm64, archive: tar.gz, executable: dunst, target: aarch64-apple-darwin }
+          - { runner: macos-15-intel, os: macos, cpu: x64, archive: tar.gz, executable: dunst, target: x86_64-apple-darwin }
+          - { runner: windows-2025, os: windows, cpu: x64, archive: zip, executable: dunst.exe, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    # Manual rehearsals report all failures. Tags may omit unverified ports.
+    continue-on-error: ${{ github.event_name == 'push' && matrix.os != 'linux' }}
+    env:
+      PLATFORM: ${{ matrix.os }}-${{ matrix.cpu }}
+      ARCHIVE: ${{ matrix.archive }}
+      EXE: ${{ matrix.executable }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: matrix.os != 'linux'
+        with:
+          name: objects
+      - name: Link on macOS
+        if: matrix.os == 'macos'
+        run: clang -mmacosx-version-min=15.0 "$TARGET.o" -o dunst -lm
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        if: matrix.os == 'windows'
+        with:
+          arch: x64
+      - name: Link on Windows
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          clang.exe -fms-runtime-lib=dll -fuse-ld=lld "-Wl,/Brepro,/NODEFAULTLIB:libcmt,/STACK:8388608,/OPT:REF,/OPT:SAFEICF" `
+            "$env:TARGET.o" -o dunst.exe -lkernel32 -lsynchronization -lbcrypt -lws2_32 -llegacy_stdio_definitions -lmsvcrt -lucrt -lvcruntime
+      - name: Package and test the extracted archive
+        shell: bash
+        run: |
+          candidate=(candidate/dunst-*-linux-x64.tar.gz)
+          version=${candidate[0]#candidate/dunst-}
+          version=${version%-linux-x64.tar.gz}
+          file="dunst-$version-$PLATFORM.$ARCHIVE"
+          mkdir dist
+          if [[ $RUNNER_OS == Linux ]]; then
+            mv "${candidate[0]}" "dist/$file"
+          else
+            mkdir -p stage/bin
+            tar -xzf "${candidate[0]}" -C stage templates LICENSE README.md
+            cp "$EXE" stage/bin/
+            if [[ $ARCHIVE == zip ]]; then
+              (cd stage && 7z a -tzip "../dist/$file" bin templates LICENSE README.md)
+            else
+              COPYFILE_DISABLE=1 tar -czf "dist/$file" -C stage bin templates LICENSE README.md
+            fi
+          fi
+          root=$(mktemp -d)
+          archive="$PWD/dist/$file"
+          cd "$root"
+          if [[ $ARCHIVE == zip ]]; then 7z x "$archive"; else tar -xzf "$archive"; fi
+          export PATH="$root/bin:$PATH"
+          test "$(dunst --version | tr -d '\r')" = "dunst $version"
+          git init -q sample
+          (cd sample && dunst init --language typescript && test -s tools/api/package.json && test -s .gitignore)
+          git init -q plain
+          (cd plain && echo hello > notes.txt && dunst lint)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ env.PLATFORM }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+      - if: failure()
+        shell: bash
+        run: echo "::warning::No verified archive for $PLATFORM"
+
+  publish:
+    needs: package
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          persist-credentials: false
-      - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
-        with:
-          packages: clang-23 lld-23 libclang-rt-23-dev
-      - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
-        with:
-          version: 0.0.19
-          cache: false
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-        with:
-          path: tools/dunst/.blood/pkgs
-          key: blood-pkgs-tools-v1-${{ hashFiles('tools/dunst/package.lock') }}
-      - name: Build
-        working-directory: tools/dunst
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Check the required target and record checksums
+        working-directory: dist
         run: |
-          blood pkg fetch
-          blood check
-          blood lint --frozen
-          blood test --frozen
-          blood build --release --frozen -o dunst
-          blood build bench.main --release --frozen -o dunst-bench
-      - name: Pack
-        env:
-          DUNST_RELEASE_TAG: ${{ github.ref_name }}
-        run: tools/dunst/dunst-bench pack "$RUNNER_TEMP/release"
-      - name: Upload
+          test -s "dunst-${GITHUB_REF_NAME#v}-linux-x64.tar.gz"
+          LC_ALL=C sha256sum dunst-* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/*
+      - name: Publish verified archives
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Dunst $GITHUB_REF_NAME" \
-            "$RUNNER_TEMP"/release/*.tgz "$RUNNER_TEMP"/release/*.tgz.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Dunst $GITHUB_REF_NAME" dist/*

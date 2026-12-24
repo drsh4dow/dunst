@@ -27,7 +27,7 @@ pub fn main() -> u8 {
                         "ci-suites" => ci_suites(args.get_cloned(1) ?? "")?,
                         "pack" => {
                             bench.host.require(args.len() == 2 && !args[1].is_empty(), "usage: dunst-bench pack <out>")?
-                            std.sys.Stdio.write_out(bench.pack.run(args[1])?)?
+                            std.sys.Stdio.write_out(bench.pack.run(args[1])?.checksum)?
                         },
                         "kits" => bench.kits.run(args.slice(1, args.len()))?,
                         "alchemy" => bench.alchemy.run()?,
