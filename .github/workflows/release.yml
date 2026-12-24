@@ -26,10 +26,8 @@ jobs:
           - { runner: windows-2025, os: windows, cpu: x64, archive: zip, executable: dunst.exe, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    # Manual rehearsals report all failures. Tags may omit unverified ports.
-    continue-on-error: ${{ github.event_name == 'push' && matrix.os != 'linux' }}
     env:
-      PLATFORM: ${{ matrix.os }}-${{ matrix.cpu }}
+      DUNST_PLATFORM: ${{ matrix.os }}-${{ matrix.cpu }}
       ARCHIVE: ${{ matrix.archive }}
       EXE: ${{ matrix.executable }}
       TARGET: ${{ matrix.target }}
@@ -61,7 +59,7 @@ jobs:
           candidate=(candidate/dunst-*-linux-x64.tar.gz)
           version=${candidate[0]#candidate/dunst-}
           version=${version%-linux-x64.tar.gz}
-          file="dunst-$version-$PLATFORM.$ARCHIVE"
+          file="dunst-$version-$DUNST_PLATFORM.$ARCHIVE"
           mkdir dist
           if [[ $RUNNER_OS == Linux ]]; then
             mv "${candidate[0]}" "dist/$file"
@@ -82,18 +80,18 @@ jobs:
           export PATH="$root/bin:$PATH"
           test "$(dunst --version | tr -d '\r')" = "dunst $version"
           git init -q sample
-          (cd sample && dunst init --language typescript && test -s tools/api/package.json && test -s .gitignore)
+          (cd sample && dunst init --language typescript)
+          cmp templates/typescript/.dependency-cruiser.json sample/.dependency-cruiser.json
+          test -s sample/tools/api/package.json
+          test -s sample/.gitignore
           git init -q plain
           (cd plain && echo hello > notes.txt && dunst lint)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: release-${{ env.PLATFORM }}
+          name: release-${{ env.DUNST_PLATFORM }}
           path: dist/*
           if-no-files-found: error
           retention-days: 1
-      - if: failure()
-        shell: bash
-        run: echo "::warning::No verified archive for $PLATFORM"
 
   publish:
     needs: package
@@ -110,11 +108,16 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: dist
-      - name: Check the required target and record checksums
+      - name: Verify the release set and record checksums
         working-directory: dist
         run: |
-          test -s "dunst-${GITHUB_REF_NAME#v}-linux-x64.tar.gz"
-          LC_ALL=C sha256sum dunst-* > SHA256SUMS.txt
+          expected=("dunst-${GITHUB_REF_NAME#v}-"{linux-x64.tar.gz,macos-arm64.tar.gz,macos-x64.tar.gz,windows-x64.zip})
+          actual=(*)
+          test "${#actual[@]}" -eq "${#expected[@]}"
+          for archive in "${expected[@]}"; do
+            test -s "$archive" || { echo "Missing or empty archive: $archive"; exit 1; }
+          done
+          sha256sum "${expected[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
