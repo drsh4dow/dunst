@@ -1,6 +1,6 @@
 # TypeScript
 
-The kit uses Node 26.15.1, pnpm 12.30.1, oxlint, oxfmt and TypeScript 7. `dunst init --language typescript` copies it, and its `AGENTS.md` lists the commands. In an existing project, keep the package manager. `dunst prepare` honors npm, Yarn and Bun lockfiles.
+The kit uses Node 26.15.1, pnpm 12.30.1, oxlint, oxfmt and TypeScript 7. `dunst init --language typescript` copies it, and its `AGENTS.md` lists the commands. Keep `tools/api/package.json` with the project. TypeDoc needs its own TypeScript 6 dependency. In an existing project, keep the package manager and refresh its lockfile after `init` adds the lint tools. `dunst prepare` honors npm, Yarn and Bun lockfiles.
 
 Choose a [web UI](ui.md) after the application stack. For Effect, apply the [Effect checks](effect.md).
 

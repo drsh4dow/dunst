@@ -6,10 +6,10 @@ Preserve the language, stack and local edits. Inspect a private copy before appr
 
 Record the scope, project commit, paths and check commands in `facts.md`. Run the project's full check on a clean copy of that commit before any edit. If the command is missing, recover the last accepted one from history and report the gap.
 
-Find the last accepted design in the project's history, `AGENTS.md`, gate configs and exceptions. The pinned Dunst version is in `package.json` or the CI workflow. It shows what is installed, not what the project adopted.
+Find the last accepted design in the project's history, `AGENTS.md`, gate configs and exceptions. `dunst --version` identifies the installed binary. Use project history to identify the adopted kit.
 
 - **Drift:** compare with the project's accepted design, even if a newer Dunst exists.
-- **Update:** record the old and target versions. Compare their kits: `templates/` in each release package. If the target is unavailable, ask for it.
+- **Update:** compare the adopted kit with `templates/` in the latest release.
 - **Unknown base:** show the differences without a cause, and ask for a decision on each.
 
 ## 2. Compare and get approval
@@ -18,7 +18,7 @@ Trace each rule in scope from the guidance and examples to the real paths, owner
 
 For an update, compare the old kit with the new kit and with the project. Keep deliberate local choices. Propose only the changes that apply. For an overlap, show the conflict and recommend a resolution.
 
-If everything matches, report **no changes** and stop without edits. Otherwise present the smallest repairs, ports and pin changes together, and wait for approval. Record the approved items and the builder check in `facts.md`.
+If everything matches, report **no changes** and stop without edits. Otherwise present the smallest repairs and ports together, and wait for approval. Record the approved items and the builder check in `facts.md`.
 
 ## 3. Repair and verify
 
@@ -26,4 +26,4 @@ Cover each stored, sent or printed value you might affect with an interface test
 
 Start one [maintenance builder](roles/maintenance-builder.md) with only the approved items. Compare its diff with the approvals before you fold it. Require the project's full check and every pin comparison to pass on the combined tip. Never refresh expected output to hide a change.
 
-Report the branch, commits, kept customizations, deferred items, and results before and after. To roll back, revert the maintenance commits newest first, restore the earlier Dunst pin, run `dunst prepare` and repeat the check.
+Report the branch, commits, kept customizations, deferred items, and results before and after. To roll back, revert the maintenance commits newest first, run `dunst prepare` and repeat the check.

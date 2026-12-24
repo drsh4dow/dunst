@@ -17,6 +17,21 @@ Set `BLOOD_NO_VERDICT_CACHE=1` so that the proofs run again. Put `tools/dunst/` 
 
 `dunst` ships to users. `dunst-bench` packages and tests it. Only this repository needs `dunst-bench`.
 
+## Try a kit
+
+With the local build on `PATH`, start in a new Git repository outside this checkout:
+
+```sh
+git init shop && cd shop
+dunst init --language python
+dunst prepare
+dunst lint
+```
+
+Choose `typescript`, `python`, `rust` or `blood`. The kit's `AGENTS.md` lists its native checks. Run `dunst lint --fix` after adding or removing a feature. Use `dunst lint --rule file-size` to focus the report or `dunst lint --all` to list every site. The exit status covers all rules.
+
+The [rules](skills/dunst/rules.md) explain the layout. Copy [dunst](skills/dunst/) and [dunstify](skills/dunstify/) into your agent's skills directory for design reviews and project adoption. See the [study results](lab/RESULTS.md) and [experiments](EXPERIMENTS.md) for evidence and limitations.
+
 ## Check a change
 
 Run `dunst lint` at the root, in `tools/dunst/` and in `templates/blood/`. Then run the suites your change can affect, from the root:
@@ -36,7 +51,9 @@ Documentation for agents lives in `skills/`. Do not repeat what a lint message o
 
 ## Release
 
-1. Set the version in `tools/dunst/src/client/operations/edge.blood`, `tools/dunst/src/app/package.blood`, `tools/dunst/release/package.json`, the kits and the README.
-2. Push the tag `v<version>`. The `release` workflow builds the binary and uploads the package and its SHA-256.
+1. Set the version in `tools/dunst/src/client/operations/edge.blood` and `tools/dunst/src/app/package.blood`. Kits and their CI use the latest GitHub Release.
+2. Run `tools/dunst/dunst-bench pack ./dist` from the repository root. Check the Linux archive with `(cd dist && sha256sum -c *.sha256)`. Extract it in an empty directory and keep `bin/` beside `templates/`.
+3. Run the [release workflow](.github/workflows/release.yml) manually to rehearse without publishing. Blood emits LLVM IR on Linux. The macOS arm64, macOS x64 and Windows x64 runners link their own objects, then test the extracted CLI. Check the platform results before tagging.
+4. Push a matching `vX.Y.Z` tag to publish verified archives, `SHA256SUMS.txt` and build attestations. Linux x64 is required. Check the workflow warnings for omitted platforms.
 
-The download links in the kits work only after the release exists. To try a package before that, run `tools/dunst/dunst-bench pack ./dist` from the repository root.
+Only Linux x64 has passed the full kit suites locally. Use Linux or WSL2 for migration analysis and Linux-specific tool paths. Windows and macOS builds remain experimental until their native checks pass. The first public release must exist before kit CI can install Dunst.
