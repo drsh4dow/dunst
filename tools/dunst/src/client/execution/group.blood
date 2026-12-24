@@ -2,20 +2,22 @@ namespace execution
 
 priv struct Group {
     before: Vec<i32>,
-    watcher: std.sys.SignalWatcher,
+    watcher: Option<std.sys.SignalWatcher>,
 }
 
 priv fn begin() -> Group needs { std.sys.Process, Linux, std.sys.Fs } fails { std.sys.IoError } {
+    if !std.os.linux() { return Group { before: [], watcher: .None } }
     let .Some(before) = children() else { fail std.sys.io(.Denied, "/proc/thread-self/children") }
     if Linux.prctl(36, 1, 0, 0, 0) != 0 { fail std.sys.io(.Denied, "PR_SET_CHILD_SUBREAPER") }
     provide { std.sys.Signals.Live } {
-        Group { before, watcher: std.sys.Signals.open([.Int, .Term])? }
+        Group { before, watcher: .Some(std.sys.Signals.open([.Int, .Term])?) }
     }
 }
 
 priv fn cancellation(group: Group) -> Option<u8> needs { std.sys.Process } fails { std.sys.IoError } {
     provide { std.sys.Signals.Live } {
-        let .Some(signal) = std.sys.Signals.try_recv(group.watcher)? else { return .None }
+        let .Some(watcher) = group.watcher else { return .None }
+        let .Some(signal) = std.sys.Signals.try_recv(watcher)? else { return .None }
         .Some(if signal is .Int { 130 } else { 143 })
     }
 }
@@ -24,7 +26,9 @@ priv fn finish(move group: Group) -> Option<u8> needs { std.sys.Process, Linux, 
     let clean = reap(group.before)
     let late = try cancellation(group)
     let Group { before: _, watcher } = move group
-    provide { std.sys.Signals.Live } { watcher.close()? }
+    if move watcher is .Some(active) {
+        provide { std.sys.Signals.Live } { active.close()? }
+    }
     if !clean { fail std.sys.io(.Denied, "child cleanup") }
     match late {
         .Ok(signal) => signal,

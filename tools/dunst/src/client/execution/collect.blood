@@ -54,6 +54,7 @@ priv fn supervise(commands: Vec<std.sys.Command>, input: str, limit: Limit) -> W
 }
 
 priv fn terminate(mut child: std.sys.IoChild) -> std.sys.Exit needs { Linux, std.sys.Clock } {
+    if !std.os.linux() { return .Unknown }
     let id = child.pid()
     if id > 1 { let _ = Linux.kill(-id.to_i32(), 9) }
     let start = std.sys.Clock.now()
