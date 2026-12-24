@@ -71,11 +71,14 @@ priv fn existing(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution
     bench.host.write("$repo/package-lock.json", "{}\n")?
     bench.host.write("$repo/turbo.json", "{}\n")?
     bench.host.write("$repo/AGENTS.md", "Local guidance.\n")?
-    bench.host.write("$repo/package.json", r#"{"name":"demo","dependencies":{"effect":"4.2.1"},"scripts":{"test":"vitest"}}"#)?
+    bench.host.write("$repo/package.json", r#"{"name":"demo","dependencies":{"effect":"4.2.1","typescript":"7.0.2"},"devDependencies":{"dependency-cruiser":"18.9.1"},"scripts":{"test":"vitest"}}"#)?
     bench.host.refuse(repo, [bin.clone(), "init", "--language", "rust"], [], 1, "this is a typescript project")?
     let first = bench.host.ok(repo, [bin.clone(), "init"], [])?
     bench.host.require(first.contains("merged package.json") && first.contains("kept AGENTS.md") && !first.contains("pnpm") && !first.contains("dunst prepare"), "unexpected report\n$first")?
     let manifest = std.json.Value.parse(bench.host.read("$repo/package.json")?) ?? fail bench.host.Failed { reason: "init wrote invalid JSON" }
+    let deps = manifest.get("dependencies") ?? .Null
+    let dev = manifest.get("devDependencies") ?? .Null
+    bench.host.require((deps.get("typescript") ?? .Null).as_str() == .Some("7.0.2") && dev.get_view("typescript").is_none() && (dev.get("dependency-cruiser") ?? .Null).as_str() == .Some("18.9.1"), "init moved or replaced existing dependencies")?
     let scripts = manifest.get("scripts") ?? .Null
     bench.host.require((scripts.get("test") ?? .Null).as_str() == .Some("vitest") && (scripts.get("check") ?? .Null).as_str() == .Some("dunst lint") && scripts.len() == 2, "init lost the project's scripts")?
     bench.host.require(manifest.get_view("packageManager").is_none() && !std.sys.Fs.exists("$repo/pnpm-workspace.yaml")?, "init replaced the package manager")?
@@ -87,16 +90,28 @@ priv fn existing(root: str, bin: str) needs { std.sys.Fs, std.sys.Env, execution
     bench.host.require(bench.host.read("$repo/AGENTS.md")?.contains(bench.host.read("templates/effect-agents.md")?), "missing Effect guidance")?
     let npm = "$root/npm"
     repository(npm)?
-    let manifest_text = r#"{"name":"demo","packageManager":"npm@11.21.3","scripts":{"check":"turbo run check","build":"turbo run build","test":"vitest"}}"#
+    let manifest_text = r#"{"name":"demo","packageManager":"npm@11.21.3","dependencies":{"typescript":"7.0.2"},"scripts":{"check":"turbo run check","build":"turbo run build","test":"vitest"}}"#
     bench.host.write("$npm/package.json", manifest_text)?
     let report = bench.host.ok(npm, [bin.clone(), "init", "--language", "typescript"], [])?
-    bench.host.require(bench.host.read("$npm/package.json")? == manifest_text && report.contains("dunst lint") && !report.contains("pnpm"), "init changed the npm project\n$report")?
-    for path in ["pnpm-workspace.yaml", ".github/workflows/check.yml", "AGENTS.md", "tsconfig.json", "oxlint.config.ts", "tools"] {
+    let original = std.json.Value.parse(manifest_text) ?? fail bench.host.Failed { reason: "invalid npm fixture" }
+    let adopted = std.json.Value.parse(bench.host.read("$npm/package.json")?) ?? fail bench.host.Failed { reason: "invalid npm manifest" }
+    bench.host.require((adopted.get("scripts") ?? .Null) == (original.get("scripts") ?? .Null) && (adopted.get("packageManager") ?? .Null) == (original.get("packageManager") ?? .Null) && report.contains("dunst lint") && !report.contains("pnpm"), "init changed the npm project\n$report")?
+    let tools = adopted.get("devDependencies") ?? .Null
+    let template = std.json.Value.parse(bench.host.read("templates/typescript/package.json")?) ?? fail bench.host.Failed { reason: "invalid TypeScript kit" }
+    let versions = template.get("devDependencies") ?? .Null
+    for name in ["@ast-grep/cli", "@swc/core", "dependency-cruiser", "dunst-api-tools"] {
+        bench.host.require(tools.get_view(name).is_some() && (tools.get(name) ?? .Null) == (versions.get(name) ?? .Null), "init did not adopt $name from the kit")?
+    }
+    bench.host.require(tools.len() == 4, "init added unrelated tools")?
+    for path in ["pnpm-workspace.yaml", ".github/workflows/check.yml", "AGENTS.md", "tsconfig.json", "oxlint.config.ts", "tools/oxlint"] {
         bench.host.require(!std.sys.Fs.exists("$npm/$path")?, "init installed $path in an existing npm project")?
     }
     bench.host.require(!bench.host.read("$npm/.dependency-cruiser.json")?.contains("tsconfig.json"), "init references a missing tsconfig.json")?
+    let _ = bench.host.ok(npm, ["npm", "install", "--no-audit", "--no-fund", "--package-lock=false"], [])?
+    std.sys.Fs.rename("$npm/node_modules", "$root/npm-warmup")?
+    bench.host.require(!std.sys.Fs.exists("$npm/package-lock.json")?, "cache warmup created an npm lockfile")?
     let _ = bench.host.ok(npm, [bin.clone(), "prepare", "--offline"], [])?
-    bench.host.require(std.sys.Fs.exists("$npm/package-lock.json")?, "prepare ignored packageManager without a lockfile")?
+    bench.host.require(std.sys.Fs.exists("$npm/package-lock.json")? && std.sys.Fs.exists("$npm/node_modules/@ast-grep/cli/ast-grep")?, "prepare ignored packageManager without a lockfile")?
     let _ = bench.host.ok(npm, [bin.clone(), "init"], [])?
     let _ = bench.host.ok(npm, ["npm", "ci", "--offline"], [])?
 }

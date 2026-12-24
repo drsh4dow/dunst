@@ -8,6 +8,10 @@ on:
     - cron: "17 6 * * *"
   workflow_dispatch:
   workflow_call:
+    inputs:
+      cross_compile:
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -40,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: anomalyco/blood/.github/actions/install-clang-23@2d107f137191b2c89b36998034017627a48fbf34
         with:
-          packages: clang-23 lld-23 libclang-rt-23-dev
+          packages: clang-23 lld-23 libclang-rt-23-dev ${{ inputs.cross_compile && 'llvm-23' || '' }}
       - uses: anomalyco/blood/.github/actions/setup-blood@2d107f137191b2c89b36998034017627a48fbf34
         with:
           version: 0.0.19
@@ -58,6 +62,38 @@ jobs:
           blood test --frozen
           blood build --release --frozen -o dunst
           blood build bench.main --release --frozen -o dunst-bench
+      - name: Pack the Linux candidate
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag ]]; then export DUNST_RELEASE_TAG="$GITHUB_REF_NAME"; fi
+          tools/dunst/dunst-bench pack "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate"
+          sha256sum --check -- *.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/candidate/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - name: Compile native objects for the release runners
+        if: inputs.cross_compile
+        working-directory: tools/dunst
+        run: |
+          mkdir "$RUNNER_TEMP/objects"
+          for target in x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin; do
+            ir="$RUNNER_TEMP/$target"
+            blood build --release --frozen --emit-ir --target "$target" -o "$ir"
+            # Mach-O relocations between Blood's IR shards need one translation unit.
+            llvm-link-23 "$ir"/*.ll -o "$ir/app.bc"
+            read -ra flags <<< "$(sed -n 's/^cflags: //p' "$ir/MANIFEST.txt")"
+            clang-23 -c "${flags[@]}" "$ir/app.bc" -o "$RUNNER_TEMP/objects/$target.o"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.cross_compile
+        with:
+          name: objects
+          path: ${{ runner.temp }}/objects/*.o
+          if-no-files-found: error
+          retention-days: 1
       - id: select
         name: Select affected suites
         if: github.event_name == 'pull_request'
@@ -196,14 +232,18 @@ jobs:
         with:
           path: ${{ runner.temp }}/pnpm-store
           key: pnpm-alchemy-v1-${{ hashFiles('examples/alchemy/pnpm-lock.yaml') }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/candidate
       - name: Check a standalone copy
         env:
           pnpm_config_store_dir: ${{ runner.temp }}/pnpm-store
         run: |
-          tools/dunst/dunst-bench pack "$RUNNER_TEMP/release"
-          (cd "$RUNNER_TEMP/release" && sha256sum --check -- *.tgz.sha256)
-          tar -xzf "$RUNNER_TEMP"/release/*.tgz -C "$RUNNER_TEMP"
-          DUNST_BIN="$RUNNER_TEMP/package/bin/dunst" tools/dunst/dunst-bench alchemy
+          cd "$RUNNER_TEMP/candidate"
+          tar -xzf ./*.tar.gz
+          cd "$GITHUB_WORKSPACE"
+          DUNST_BIN="$RUNNER_TEMP/candidate/bin/dunst" tools/dunst/dunst-bench alchemy
 
   migration:
     needs: build
@@ -249,7 +289,6 @@ jobs:
           rm -rf "$RUNNER_TEMP/analysis"
           cp -r templates/typescript "$RUNNER_TEMP/analysis"
           cd "$RUNNER_TEMP/analysis"
-          npm pkg delete devDependencies.dunst
           npm install --ignore-scripts tree-sitter-typescript@0.23.2 tree-sitter-javascript@0.25.0 tree-sitter-python@0.25.0
       - name: Export the analysis tools
         run: |

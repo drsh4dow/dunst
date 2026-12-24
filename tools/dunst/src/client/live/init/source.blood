@@ -13,7 +13,7 @@ priv fn templates() -> str needs { std.sys.Fs, execution.Process } fails { live.
 priv fn gather(mut files: Map<str, str>, source: str, prefix: str, depth: u64) needs { std.sys.Fs } fails { std.sys.IoError, live.scan.Refusal } {
     if depth > 16 || files.len() > 1024 { fail live.scan.Refusal { reason: "$source is not a Dunst kit. Reinstall the dunst package" } }
     for entry in std.sys.Fs.list(source)? {
-        let name = if entry.name == "_gitignore" { ".gitignore" } else { entry.name.clone() }
+        let name = entry.name.clone()
         let built: Vec<str> = [".blood", ".venv", "node_modules", "target", "__pycache__", ".ruff_cache", ".pytest_cache"]
         if built.contains(name) { continue }
         match entry.kind {
@@ -36,8 +36,6 @@ priv fn fill(mut files: Map<str, str>, source: str) needs { std.sys.Fs, std.sys.
     }
 }
 
-priv const CHECK: str = r#"{"scripts":{"check":"dunst lint"}}"#
-
 priv fn adoption(kit: str) -> Map<str, str> needs { std.sys.Fs } fails { live.scan.Refusal, std.sys.IoError } {
     let files: Map<str, str> = Map.new()
     let config = live.scan.read("$kit/typescript/.dependency-cruiser.json")?
@@ -46,12 +44,13 @@ priv fn adoption(kit: str) -> Map<str, str> needs { std.sys.Fs } fails { live.sc
         config = "${std.text.join(lines, "\n")}\n"
     }
     files.insert(".dependency-cruiser.json", config)
-    for path in ["markdown-paths.txt", "size-limits.txt"] {
+    for path in ["markdown-paths.txt", "size-limits.txt", "tools/api/package.json"] {
         files.insert(path.clone(), live.scan.read("$kit/typescript/$path")?)
     }
-    files.insert("package.json", CHECK.clone())
+    let manifest = std.json.Value.parse(live.scan.read("package.json")?) ?? fail live.scan.Refusal { reason: "repair package.json before running dunst init" }
+    files.insert("package.json", adoption_defaults(manifest, live.scan.read("$kit/typescript/package.json")?)?)
     files.insert("required-tests.txt", "")
-    if declares_effect(live.scan.read("package.json")?) { files.insert("AGENTS.md", live.scan.read("$kit/effect-agents.md")?) }
+    if declares(manifest, "effect") { files.insert("AGENTS.md", live.scan.read("$kit/effect-agents.md")?) }
     files
 }
 
@@ -61,7 +60,19 @@ priv fn collect(kit: str, language: str, fresh: bool) -> Map<str, str> needs { s
     gather(mut files, "$kit/$language", "", 0)?
     if fresh {
         if language != "blood" {
+            let base = files.lookup("package.json") ?? ""
             gather(mut files, "$kit/fixtures/$language/sample", "", 0)?
+            if language == "typescript" {
+                let sample = files.lookup("package.json") ?? ""
+                let manifest = merged(base, sample) ?? fail live.scan.Refusal { reason: "invalid TypeScript sample manifest. Reinstall Dunst" }
+                let formatted = ""
+                for line in manifest.lines() {
+                    let content = line.trim_start()
+                    formatted.push(std.text.repeat("\t", (line.len() - content.len()) / 2))
+                    formatted.push("$content\n")
+                }
+                files.insert("package.json", formatted)
+            }
             fill(mut files, "$kit/fixtures/$language/sample-fills.json")?
         }
         return files

@@ -89,7 +89,7 @@ priv fn typescript(paths: Vec<str>) -> Suite needs { std.sys.Fs, execution.Proce
     let selectors = selection()?
     let expected = paths.filter { path => path.ends_with(".test.ts") || path.ends_with(".test.tsx") }
     if expected.is_empty() { return Suite { tests: Set.new(), findings: [missing("package.json", "no *.test.ts file. Add a test through a public edge.")] } }
-    let argv: Vec<str> = [live.languages.typescript.tool("@ast-grep/cli-linux-x64-gnu/ast-grep")?, "scan", "--inline-rules", NARROWED, "--json=compact"]
+    let argv: Vec<str> = ["--inline-rules", NARROWED, "--json=compact"]
     argv.append_cloned(expected)
     let tests = Set.new<str>()
     let findings: Vec<live.scan.Finding> = []
