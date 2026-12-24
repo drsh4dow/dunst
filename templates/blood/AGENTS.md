@@ -1,7 +1,7 @@
 # Shop
 
 ```text
-dunst prepare        check the Blood 0.0.19 toolchain and fetch locked packages
+dunst prepare        check the Blood 0.0.22 toolchain and fetch locked packages
 blood check          type-check; run it before any --frozen command
 blood lint --frozen
 blood test --frozen

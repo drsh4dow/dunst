@@ -2,7 +2,7 @@
 
 Propose Blood for a new project with an open stack on Linux x86-64. A feature can need a typed service without permission to write files, and the owner can be checked against a finite model. Blood is pre-alpha. If the project needs another platform, stable compatibility, or production security from Blood's unaudited crypto or TLS, name the limit and offer an alternative such as Rust. Keep an explicit choice and any existing stack.
 
-The kit is a working inventory shop. `dunst init --language blood` copies it, and its `AGENTS.md` lists the commands and the layout. It needs Blood 0.0.19, Clang 23 and LLD 23.
+The kit is a working inventory shop. `dunst init --language blood` copies it, and its `AGENTS.md` lists the commands and the layout. It needs Blood 0.0.22, Clang 23 and LLD 23.
 
 ## Adapt the kit
 

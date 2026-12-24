@@ -1,6 +1,6 @@
 namespace live.bloodpolicy
 
-priv const PIN: str = "blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)"
+priv const PIN: str = "blood 0.0.22 (#22a8a91f, store vintage #97d9c993)"
 
 priv fn blood(root: str, args: Vec<str>) -> str needs { execution.Process } fails { Refusal, std.sys.IoError } {
     let cmd = std.sys.command("blood")

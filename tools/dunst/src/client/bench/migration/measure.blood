@@ -26,7 +26,7 @@ priv fn verify_workspace(root: str) needs { std.sys.Env, execution.Process, std.
     for i in 0..tools.len() {
         let tool = tools.at(i) ?? .Null
         if field(tool, "name").as_str() == .Some("blood") {
-            found = field(tool, "version").as_str() == .Some("blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)")
+            found = field(tool, "version").as_str() == .Some("blood 0.0.22 (#22a8a91f, store vintage #97d9c993)")
         }
     }
     bench.host.require(found, "Blood tool pin")?

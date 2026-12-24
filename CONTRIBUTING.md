@@ -2,7 +2,7 @@
 
 ## Build
 
-You need Linux x86-64, [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19), Clang 23 and LLD 23. In `tools/dunst/`:
+You need Linux x86-64, [Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22), Clang 23 and LLD 23. In `tools/dunst/`:
 
 ```text
 blood pkg fetch
