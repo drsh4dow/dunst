@@ -53,7 +53,7 @@ Documentation for agents lives in `skills/`. Do not repeat what a lint message o
 
 1. Set the version in `tools/dunst/src/client/operations/edge.blood` and `tools/dunst/src/app/package.blood`. Kits and their CI use the latest GitHub Release.
 2. Run `tools/dunst/dunst-bench pack ./dist` from the repository root. Check the Linux archive with `(cd dist && sha256sum -c *.sha256)`. Extract it in an empty directory and keep `bin/` beside `templates/`.
-3. Run the [release workflow](.github/workflows/release.yml) manually to rehearse without publishing. Blood emits LLVM IR on Linux. The macOS arm64, macOS x64 and Windows x64 runners link their own objects, then test the extracted CLI. Check the platform results before tagging.
-4. Push a matching `vX.Y.Z` tag to publish verified archives, `SHA256SUMS.txt` and build attestations. Linux x64 is required. Check the workflow warnings for omitted platforms.
+3. Run the [release workflow](.github/workflows/release.yml) manually to rehearse without publishing. Blood emits LLVM IR on Linux. The macOS arm64, macOS x64 and Windows x64 runners link their own objects. All four runners extract their archive, check the version, initialize a TypeScript project, compare a copied template and lint a Git repository.
+4. Push a matching `vX.Y.Z` tag to publish verified archives, `SHA256SUMS.txt` and build attestations. Publication requires all four archives and passing native checks on every platform.
 
 Only Linux x64 has passed the full kit suites locally. Use Linux or WSL2 for migration analysis and Linux-specific tool paths. Windows and macOS builds remain experimental until their native checks pass. The first public release must exist before kit CI can install Dunst.
