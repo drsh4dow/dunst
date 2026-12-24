@@ -82,10 +82,15 @@ jobs:
           for target in x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin; do
             ir="$RUNNER_TEMP/$target"
             blood build --release --frozen --emit-ir --target "$target" -o "$ir"
-            # Mach-O relocations between Blood's IR shards need one translation unit.
             llvm-link-23 "$ir"/*.ll -o "$ir/app.bc"
             read -ra flags <<< "$(sed -n 's/^cflags: //p' "$ir/MANIFEST.txt")"
-            clang-23 -c "${flags[@]}" "$ir/app.bc" -o "$RUNNER_TEMP/objects/$target.o"
+            object="$RUNNER_TEMP/objects/$target.o"
+            clang-23 -c "${flags[@]}" "$ir/app.bc" -o "$object"
+            if [[ $target == x86_64-apple-darwin ]]; then
+              llvm-objcopy-23 --redefine-sym "_fstat=_fstat\$INODE64" \
+                --redefine-sym "_fstatat=_fstatat\$INODE64" \
+                --redefine-sym "_lstat=_lstat\$INODE64" "$object"
+            fi
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: inputs.cross_compile
