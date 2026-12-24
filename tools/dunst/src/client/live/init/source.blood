@@ -2,9 +2,12 @@ namespace live.init
 
 priv fn templates() -> str needs { std.sys.Fs, execution.Process } fails { live.scan.Refusal } {
     let dir = std.sys.Process.self_path() ?? ""
-    while dir.len() > 1 {
-        dir = std.path.parent(dir) ?? "/"
-        let kit = if dir == "/" { "/templates" } else { "$dir/templates" }
+    let flavor = std.path.host_flavor()
+    loop {
+        let .Ok(parent) = try std.path.parent_in(flavor, dir) else { break }
+        if parent.is_empty() { break }
+        dir = parent
+        let kit = std.path.join_in(flavor, dir, "templates")
         if std.sys.Fs.exists("$kit/typescript/AGENTS.md") ?? false { return kit }
     }
     fail live.scan.Refusal { reason: "cannot find the kits next to the dunst binary. Reinstall the dunst package" }
